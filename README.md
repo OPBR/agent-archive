@@ -1,0 +1,130 @@
+# Agent Archive
+
+**Local-first, open-source archive for AI coding-agent conversations.**
+
+Claude Code, Codex, Cursor and Antigravity each keep their own history, in
+their own undocumented formats, in their own folders. Agent Archive reads
+them locally, groups them by project, and makes them searchable — in one
+timeline, with no cloud, no telemetry, no API keys, and no writes to your
+original logs.
+
+[中文说明](README.zh-CN.md)
+
+![Status](https://img.shields.io/badge/status-v0.1%20MVP-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+
+![Agent Archive on sample data](docs/assets/screenshot.png)
+
+## Features
+
+- **Auto-discovery, read-only.** Finds Claude Code, Codex, Cursor and
+  Antigravity logs on your machine. Source files are only ever read.
+- **Unified timeline.** All agents in one list, grouped by project, with a
+  badge on every session.
+- **Full-text search.** Prompts, replies, tool names and tool inputs, with
+  highlighted snippets and jump-to-message.
+- **A conversation view worth opening.** Markdown, syntax-highlighted code,
+  collapsible tool calls and thinking, dark/light themes, keyboard-first
+  navigation (`/` search, `j`/`k` navigate, `e` export, `Esc` clear).
+- **Markdown export.** One session or the whole archive, with an option to
+  include or exclude tool calls.
+- **Bilingual UI.** Complete English and Simplified Chinese interfaces.
+- **Local SQLite FTS5 cache.** Large histories stay fast; unchanged files
+  are not re-parsed.
+- **Sample data built in.** The app is demoable immediately; real discovery
+  is opt-in and clearly labelled.
+
+## Privacy
+
+- **Local only.** Sessions are read from your disk and indexed in a SQLite
+  database in the app's local data directory. Nothing is uploaded.
+- **Read-only.** The app never writes to, deletes, or modifies a source log.
+- **No telemetry, accounts, or API keys.** There is no server to send
+  anything to.
+- **Exports are yours to check.** Logs and exports can contain secrets or
+  private code. Review files before sharing them.
+
+## Requirements
+
+- Node.js 22+ and pnpm 12+
+- Rust stable and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/)
+  for the desktop app
+
+## Quick start
+
+```bash
+pnpm install
+
+# Browser demo with sample data (no local files are read)
+pnpm dev                 # http://localhost:1420
+
+# Desktop app (reads your real local logs)
+pnpm tauri:dev
+```
+
+Build installers with `pnpm tauri:build`; release builds are automated on
+version tags (see [docs/RELEASING.md](docs/RELEASING.md)).
+
+## CLI
+
+The CLI uses the same parsers as the app and is read-only toward source logs.
+It is useful for scripting and for checking parser coverage.
+
+```bash
+pnpm cli scan
+pnpm cli scan --home /path/to/home --json
+pnpm cli search "health check"
+pnpm cli export --out ./exports --include-tools
+```
+
+## Supported agents
+
+| Agent | Source (v0.1) | Notes |
+|---|---|---|
+| Claude Code | `~/.claude/projects/**/*.jsonl` | Text, tool use/results, thinking, AI titles |
+| Codex | `~/.codex/sessions/**/rollout-*.jsonl` | Session metadata, messages, function calls, reasoning |
+| Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` | JSONL transcripts only |
+| Antigravity | `~/.gemini/**/*.jsonl` | Shared with Gemini CLI; best effort |
+
+Not yet supported: Cursor `state.vscdb`, Windsurf, Cline, Roo Code, Aider.
+See the roadmap below.
+
+## Quality and contributing
+
+```bash
+pnpm check   # oxlint, oxfmt --check, tsc, vitest, version sync
+```
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/).
+Hooks (lefthook + commitlint) are installed by `pnpm install`.
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — workflow, code style, parser rules,
+  privacy red lines, and what must never be committed
+- [AGENTS.md](AGENTS.md) — notes for AI coding assistants working on the repo
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the pieces fit
+- [docs/DATA_FORMATS.md](docs/DATA_FORMATS.md) — log shapes and safe fixtures
+- [docs/BUSINESS.md](docs/BUSINESS.md) — licensing and sustainability
+- [SECURITY.md](SECURITY.md) — reporting vulnerabilities
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community expectations
+
+## Roadmap
+
+**v0.2**
+
+- Read-only Cursor `state.vscdb` support (copy-on-read).
+- Code-block library across every agent and project.
+- MCP server so a running agent can query its own past sessions.
+- Lazy-loaded syntax highlighting and virtualised long lists.
+
+**Later**
+
+- Token and cost analytics per project and per agent.
+- Team sharing via export bundles — no cloud account required.
+- Optional paid/open-core services in a separate repository, without
+  weakening the local-first core. See [docs/BUSINESS.md](docs/BUSINESS.md).
+
+## License
+
+MIT — see [LICENSE](LICENSE). The license does not grant rights to the
+project name or logo; see [TRADEMARK.md](TRADEMARK.md).

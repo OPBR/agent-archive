@@ -1,0 +1,57 @@
+# Verification log
+
+This file records what was actually run and observed, so claims in the README
+stay honest. Dates are local to the maintainer's machine.
+
+## 2026-12-11 — Windows 11, desktop + tooling
+
+Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC
+Build Tools, WebView2.
+
+| Area | Command / check | Result |
+|---|---|---|
+| Types | `pnpm typecheck` | pass |
+| Unit tests | `pnpm test` | 8/8 pass |
+| Web build | `pnpm build` | pass |
+| Quality gate | `pnpm check` | pass (lint, format, types, tests, versions) |
+| Rust format | `cargo fmt --all -- --check` | pass |
+| Rust lint | `cargo clippy --all-targets -- -D warnings` | pass |
+| Versions | `pnpm versions:check` | `0.1.0` in all three sources |
+| Desktop | `pnpm tauri:dev` | compiles, launches, scans local logs read-only |
+| Real logs | in-app scan on the dev machine | 100+ sessions parsed, no parse failures; one oversize file skipped by the 50 MB cap |
+| Icon | extracted exe icon vs `icons/32x32.png` | identical after a clean rebuild; `resource.lib` and exe newer than `icon.ico` |
+| Dark theme | headless Edge, computed styles | `color-scheme: dark`, 10 px scrollbar, inset thumb `rgba(236,236,234,0.18)`, code scrollbar 8 px |
+| Light theme | headless Edge, computed styles | `color-scheme: light`, thumb `rgba(26,26,24,0.22)` |
+| Theme bootstrap | `public/theme-init.js` | sets `data-theme` before first paint; no white flash under `prefers-color-scheme: dark` |
+| Hooks | commitlint / oxfmt pre-commit | invalid message rejected; correctly formatted commits accepted |
+
+## 2026-12-10 — Linux VM, CLI + web
+
+Environment: Linux VM, Node 24.
+
+| Area | Check | Result |
+|---|---|---|
+| CLI scan | synthetic `$HOME` with all four agents | 4 sessions found, all agents represented |
+| CLI robustness | one malformed line in a fixture | line skipped, no crash |
+| CLI export | `pnpm cli export --out ...` | 4 Markdown files + `index.md`, source logs untouched |
+| Preview | `vite preview` | HTTP 200 |
+
+## Not yet verified
+
+- GitHub Actions on a published remote (workflow files exist; the repository
+  is local-only at the time of writing).
+- Signed Windows/macOS installers.
+- macOS and Linux desktop builds on physical hardware.
+- Cursor `state.vscdb` support (not implemented in v0.1).
+
+## Reproducing the core checks
+
+```bash
+pnpm install --frozen-lockfile
+pnpm check
+pnpm build
+
+cd src-tauri
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+```

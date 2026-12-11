@@ -1,0 +1,120 @@
+# Agent Archive
+
+**本地优先、开源的人工智能编程助手会话归档工具。**
+
+Claude Code、Codex、Cursor 和 Antigravity 各自把历史记录保存在自己的文件夹
+里，使用各自未公开的格式。Agent Archive 在本地读取这些记录，按项目分组，并
+让它们可以统一检索——不需要云端、不上报遥测、不需要 API Key，也绝不会修改
+原始日志。
+
+[English](README.md)
+
+![状态](https://img.shields.io/badge/status-v0.1%20MVP-blue)
+![许可证](https://img.shields.io/badge/license-MIT-green)
+![平台](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+
+![Agent Archive 示例数据界面](docs/assets/screenshot.png)
+
+## 功能
+
+- **自动发现，只读访问。** 自动找到本机的 Claude Code、Codex、Cursor 和
+  Antigravity 日志，源文件只会被读取，不会被写入。
+- **统一时间线。** 所有助手会话汇总在一处，按项目分组，并标注来源。
+- **全文搜索。** 覆盖提问、回复、工具名称与工具入参，支持高亮片段和跳转到
+  对应消息。
+- **好用的会话视图。** Markdown 渲染、代码高亮、可折叠的工具调用与思考过程、
+  明暗主题，以及键盘操作（`/` 搜索、`j`/`k` 切换、`e` 导出、`Esc` 清除）。
+- **Markdown 导出。** 可导出单个会话或整个归档，并选择是否包含工具调用。
+- **中英双语界面。** 英文与简体中文均完整实现。
+- **本地 SQLite FTS5 缓存。** 海量历史依然流畅，未变更的文件不会重复解析。
+- **内置示例数据。** 安装后立刻可以体验；真实扫描需要手动触发并会明确标注。
+
+## 隐私
+
+- **完全本地。** 会话从你的磁盘读取，索引保存在应用本地数据目录的 SQLite
+  数据库中，不会上传到任何地方。
+- **只读。** 应用不会写入、删除或修改任何源日志。
+- **无遥测、无账号、无 API Key。** 项目没有服务器，也没有任何数据可以发送。
+- **导出文件请自行检查。** 日志和导出内容可能包含密钥或私有代码，分享前请
+  先审阅。
+
+## 环境要求
+
+- Node.js 22+ 与 pnpm 12+
+- 桌面应用需要 Rust stable 以及 [Tauri 2 系统依赖](https://v2.tauri.app/start/prerequisites/)
+
+## 快速开始
+
+```bash
+pnpm install
+
+# 浏览器演示（仅示例数据，不读取本地文件）
+pnpm dev                 # http://localhost:1420
+
+# 桌面应用（读取本机真实日志）
+pnpm tauri:dev
+```
+
+使用 `pnpm tauri:build` 构建安装包；正式发布由版本 tag 自动触发，见
+[docs/RELEASING.md](docs/RELEASING.md)。
+
+## 命令行工具
+
+CLI 与桌面应用共用同一套解析器，对源日志保持只读，适合脚本化使用和检查
+解析覆盖率。
+
+```bash
+pnpm cli scan
+pnpm cli scan --home /path/to/home --json
+pnpm cli search "health check"
+pnpm cli export --out ./exports --include-tools
+```
+
+## 支持的智能体
+
+| 智能体 | 数据位置（v0.1） | 说明 |
+|---|---|---|
+| Claude Code | `~/.claude/projects/**/*.jsonl` | 文本、工具调用/结果、思考过程、AI 标题 |
+| Codex | `~/.codex/sessions/**/rollout-*.jsonl` | 会话元数据、消息、函数调用、推理 |
+| Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` | 仅 JSONL 记录 |
+| Antigravity | `~/.gemini/**/*.jsonl` | 与 Gemini CLI 共用；尽力解析 |
+
+暂不支持：Cursor `state.vscdb`、Windsurf、Cline、Roo Code、Aider。见下方路线图。
+
+## 质量与贡献
+
+```bash
+pnpm check   # oxlint、oxfmt --check、tsc、vitest、版本一致性
+```
+
+提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/)。
+Git 钩子（lefthook + commitlint）会随 `pnpm install` 自动安装。
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — 开发流程、代码规范、解析器规则、隐私红线、可提交内容
+- [AGENTS.md](AGENTS.md) — 供 AI 编程助手参考的仓库说明
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 架构与数据流
+- [docs/DATA_FORMATS.md](docs/DATA_FORMATS.md) — 日志格式与安全夹具
+- [docs/BUSINESS.md](docs/BUSINESS.md) — 许可证与可持续发展策略
+- [SECURITY.md](SECURITY.md) — 漏洞报告方式
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — 社区行为准则
+
+## 路线图
+
+**v0.2**
+
+- 只读支持 Cursor `state.vscdb`（先复制再读取）。
+- 跨智能体、跨项目的代码片段库。
+- MCP 服务器：让正在运行的智能体检索自己的历史会话。
+- 代码高亮懒加载与长列表虚拟化。
+
+**更远期**
+
+- 按项目和智能体统计 Token 与成本。
+- 通过导出包实现团队共享，无需云端账号。
+- 在独立仓库中选择性提供付费/开源核心服务，不削弱本地优先的核心承诺。
+  见 [docs/BUSINESS.md](docs/BUSINESS.md)。
+
+## 许可证
+
+MIT，见 [LICENSE](LICENSE)。该许可证不授予项目名称或 Logo 的使用权，见
+[TRADEMARK.md](TRADEMARK.md)。
