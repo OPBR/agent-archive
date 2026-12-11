@@ -66,7 +66,7 @@ right-click **Open** on macOS. Signing and notarization are planned.
 
 Requirements:
 
-- Node.js 22+ and pnpm 12+
+- Node.js 22.12+ and pnpm 12+
 - Rust stable and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/)
   for the desktop app
 

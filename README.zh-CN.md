@@ -59,7 +59,7 @@ v0.1.0 安装包尚未签名，Windows SmartScreen 和 macOS Gatekeeper 会在�
 
 环境要求：
 
-- Node.js 22+ 与 pnpm 12+
+- Node.js 22.12+ 与 pnpm 12+
 - 桌面应用需要 Rust stable 以及 [Tauri 2 系统依赖](https://v2.tauri.app/start/prerequisites/)
 
 ```bash

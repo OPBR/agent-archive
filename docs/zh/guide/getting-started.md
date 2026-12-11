@@ -42,7 +42,7 @@ v0.1.0 没有代码签名，Windows SmartScreen 和 macOS Gatekeeper 会在首�
 
 环境要求：
 
-- Node.js 22+ 与 pnpm 12+
+- Node.js 22.12+ 与 pnpm 12+
 - Rust stable，以及桌面应用所需的
   [Tauri 2 系统依赖](https://v2.tauri.app/start/prerequisites/)
 

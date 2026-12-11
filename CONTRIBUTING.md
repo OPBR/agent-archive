@@ -6,7 +6,7 @@ side project — but every rule exists for a reason.
 
 ## Development setup
 
-Requirements: Node.js 22+, pnpm 12+, and Rust stable for the desktop app.
+Requirements: Node.js 22.12+, pnpm 12+, and Rust stable for the desktop app.
 
 ```bash
 pnpm install          # also installs the lefthook Git hooks

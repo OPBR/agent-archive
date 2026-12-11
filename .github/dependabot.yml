@@ -11,6 +11,11 @@ updates:
       npm-minor-patch:
         patterns: ['*']
         update-types: [minor, patch]
+    ignore:
+      # Match the minimum supported Node.js major (22.12+) rather than
+      # jumping to whatever @types/node major Dependabot finds first.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: cargo
     directory: /src-tauri
