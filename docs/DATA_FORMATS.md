@@ -1,3 +1,8 @@
+---
+title: Data formats
+description: Log shapes, parser coverage and the redaction checklist for safe synthetic fixtures.
+---
+
 # Data formats and safe fixtures
 
 Agent log formats are undocumented, version-dependent and may change without

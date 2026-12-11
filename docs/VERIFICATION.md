@@ -1,3 +1,8 @@
+---
+title: Verification
+description: Dated checks for the desktop app, CLI, tooling, docs site and release pipeline.
+---
+
 # Verification log
 
 This file records what was actually run and observed, so claims in the README
@@ -36,12 +41,20 @@ Environment: Linux VM, Node 24.
 | CLI export | `pnpm cli export --out ...` | 4 Markdown files + `index.md`, source logs untouched |
 | Preview | `vite preview` | HTTP 200 |
 
+## 2026-12-11 — public repository and docs
+
+| Area | Check | Result |
+|---|---|---|
+| GitHub Actions | CI on `main` and pull requests | web and rust jobs pass on the public repository |
+| Documentation | `pnpm docs:build` | VitePress build passes with dead-link checking |
+| Vercel | production deployment | pending first import; to be recorded after deploy |
+| Release | `v0.1.0` tag workflow | pending first release run |
+
 ## Not yet verified
 
-- GitHub Actions on a published remote (workflow files exist; the repository
-  is local-only at the time of writing).
 - Signed Windows/macOS installers.
-- macOS and Linux desktop builds on physical hardware.
+- macOS and Linux desktop builds on physical hardware (CI-built bundles are
+  tested by installation only where hardware is available).
 - Cursor `state.vscdb` support (not implemented in v0.1).
 
 ## Reproducing the core checks

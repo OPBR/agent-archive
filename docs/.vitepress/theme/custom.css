@@ -1,0 +1,39 @@
+:root {
+  --vp-c-brand-1: #5b5bd6;
+  --vp-c-brand-2: #6d5dfc;
+  --vp-c-brand-3: #7c6cff;
+  --vp-c-brand-soft: rgba(91, 91, 214, 0.14);
+}
+
+.dark {
+  --vp-c-brand-1: #a5a3ff;
+  --vp-c-brand-2: #8b89ff;
+  --vp-c-brand-3: #7c7aff;
+  --vp-c-brand-soft: rgba(139, 137, 255, 0.16);
+}
+
+.VPHomeHero .name {
+  background: linear-gradient(120deg, #4f46e5, #7c3aed 55%, #db2777);
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.dark .VPHomeHero .name {
+  background: linear-gradient(120deg, #a5b4fc, #c084fc 55%, #f0abfc);
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+
+.vp-doc img {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .VPHomeHero .name {
+    background: none;
+    color: var(--vp-c-brand-1);
+  }
+}

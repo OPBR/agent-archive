@@ -10,6 +10,8 @@
     "dist/**",
     "src-tauri/target/**",
     "src-tauri/gen/**",
+    "docs/.vitepress/cache/**",
+    "docs/.vitepress/dist/**",
     "pnpm-lock.yaml",
     "src-tauri/Cargo.lock",
     "*.md"

@@ -9,10 +9,9 @@ latest release only.
 
 Please do **not** open a public issue for a security problem.
 
-Once the repository is published on GitHub, use the repository's private
-vulnerability reporting (Security → Advisories → Report a vulnerability). If
-that channel is not available yet, contact a maintainer privately through the
-contact method listed on their GitHub profile.
+Use the repository's private vulnerability reporting:
+[Report a vulnerability](https://github.com/OPBR/agent-archive/security/advisories/new)
+(Security → Advisories → Report a vulnerability).
 
 Include:
 

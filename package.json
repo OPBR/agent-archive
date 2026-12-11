@@ -5,27 +5,42 @@
   "description": "Agent Archive — local-first, open-source archive for AI coding-agent conversations (Claude Code, Codex, Cursor, Antigravity/Gemini CLI).",
   "keywords": [
     "ai-agents",
+    "antigravity",
     "claude-code",
     "codex",
     "cursor",
+    "desktop-app",
+    "developer-tools",
+    "fts5",
     "local-first",
+    "privacy",
     "sqlite",
     "tauri"
   ],
+  "bugs": {
+    "url": "https://github.com/OPBR/agent-archive/issues"
+  },
   "license": "MIT",
   "author": "Agent Archive contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OPBR/agent-archive.git"
+  },
   "type": "module",
   "scripts": {
     "build": "tsc -b && vite build",
     "check": "pnpm lint && pnpm fmt:check && pnpm typecheck && pnpm test && pnpm versions:check",
     "cli": "tsx cli/index.ts",
     "dev": "vite",
+    "docs:build": "vitepress build docs",
+    "docs:dev": "vitepress dev docs",
+    "docs:preview": "vitepress preview docs",
     "fmt": "oxfmt .",
     "fmt:check": "oxfmt --check .",
     "icon": "node scripts/make-icon.mjs && tauri icon src-tauri/app-icon.png",
     "lint": "oxlint --deny-warnings .",
     "lint:fix": "oxlint --fix .",
-    "prepare": "lefthook install",
+    "prepare": "node scripts/install-hooks.mjs",
     "preview": "vite preview",
     "tauri:build": "tauri build",
     "tauri:dev": "tauri dev",
@@ -56,6 +71,7 @@
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vite": "^6.0.3",
+    "vitepress": "^1.6.4",
     "vitest": "^2.1.8"
   },
   "engines": {

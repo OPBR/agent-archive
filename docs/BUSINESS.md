@@ -1,3 +1,8 @@
+---
+title: Business and sustainability
+description: MIT licensing, the trademark policy and the open-core options kept outside the local-first core.
+---
+
 # Licensing and sustainability
 
 Agent Archive is MIT licensed and free. This document records how the
@@ -9,9 +14,12 @@ an ADR and a release note.
 
 - **MIT** for the core application, CLI, parsers and docs. Maximum adoption,
   minimum friction for individuals and companies.
-- **Trademark policy** in [TRADEMARK.md](../TRADEMARK.md). MIT grants code
-  rights, not name or logo rights; forks must rename and rebrand.
-- Contributions are accepted under MIT (see CONTRIBUTING.md).
+- **Trademark policy** in
+  [TRADEMARK.md](https://github.com/OPBR/agent-archive/blob/main/TRADEMARK.md).
+  MIT grants code rights, not name or logo rights; forks must rename and
+  rebrand.
+- Contributions are accepted under MIT (see
+  [CONTRIBUTING.md](https://github.com/OPBR/agent-archive/blob/main/CONTRIBUTING.md)).
 
 ## What we learned from comparable projects
 
@@ -56,8 +64,8 @@ hosted capabilities — not a paywall around the local tool.
 
 ## Practical next steps (when the time comes)
 
-1. Publish the repository and add a `FUNDING.yml` only when a real account
-   exists — no placeholder links.
+1. Add a `FUNDING.yml` only when a real account exists — no placeholder
+   links.
 2. Write an ADR before the first paid surface, covering data flow, pricing,
    and what remains free.
 3. Keep commercial code out of this repository to preserve the clarity of

@@ -1,0 +1,67 @@
+---
+title: 快速开始
+description: 安装 Agent Archive，完成第一次本地扫描，并了解示例数据与真实会话的区别。
+---
+
+# 快速开始
+
+Agent Archive 是一个桌面应用，用来检索和导出 Claude Code、Codex、Cursor
+与 Antigravity 保存在本机的会话日志。
+
+## 安装
+
+从 [GitHub Releases](https://github.com/OPBR/agent-archive/releases/latest)
+下载最新安装包，或查看 [v0.1.0 发布说明](/releases/v0.1.0)。
+
+| 平台 | 安装包 |
+|---|---|
+| Windows x64 | NSIS `.exe` 安装器、`.msi` |
+| macOS Apple Silicon | `.dmg` |
+| macOS Intel | `.dmg` |
+| Linux x64 / arm64 | `.AppImage`、`.deb`、`.rpm` |
+
+::: warning 安装包尚未签名
+v0.1.0 没有代码签名，Windows SmartScreen 和 macOS Gatekeeper 会在首次启动时
+提示风险。
+
+- **Windows**：选择 **更多信息 → 仍要运行**。
+- **macOS**：右键点击应用并选择 **打开**，或在 **系统设置 → 隐私与安全性**
+  中选择 **仍要打开**。
+:::
+
+## 首次启动
+
+1. 打开 Agent Archive。应用会先显示内置的**示例数据**，所有界面都可以立即体验。
+2. 点击 **扫描本机** 发现真实日志。顶栏会从“示例数据”变为找到的会话数量。
+3. 在时间线中选择项目或会话，按 `/` 搜索，或打开会话视图。
+
+应用只读取四类日志目录下的 `.jsonl` 文件。无法解析的文件会被跳过，而不是
+让扫描失败。完整的数据说明见[隐私与数据](/zh/guide/privacy)。
+
+## 从源码运行
+
+环境要求：
+
+- Node.js 22+ 与 pnpm 12+
+- Rust stable，以及桌面应用所需的
+  [Tauri 2 系统依赖](https://v2.tauri.app/start/prerequisites/)
+
+```bash
+pnpm install
+
+# 浏览器演示：只使用示例数据，不读取本地文件
+pnpm dev
+
+# 桌面应用：只读扫描本机真实日志
+pnpm tauri:dev
+```
+
+本地构建安装包使用 `pnpm tauri:build`，产物位于
+`src-tauri/target/release/bundle/`。
+
+## 下一步
+
+- [功能概览（英文）](/guide/features)
+- [支持的智能体（英文）](/guide/agents)
+- [隐私与数据](/zh/guide/privacy)
+- [常见问题](/zh/faq)
