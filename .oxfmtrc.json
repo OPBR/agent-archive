@@ -1,0 +1,17 @@
+{
+  "semi": false,
+  "singleQuote": true,
+  "printWidth": 120,
+  "tabWidth": 2,
+  "useTabs": false,
+  "trailingComma": "all",
+  "endOfLine": "lf",
+  "ignorePatterns": [
+    "dist/**",
+    "src-tauri/target/**",
+    "src-tauri/gen/**",
+    "pnpm-lock.yaml",
+    "src-tauri/Cargo.lock",
+    "*.md"
+  ]
+}
