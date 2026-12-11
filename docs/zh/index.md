@@ -1,5 +1,6 @@
 ---
 layout: home
+title: 本地优先的 AI 编程会话归档
 
 hero:
   name: Agent Archive
