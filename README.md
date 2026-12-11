@@ -8,13 +8,29 @@ them locally, groups them by project, and makes them searchable — in one
 timeline, with no cloud, no telemetry, no API keys, and no writes to your
 original logs.
 
-[中文说明](README.zh-CN.md)
+[中文说明](README.zh-CN.md) · [Releases](https://github.com/OPBR/agent-archive/releases)
 
-![Status](https://img.shields.io/badge/status-v0.1%20MVP-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/OPBR/agent-archive/actions/workflows/ci.yml/badge.svg)](https://github.com/OPBR/agent-archive/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/OPBR/agent-archive?include_prereleases&label=release)](https://github.com/OPBR/agent-archive/releases)
+[![License](https://img.shields.io/github/license/OPBR/agent-archive)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
 ![Agent Archive on sample data](docs/assets/screenshot.png)
+
+## Install
+
+Download the latest installer from
+[GitHub Releases](https://github.com/OPBR/agent-archive/releases):
+
+| Platform | Packages |
+|---|---|
+| Windows x64 | NSIS `.exe` installer, `.msi` |
+| macOS Apple Silicon / Intel | `.dmg` |
+| Linux x64 / arm64 | `.AppImage`, `.deb`, `.rpm` |
+
+The v0.1.0 builds are unsigned, so Windows SmartScreen and macOS Gatekeeper
+will warn on first launch. Use **More info → Run anyway** on Windows, or
+right-click **Open** on macOS. Signing and notarization are planned.
 
 ## Features
 
@@ -45,13 +61,13 @@ original logs.
 - **Exports are yours to check.** Logs and exports can contain secrets or
   private code. Review files before sharing them.
 
-## Requirements
+## Build from source
+
+Requirements:
 
 - Node.js 22+ and pnpm 12+
 - Rust stable and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/)
   for the desktop app
-
-## Quick start
 
 ```bash
 pnpm install

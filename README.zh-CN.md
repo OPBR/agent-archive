@@ -7,13 +7,29 @@ Claude Code、Codex、Cursor 和 Antigravity 各自把历史记录保存在自�
 让它们可以统一检索——不需要云端、不上报遥测、不需要 API Key，也绝不会修改
 原始日志。
 
-[English](README.md)
+[English](README.md) · [发布版本](https://github.com/OPBR/agent-archive/releases)
 
-![状态](https://img.shields.io/badge/status-v0.1%20MVP-blue)
-![许可证](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/OPBR/agent-archive/actions/workflows/ci.yml/badge.svg)](https://github.com/OPBR/agent-archive/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/OPBR/agent-archive?include_prereleases&label=release)](https://github.com/OPBR/agent-archive/releases)
+[![License](https://img.shields.io/github/license/OPBR/agent-archive)](LICENSE)
 ![平台](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
 ![Agent Archive 示例数据界面](docs/assets/screenshot.png)
+
+## 安装
+
+从 [GitHub Releases](https://github.com/OPBR/agent-archive/releases)
+下载最新安装包：
+
+| 平台 | 安装包 |
+|---|---|
+| Windows x64 | NSIS `.exe` 安装器、`.msi` |
+| macOS Apple Silicon / Intel | `.dmg` |
+| Linux x64 / arm64 | `.AppImage`、`.deb`、`.rpm` |
+
+v0.1.0 安装包尚未签名，Windows SmartScreen 和 macOS Gatekeeper 会在首次启动时
+提示。Windows 选择 **更多信息 → 仍要运行**；macOS 右键选择 **打开**。代码签名
+与公证已在计划中。
 
 ## 功能
 
@@ -38,12 +54,12 @@ Claude Code、Codex、Cursor 和 Antigravity 各自把历史记录保存在自�
 - **导出文件请自行检查。** 日志和导出内容可能包含密钥或私有代码，分享前请
   先审阅。
 
-## 环境要求
+## 从源码构建
+
+环境要求：
 
 - Node.js 22+ 与 pnpm 12+
 - 桌面应用需要 Rust stable 以及 [Tauri 2 系统依赖](https://v2.tauri.app/start/prerequisites/)
-
-## 快速开始
 
 ```bash
 pnpm install
