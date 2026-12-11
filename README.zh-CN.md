@@ -7,9 +7,10 @@ Claude Code、Codex、Cursor 和 Antigravity 各自把历史记录保存在自�
 让它们可以统一检索——不需要云端、不上报遥测、不需要 API Key，也绝不会修改
 原始日志。
 
-[English](README.md) · [发布版本](https://github.com/OPBR/agent-archive/releases)
+[English](README.md) · [文档站](https://archive.opbr.xyz/zh/) · [发布版本](https://github.com/OPBR/agent-archive/releases)
 
 [![CI](https://github.com/OPBR/agent-archive/actions/workflows/ci.yml/badge.svg)](https://github.com/OPBR/agent-archive/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-live-5B5BD6)](https://archive.opbr.xyz/zh/)
 [![Release](https://img.shields.io/github/v/release/OPBR/agent-archive?include_prereleases&label=release)](https://github.com/OPBR/agent-archive/releases)
 [![License](https://img.shields.io/github/license/OPBR/agent-archive)](LICENSE)
 ![平台](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
@@ -106,11 +107,12 @@ pnpm check   # oxlint、oxfmt --check、tsc、vitest、版本一致性
 提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/)。
 Git 钩子（lefthook + commitlint）会随 `pnpm install` 自动安装。
 
+- [文档站](https://archive.opbr.xyz/zh/) — 中文快速开始、隐私说明与常见问题
+- [架构](https://archive.opbr.xyz/ARCHITECTURE) — 组件与数据流
+- [数据格式](https://archive.opbr.xyz/DATA_FORMATS) — 日志结构与安全夹具
+- [许可证与可持续策略](https://archive.opbr.xyz/BUSINESS) — MIT 与 open-core 边界
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 开发流程、代码规范、解析器规则、隐私红线、可提交内容
 - [AGENTS.md](AGENTS.md) — 供 AI 编程助手参考的仓库说明
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 架构与数据流
-- [docs/DATA_FORMATS.md](docs/DATA_FORMATS.md) — 日志格式与安全夹具
-- [docs/BUSINESS.md](docs/BUSINESS.md) — 许可证与可持续发展策略
 - [SECURITY.md](SECURITY.md) — 漏洞报告方式
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — 社区行为准则
 
@@ -128,7 +130,7 @@ Git 钩子（lefthook + commitlint）会随 `pnpm install` 自动安装。
 - 按项目和智能体统计 Token 与成本。
 - 通过导出包实现团队共享，无需云端账号。
 - 在独立仓库中选择性提供付费/开源核心服务，不削弱本地优先的核心承诺。
-  见 [docs/BUSINESS.md](docs/BUSINESS.md)。
+  见[许可证与可持续策略](https://archive.opbr.xyz/BUSINESS)。
 
 ## 许可证
 

@@ -47,7 +47,7 @@ Environment: Linux VM, Node 24.
 |---|---|---|
 | GitHub Actions | CI on `main` and pull requests | web and rust jobs pass on the public repository |
 | Documentation | `pnpm docs:build` | VitePress build passes with dead-link checking |
-| Vercel | production deployment | pending first import; to be recorded after deploy |
+| Vercel | production deployment | `https://archive.opbr.xyz` serves `/`, `/guide/getting-started`, `/zh/` and `/releases/v0.1.0` with HTTP 200 |
 | Release | `v0.1.0` tag workflow | pending first release run |
 
 ## Not yet verified

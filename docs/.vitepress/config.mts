@@ -1,8 +1,7 @@
 import { defineConfig } from 'vitepress'
 
 const githubUrl = 'https://github.com/OPBR/agent-archive'
-const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL
-const siteUrl = vercelHost ? `https://${vercelHost}` : 'https://agent-archive.vercel.app'
+const siteUrl = process.env.DOCS_SITE_URL || 'https://archive.opbr.xyz'
 const description =
   'Local-first, open-source archive for AI coding-agent conversations. Search and export Claude Code, Codex, Cursor and Antigravity sessions without cloud, telemetry or writes to source logs.'
 const ogImage = `${githubUrl}/raw/main/docs/assets/screenshot.png`

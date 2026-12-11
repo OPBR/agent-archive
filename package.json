@@ -17,6 +17,7 @@
     "sqlite",
     "tauri"
   ],
+  "homepage": "https://archive.opbr.xyz",
   "bugs": {
     "url": "https://github.com/OPBR/agent-archive/issues"
   },
