@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": { "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'" },
+    "windows": [{ "height": 820, "minHeight": 600, "minWidth": 900, "title": "Agent Archive", "width": 1280 }]
+  },
+  "build": {
+    "beforeBuildCommand": "pnpm build",
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../dist"
+  },
+  "bundle": {
+    "active": true,
+    "category": "DeveloperTool",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "longDescription": "Agent Archive reads Claude Code, Codex, Cursor and Antigravity session logs from your own machine, groups them by project, and makes them searchable — locally, with no cloud, no telemetry and no API keys.",
+    "shortDescription": "Local-first archive for AI coding-agent conversations",
+    "targets": "all"
+  },
+  "identifier": "dev.agentarchive.app",
+  "productName": "Agent Archive",
+  "version": "0.1.0"
+}

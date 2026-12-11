@@ -1,0 +1,66 @@
+{
+  "name": "agent-archive",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agent Archive — local-first, open-source archive for AI coding-agent conversations (Claude Code, Codex, Cursor, Antigravity/Gemini CLI).",
+  "keywords": [
+    "ai-agents",
+    "claude-code",
+    "codex",
+    "cursor",
+    "local-first",
+    "sqlite",
+    "tauri"
+  ],
+  "license": "MIT",
+  "author": "Agent Archive contributors",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b && vite build",
+    "check": "pnpm lint && pnpm fmt:check && pnpm typecheck && pnpm test && pnpm versions:check",
+    "cli": "tsx cli/index.ts",
+    "dev": "vite",
+    "fmt": "oxfmt .",
+    "fmt:check": "oxfmt --check .",
+    "icon": "node scripts/make-icon.mjs && tauri icon src-tauri/app-icon.png",
+    "lint": "oxlint --deny-warnings .",
+    "lint:fix": "oxlint --fix .",
+    "prepare": "lefthook install",
+    "preview": "vite preview",
+    "tauri:build": "tauri build",
+    "tauri:dev": "tauri dev",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -b --noEmit",
+    "versions:check": "node scripts/check-versions.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.1.0",
+    "dompurify": "^3.2.4",
+    "highlight.js": "^11.11.1",
+    "marked": "^15.0.7",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@tauri-apps/cli": "^2.1.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "lefthook": "^2.3.2",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=12"
+  },
+  "packageManager": "pnpm@12.5.1"
+}
