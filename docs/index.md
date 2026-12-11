@@ -1,5 +1,6 @@
 ---
 layout: home
+title: Local-first AI coding session archive
 
 hero:
   name: Agent Archive

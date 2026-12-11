@@ -8,13 +8,30 @@ them locally, groups them by project, and makes them searchable — in one
 timeline, with no cloud, no telemetry, no API keys, and no writes to your
 original logs.
 
-[中文说明](README.zh-CN.md)
+[中文说明](README.zh-CN.md) · [Documentation](https://archive.opbr.xyz) · [Releases](https://github.com/OPBR/agent-archive/releases)
 
-![Status](https://img.shields.io/badge/status-v0.1%20MVP-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/OPBR/agent-archive/actions/workflows/ci.yml/badge.svg)](https://github.com/OPBR/agent-archive/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-live-5B5BD6)](https://archive.opbr.xyz)
+[![Release](https://img.shields.io/github/v/release/OPBR/agent-archive?include_prereleases&label=release)](https://github.com/OPBR/agent-archive/releases)
+[![License](https://img.shields.io/github/license/OPBR/agent-archive)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
 ![Agent Archive on sample data](docs/assets/screenshot.png)
+
+## Install
+
+Download the latest installer from
+[GitHub Releases](https://github.com/OPBR/agent-archive/releases):
+
+| Platform | Packages |
+|---|---|
+| Windows x64 | NSIS `.exe` installer, `.msi` |
+| macOS Apple Silicon / Intel | `.dmg` |
+| Linux x64 / arm64 | `.AppImage`, `.deb`, `.rpm` |
+
+The v0.1.0 builds are unsigned, so Windows SmartScreen and macOS Gatekeeper
+will warn on first launch. Use **More info → Run anyway** on Windows, or
+right-click **Open** on macOS. Signing and notarization are planned.
 
 ## Features
 
@@ -45,13 +62,13 @@ original logs.
 - **Exports are yours to check.** Logs and exports can contain secrets or
   private code. Review files before sharing them.
 
-## Requirements
+## Build from source
+
+Requirements:
 
 - Node.js 22+ and pnpm 12+
 - Rust stable and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/)
   for the desktop app
-
-## Quick start
 
 ```bash
 pnpm install
@@ -99,12 +116,16 @@ pnpm check   # oxlint, oxfmt --check, tsc, vitest, version sync
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/).
 Hooks (lefthook + commitlint) are installed by `pnpm install`.
 
+- [Documentation](https://archive.opbr.xyz) — install, features, privacy, FAQ
+  and the Chinese entry point
+- [Architecture](https://archive.opbr.xyz/ARCHITECTURE) — how the pieces fit
+- [Data formats](https://archive.opbr.xyz/DATA_FORMATS) — log shapes and safe
+  fixtures
+- [Business and sustainability](https://archive.opbr.xyz/BUSINESS) — licensing
+  and the open-core boundary
 - [CONTRIBUTING.md](CONTRIBUTING.md) — workflow, code style, parser rules,
   privacy red lines, and what must never be committed
 - [AGENTS.md](AGENTS.md) — notes for AI coding assistants working on the repo
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the pieces fit
-- [docs/DATA_FORMATS.md](docs/DATA_FORMATS.md) — log shapes and safe fixtures
-- [docs/BUSINESS.md](docs/BUSINESS.md) — licensing and sustainability
 - [SECURITY.md](SECURITY.md) — reporting vulnerabilities
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community expectations
 
@@ -122,7 +143,8 @@ Hooks (lefthook + commitlint) are installed by `pnpm install`.
 - Token and cost analytics per project and per agent.
 - Team sharing via export bundles — no cloud account required.
 - Optional paid/open-core services in a separate repository, without
-  weakening the local-first core. See [docs/BUSINESS.md](docs/BUSINESS.md).
+  weakening the local-first core. See
+  [Business and sustainability](https://archive.opbr.xyz/BUSINESS).
 
 ## License
 
