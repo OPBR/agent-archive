@@ -1,0 +1,48 @@
+name: Feature request
+description: Suggest an idea or a new agent/parser to support
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Agent Archive is local-first by design. Features that require uploading
+        conversations to a server are usually out of scope for the core app.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe your workflow and where it breaks down today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - UI / UX
+        - Search
+        - New agent parser
+        - Export
+        - CLI
+        - Performance
+        - Docs
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: This can work fully offline, without a cloud account or API key.
+          required: true
