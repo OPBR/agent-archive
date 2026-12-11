@@ -1,0 +1,65 @@
+---
+title: FAQ
+description: Common questions about sample data, missing sessions, file limits, unsigned installers and data removal.
+---
+
+# FAQ
+
+## Why do I see the same demo conversations every time?
+
+That is the built-in sample data. It exists so the app is usable before a real
+scan, and it is also used by the browser demo where local file access is not
+available. Choose **Scan my machine** in the desktop app to replace it with
+your own sessions. The header always says which mode is active.
+
+## The app found no sessions
+
+- Confirm the relevant agent has been used on this machine and that its log
+  directory exists. Paths are listed in [Supported agents](/guide/agents).
+- Only `.jsonl` files are read. SQLite databases such as Cursor's
+  `state.vscdb` are not opened in v0.1.
+- Files larger than 50 MB are skipped.
+- In the browser demo (`pnpm dev`) local files are not accessible by design.
+  Use the desktop build (`pnpm tauri:dev` or an installed release).
+- Try the CLI with `pnpm cli scan --json`; its `filesSeen` and `errors` fields
+  make discovery problems easier to see.
+
+## Where is my data stored?
+
+The index is a single SQLite file in the app data directory:
+`agent-archive.db`. Per-platform paths and deletion instructions are in
+[Privacy and data](/guide/privacy#what-is-stored).
+
+## Does Agent Archive upload anything?
+
+No. There is no network client, no account system and no telemetry. See
+[Privacy and data](/guide/privacy).
+
+## Does it modify my logs?
+
+No. Discovery and parsing are read-only. The app does not delete, rewrite or
+"repair" a source file.
+
+## Why does Windows/macOS warn about the installer?
+
+v0.1.0 is unsigned, so SmartScreen and Gatekeeper do not recognize the
+publisher yet. The warning is expected. Signing and notarization are planned;
+see [Releasing](https://github.com/OPBR/agent-archive/blob/main/docs/RELEASING.md).
+
+## Is Cursor's state.vscdb supported?
+
+Not in v0.1. Reading that live database safely requires a copy-on-read
+approach and a stable schema; it is on the [roadmap](/guide/roadmap).
+
+## Why is one log file missing?
+
+It is probably larger than the 50 MB per-file cap, or it yielded no messages.
+Both are handled as skips rather than errors.
+
+## How do I report a bug or a security issue?
+
+- Bugs and feature requests: [GitHub Issues](https://github.com/OPBR/agent-archive/issues)
+- Security: [private vulnerability reporting](https://github.com/OPBR/agent-archive/security/advisories/new)
+
+Use synthetic fixtures in reports. Never attach a real session, token or
+personal path.

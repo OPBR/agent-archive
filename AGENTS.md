@@ -37,6 +37,8 @@ pnpm lint:fix       # autofix lint
 pnpm fmt            # format
 pnpm test           # vitest
 pnpm build          # production web build
+pnpm docs:dev       # VitePress docs preview
+pnpm docs:build     # docs build; fails on dead links
 ```
 
 Rust: `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`,
@@ -52,7 +54,8 @@ Rust: `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`,
 - `src/sample/` — synthetic demo sessions; safe to read and edit
 - `src-tauri/src/main.rs` — Tauri commands: list/read logs, FTS cache,
   export writing
-- `docs/` — architecture, data formats, decisions, release process
+- `docs/` — VitePress site (English guide + Chinese entry), architecture,
+  data formats, decisions and release process
 
 ## Change discipline
 

@@ -28,5 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no-flash theme bootstrap.
 - Engineering baseline: oxlint, oxfmt, commitlint, lefthook, version-sync
   check, CI/release workflows, and project governance documents.
+- VitePress documentation site with an English guide and a Simplified Chinese
+  entry point.
 
-<!-- Comparison links will be added once the public repository URL is fixed. -->
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/OPBR/agent-archive/releases/tag/v0.1.0

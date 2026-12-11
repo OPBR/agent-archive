@@ -13,8 +13,12 @@
   "bundle": {
     "active": true,
     "category": "DeveloperTool",
+    "copyright": "Copyright © 2026 Agent Archive contributors",
+    "homepage": "https://github.com/OPBR/agent-archive",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "license": "MIT",
     "longDescription": "Agent Archive reads Claude Code, Codex, Cursor and Antigravity session logs from your own machine, groups them by project, and makes them searchable — locally, with no cloud, no telemetry and no API keys.",
+    "publisher": "Agent Archive contributors",
     "shortDescription": "Local-first archive for AI coding-agent conversations",
     "targets": "all"
   },

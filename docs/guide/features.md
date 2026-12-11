@@ -1,0 +1,76 @@
+---
+title: Features
+description: Timeline, full-text search, conversation view, Markdown export, bilingual UI and the local SQLite FTS5 cache.
+---
+
+# Features
+
+## One timeline for four agents
+
+Every session from Claude Code, Codex, Cursor and Antigravity appears in one
+list, grouped by project working directory and sorted by recency. Each session
+carries an agent badge, so a mixed history stays readable.
+
+Sessions that do not expose a working directory are grouped under a neutral
+"unknown project" heading rather than being dropped.
+
+## Full-text search
+
+Search runs across:
+
+- user prompts and assistant replies,
+- thinking blocks,
+- tool names and tool inputs,
+- and the session title.
+
+Results highlight matching terms and jump directly to the message. The same
+ranking code powers the CLI and the desktop app.
+
+The Tauri backend also maintains a local SQLite FTS5 index. It only re-parses
+files whose metadata changed, which keeps large archives fast.
+
+## Conversation view
+
+Sessions render as sanitized Markdown with syntax-highlighted code. Tool calls
+and thinking blocks collapse by default, so the conversation stays readable
+while the full detail remains one click away.
+
+Keyboard shortcuts:
+
+| Key | Action |
+|---|---|
+| `/` | Focus search |
+| `j` / `k` | Move down / up the session list |
+| `e` | Export the selected session |
+| `Esc` | Clear search or close the current view |
+
+## Markdown export
+
+Export a single session or the whole archive from the app. Every export
+produces one Markdown file per session plus an `index.md`, with an option to
+include or omit tool calls.
+
+```bash
+pnpm cli export --out ./exports --include-tools
+```
+
+Exports are plain files: review them before sharing, because agent logs can
+contain secrets or private code.
+
+## Bilingual interface
+
+The app ships with complete English and Simplified Chinese interfaces. The
+choice is persisted, and the TypeScript dictionary type fails the build if a
+key is missing from either language.
+
+## Sample data and real scans
+
+Sample data is selected automatically when the app starts without a real
+scan, or in the browser build where local file access is unavailable. Real
+discovery is always an explicit action, and the UI labels which mode is
+active.
+
+## Command line
+
+The CLI shares the parsers, search and export code with the app and never
+needs Tauri or a browser. See [Command line](/guide/cli).

@@ -20,6 +20,13 @@ Before opening a pull request, run the full gate:
 pnpm check            # oxlint + oxfmt --check + tsc + vitest + version sync
 ```
 
+Documentation lives in `docs/` and is built with VitePress:
+
+```bash
+pnpm docs:dev         # local preview at http://localhost:5173
+pnpm docs:build       # production build; fails on dead links
+```
+
 If you changed Rust:
 
 ```bash
@@ -116,6 +123,17 @@ structural skeleton and replace every value.
 - Respect `prefers-reduced-motion` for new animations.
 - New interactive controls need a visible `:focus-visible` state.
 
+## Documentation
+
+- English is the primary language. The Chinese entry point lives under
+  `docs/zh/`; keep its links working when pages move.
+- Put user-facing documentation in `docs/guide/`; maintainer notes such as
+  `docs/RELEASING.md` stay out of the published site via `srcExclude`.
+- Screenshots must use the built-in sample data. The current screenshot is
+  `docs/assets/screenshot.png`.
+- Run `pnpm docs:build` before pushing; VitePress fails on broken internal
+  links.
+
 ## What must never be committed
 
 The repository is public. Treat every commit as permanent.
@@ -132,8 +150,9 @@ The repository is public. Treat every commit as permanent.
 - Machine-specific IDE settings or OS metadata (`.idea/`, `.DS_Store`,
   `Thumbs.db`).
 
-**Safe to commit:** source, tests, synthetic fixtures, documentation, brand
-assets that are build inputs (`src-tauri/icons/*`, `src-tauri/app-icon.png`,
+**Safe to commit:** source, tests, synthetic fixtures, documentation
+(including the VitePress config under `docs/.vitepress/`), brand assets that
+are build inputs (`src-tauri/icons/*`, `src-tauri/app-icon.png`,
 `scripts/make-icon.mjs`), lockfiles (`pnpm-lock.yaml`, `src-tauri/Cargo.lock`),
 CI configuration, and shared editor settings under `.vscode/`.
 

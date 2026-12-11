@@ -1,0 +1,62 @@
+---
+layout: home
+title: 本地优先的 AI 编程会话归档
+
+hero:
+  name: Agent Archive
+  text: 让每一次 AI 编程会话都能被找回
+  tagline: 在本地统一浏览 Claude Code、Codex、Cursor 与 Antigravity 的会话历史。只读扫描、全文搜索、Markdown 导出，不需要云端、账号或遥测。
+  image:
+    src: /icon.svg
+    alt: Agent Archive
+  actions:
+    - theme: brand
+      text: 快速开始
+      link: /zh/guide/getting-started
+    - theme: alt
+      text: 下载 v0.1.0
+      link: /releases/v0.1.0
+    - theme: alt
+      text: GitHub
+      link: https://github.com/OPBR/agent-archive
+
+features:
+  - icon: 🗂️
+    title: 四类助手，一条时间线
+    details: Claude Code、Codex、Cursor 和 Antigravity 的会话按项目归组，每条都标注来源。
+  - icon: 🔍
+    title: 快速全文搜索
+    details: 覆盖提问、回复、工具名称与工具入参，支持高亮片段和跳转到对应消息。
+  - icon: 🔒
+    title: 本地优先
+    details: 只读扫描、本地 SQLite FTS5 缓存，没有网络客户端、账号或遥测。
+  - icon: 📖
+    title: 好读的会话视图
+    details: 安全的 Markdown 渲染、代码高亮、可折叠的工具调用与思考过程、明暗主题和键盘操作。
+  - icon: 📤
+    title: Markdown 导出
+    details: 导出单个会话或整个归档，可选择是否包含工具调用，方便长期保存和检索。
+  - icon: 🌏
+    title: 中文与英文
+    details: 完整的简体中文和英文界面，语言选择会被记住。
+---
+
+## 界面预览
+
+![Agent Archive 示例数据界面](../assets/screenshot.png)
+
+## 为本地工作流而设计
+
+- **始终只读。** 不会写入、删除或“修复”任何源日志。
+- **不上传、不遥测。** 没有服务器接收你的会话。
+- **随时可清理。** 索引是一个本地 SQLite 文件，删除后下次扫描会重新生成。
+- **全平台安装包。** 支持 Windows、macOS（Apple Silicon 与 Intel）和 Linux（x64 与 arm64）。
+
+[了解隐私与数据 →](/zh/guide/privacy) · [下载 v0.1.0 →](/releases/v0.1.0)
+
+## 快速入口
+
+- [中文快速开始](/zh/guide/getting-started)
+- [中文常见问题](/zh/faq)
+- [功能概览（英文）](/guide/features)
+- [完整中文 README](https://github.com/OPBR/agent-archive/blob/main/README.zh-CN.md)

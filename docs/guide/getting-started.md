@@ -1,0 +1,73 @@
+---
+title: Getting started
+description: Install Agent Archive, run your first local scan, and understand the difference between sample data and your real sessions.
+---
+
+# Getting started
+
+Agent Archive is a desktop app for searching and exporting the conversation
+logs that Claude Code, Codex, Cursor and Antigravity keep on your machine.
+
+## Install a release
+
+Download the latest installer from
+[GitHub Releases](https://github.com/OPBR/agent-archive/releases/latest), or
+open the [v0.1.0 release notes](/releases/v0.1.0) for the current asset list.
+
+| Platform | Packages |
+|---|---|
+| Windows x64 | NSIS `.exe` installer, `.msi` |
+| macOS Apple Silicon | `.dmg` |
+| macOS Intel | `.dmg` |
+| Linux x64 / arm64 | `.AppImage`, `.deb`, `.rpm` |
+
+::: warning Unsigned builds
+v0.1.0 is not code-signed. Windows SmartScreen and macOS Gatekeeper will warn
+on first launch. This is expected until signing is configured.
+
+- **Windows:** choose **More info → Run anyway**.
+- **macOS:** right-click the app and choose **Open**, or use
+  **System Settings → Privacy & Security → Open Anyway**.
+:::
+
+## First launch
+
+1. Open Agent Archive. It starts with built-in **sample data** so every screen
+   is usable immediately.
+2. Choose **Scan my machine** to discover real logs. The header changes from
+   *Sample data* to the number of sessions found.
+3. Pick a project or session from the timeline, then search with `/` or open
+   the conversation view.
+
+The app only reads `.jsonl` files under the four documented source roots. If a
+file yields no messages, it is skipped instead of being treated as an error.
+The full privacy model is in [Privacy and data](/guide/privacy).
+
+## Run from source
+
+Requirements:
+
+- Node.js 22+ and pnpm 12+
+- Rust stable and the
+  [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for the
+  desktop app
+
+```bash
+pnpm install
+
+# Browser demo: sample data only, no local files are read
+pnpm dev
+
+# Desktop app: reads your real local logs, read-only
+pnpm tauri:dev
+```
+
+Build installers locally with `pnpm tauri:build`. The output lands under
+`src-tauri/target/release/bundle/`.
+
+## Next steps
+
+- [Features](/guide/features) — what each screen does
+- [Supported agents](/guide/agents) — supported paths and limitations
+- [Privacy and data](/guide/privacy) — what is read, stored and never sent
+- [FAQ](/guide/faq) — no sessions found, unsigned warnings, file limits

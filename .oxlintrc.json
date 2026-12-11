@@ -3,7 +3,14 @@
   "plugins": ["eslint", "react", "typescript", "import", "unicorn", "promise", "node", "vitest", "oxc"],
   "env": { "browser": true, "es2022": true },
   "categories": { "correctness": "error", "suspicious": "warn" },
-  "ignorePatterns": ["dist/**", "src-tauri/target/**", "src-tauri/gen/**", "coverage/**"],
+  "ignorePatterns": [
+    "dist/**",
+    "src-tauri/target/**",
+    "src-tauri/gen/**",
+    "coverage/**",
+    "docs/.vitepress/cache/**",
+    "docs/.vitepress/dist/**"
+  ],
   "settings": { "react": { "version": "19.0.0" } },
   "rules": {
     "react/react-in-jsx-scope": "off",
@@ -12,6 +19,10 @@
   },
   "overrides": [
     { "files": ["cli/**/*.ts", "scripts/**/*.mjs", "vite.config.ts"], "env": { "node": true } },
+    {
+      "files": ["docs/.vitepress/**/*.ts", "docs/.vitepress/**/*.mts"],
+      "env": { "node": true }
+    },
     { "files": ["**/*.test.ts", "**/*.spec.ts"], "env": { "node": true } },
     { "files": ["**/*.d.ts"], "rules": { "unicorn/require-module-specifiers": "off" } }
   ]

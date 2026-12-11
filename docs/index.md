@@ -1,0 +1,66 @@
+---
+layout: home
+title: Local-first AI coding session archive
+
+hero:
+  name: Agent Archive
+  text: Every AI coding session, searchable — without leaving your machine.
+  tagline: One local timeline for Claude Code, Codex, Cursor and Antigravity. Read-only discovery, instant full-text search and clean Markdown export. No cloud, no account, no telemetry.
+  image:
+    src: /icon.svg
+    alt: Agent Archive
+  actions:
+    - theme: brand
+      text: Get started
+      link: /guide/getting-started
+    - theme: alt
+      text: Download v0.1.0
+      link: /releases/v0.1.0
+    - theme: alt
+      text: GitHub
+      link: https://github.com/OPBR/agent-archive
+
+features:
+  - icon: 🗂️
+    title: Four agents, one timeline
+    details: Claude Code, Codex, Cursor and Antigravity sessions grouped by project, with a badge on every conversation.
+  - icon: 🔍
+    title: Search that keeps up
+    details: Full-text search across prompts, replies, tool names and tool inputs, with highlighted snippets and jump-to-message.
+  - icon: 🔒
+    title: Local by design
+    details: Read-only discovery, a local SQLite FTS5 cache, no network client, no accounts and no telemetry.
+  - icon: 📖
+    title: A view worth reading
+    details: Sanitized Markdown, syntax highlighting, collapsible tool calls and thinking, dark and light themes, keyboard-first navigation.
+  - icon: 📤
+    title: Portable Markdown
+    details: Export one session or the whole archive, with optional tool calls, into files you can keep, diff and grep.
+  - icon: 🌏
+    title: English and 简体中文
+    details: A complete bilingual interface with a persisted language choice.
+---
+
+## See it in action
+
+![Agent Archive showing sample sessions](./assets/screenshot.png)
+
+## Built for local-first work
+
+- **Read-only, always.** Source logs are never written to, deleted or "repaired".
+- **No cloud, no telemetry.** There is no server that receives your sessions.
+- **Yours to remove.** The cache is a single SQLite file; delete it and the app rebuilds it on the next scan.
+- **Installers for every desktop platform.** Windows, macOS (Apple Silicon and Intel) and Linux (x64 and arm64).
+
+[Read the privacy notes →](/guide/privacy) · [Download v0.1.0 →](/releases/v0.1.0)
+
+## Supported agents
+
+| Agent | Source in v0.1 | Notes |
+|---|---|---|
+| Claude Code | `~/.claude/projects/**/*.jsonl` | Text, tool use/results, thinking and AI titles |
+| Codex | `~/.codex/sessions/**/rollout-*.jsonl` | Session metadata, messages, function calls and reasoning |
+| Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` | JSONL transcripts only |
+| Antigravity / Gemini CLI | `~/.gemini/**/*.jsonl` | Shared directory; best effort |
+
+[How discovery works →](/guide/agents)

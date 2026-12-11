@@ -1,0 +1,174 @@
+import { defineConfig } from 'vitepress'
+
+const githubUrl = 'https://github.com/OPBR/agent-archive'
+const siteUrl = process.env.DOCS_SITE_URL || 'https://archive.opbr.xyz'
+const description =
+  'Local-first, open-source archive for AI coding-agent conversations. Search and export Claude Code, Codex, Cursor and Antigravity sessions without cloud, telemetry or writes to source logs.'
+const ogImage = `${githubUrl}/raw/main/docs/assets/screenshot.png`
+
+const guideSidebar = [
+  {
+    text: 'User guide',
+    items: [
+      { text: 'Getting started', link: '/guide/getting-started' },
+      { text: 'Features', link: '/guide/features' },
+      { text: 'Privacy and data', link: '/guide/privacy' },
+      { text: 'Supported agents', link: '/guide/agents' },
+      { text: 'Command line', link: '/guide/cli' },
+      { text: 'FAQ', link: '/guide/faq' },
+      { text: 'Roadmap', link: '/guide/roadmap' },
+    ],
+  },
+  {
+    text: 'Project',
+    items: [
+      { text: 'Architecture', link: '/ARCHITECTURE' },
+      { text: 'Data formats', link: '/DATA_FORMATS' },
+      { text: 'Business and sustainability', link: '/BUSINESS' },
+      { text: 'Verification', link: '/VERIFICATION' },
+      { text: 'Contributing', link: '/contributing' },
+      { text: 'Release notes', link: '/releases/v0.1.0' },
+      { text: 'Security policy', link: `${githubUrl}/blob/main/SECURITY.md` },
+      { text: 'Code of conduct', link: `${githubUrl}/blob/main/CODE_OF_CONDUCT.md` },
+    ],
+  },
+]
+
+const zhSidebar = [
+  {
+    text: '指南',
+    items: [
+      { text: '快速开始', link: '/zh/guide/getting-started' },
+      { text: '功能概览', link: '/guide/features' },
+      { text: '隐私与数据', link: '/zh/guide/privacy' },
+      { text: '支持的智能体', link: '/guide/agents' },
+      { text: '命令行', link: '/guide/cli' },
+      { text: '常见问题', link: '/zh/faq' },
+      { text: '路线图', link: '/guide/roadmap' },
+    ],
+  },
+  {
+    text: '项目',
+    items: [
+      { text: '架构（英文）', link: '/ARCHITECTURE' },
+      { text: '数据格式（英文）', link: '/DATA_FORMATS' },
+      { text: '贡献指南（英文）', link: '/contributing' },
+      { text: '更新日志', link: '/releases/v0.1.0' },
+      { text: '中文 README', link: `${githubUrl}/blob/main/README.zh-CN.md` },
+    ],
+  },
+]
+
+export default defineConfig({
+  title: 'Agent Archive',
+  titleTemplate: ':title | Agent Archive',
+  description,
+  lang: 'en-US',
+  cleanUrls: true,
+  lastUpdated: true,
+  srcExclude: ['RELEASING.md', 'DECISIONS/**'],
+  sitemap: { hostname: siteUrl },
+  head: [
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/icon.svg' }],
+    ['meta', { name: 'theme-color', content: '#5B5BD6' }],
+    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:title', content: 'Agent Archive' }],
+    ['meta', { property: 'og:description', content: description }],
+    ['meta', { property: 'og:image', content: ogImage }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+    ['meta', { name: 'twitter:title', content: 'Agent Archive' }],
+    ['meta', { name: 'twitter:description', content: description }],
+    ['meta', { name: 'twitter:image', content: ogImage }],
+  ],
+  locales: {
+    root: {
+      label: 'English',
+      lang: 'en-US',
+    },
+    zh: {
+      label: '简体中文',
+      lang: 'zh-CN',
+      link: '/zh/',
+    },
+  },
+  themeConfig: {
+    logo: '/icon.svg',
+    siteTitle: 'Agent Archive',
+    nav: [
+      { text: 'Guide', link: '/guide/getting-started' },
+      { text: 'Architecture', link: '/ARCHITECTURE' },
+      { text: 'Releases', link: '/releases/v0.1.0' },
+      { text: 'GitHub', link: githubUrl },
+    ],
+    sidebar: guideSidebar,
+    search: {
+      provider: 'local',
+      options: {
+        locales: {
+          zh: {
+            translations: {
+              button: {
+                buttonText: '搜索文档',
+                buttonAriaLabel: '搜索文档',
+              },
+              modal: {
+                displayDetails: '显示详细列表',
+                resetButtonTitle: '重置搜索',
+                backButtonTitle: '关闭搜索',
+                noResultsText: '没有找到结果',
+                footer: {
+                  selectText: '选择',
+                  selectKeyAriaLabel: '回车',
+                  navigateText: '导航',
+                  navigateUpKeyAriaLabel: '向上',
+                  navigateDownKeyAriaLabel: '向下',
+                  closeText: '关闭',
+                  closeKeyAriaLabel: 'esc',
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    editLink: {
+      pattern: `${githubUrl}/edit/main/docs/:path`,
+      text: 'Edit this page on GitHub',
+    },
+    socialLinks: [{ icon: 'github', link: githubUrl }],
+    footer: {
+      message: 'Released under the MIT License.',
+      copyright: 'Copyright © 2026 Agent Archive contributors',
+    },
+    outline: { level: [2, 3], label: 'On this page' },
+    docFooter: { prev: 'Previous', next: 'Next' },
+    lastUpdated: {
+      text: 'Updated',
+      formatOptions: { dateStyle: 'medium', timeStyle: 'short' },
+    },
+    locales: {
+      zh: {
+        label: '简体中文',
+        selectText: '选择语言',
+        nav: [
+          { text: '指南', link: '/zh/guide/getting-started' },
+          { text: '架构', link: '/ARCHITECTURE' },
+          { text: '发布', link: '/releases/v0.1.0' },
+          { text: 'GitHub', link: githubUrl },
+        ],
+        sidebar: zhSidebar,
+        outline: { label: '本页目录' },
+        docFooter: { prev: '上一篇', next: '下一篇' },
+        lastUpdated: { text: '最后更新' },
+        editLink: {
+          pattern: `${githubUrl}/edit/main/docs/:path`,
+          text: '在 GitHub 上编辑此页',
+        },
+        footer: {
+          message: '基于 MIT 许可证发布。',
+          copyright: 'Copyright © 2026 Agent Archive contributors',
+        },
+      },
+    },
+  },
+})

@@ -1,3 +1,8 @@
+---
+title: Architecture
+description: Components, data flow and the local-first security model of Agent Archive.
+---
+
 # Architecture
 
 Agent Archive is a Tauri 2 application with a React frontend and a thin Rust
