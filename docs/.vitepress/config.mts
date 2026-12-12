@@ -11,6 +11,7 @@ const guideSidebar = [
     text: 'User guide',
     items: [
       { text: 'Getting started', link: '/guide/getting-started' },
+      { text: 'Updating', link: '/guide/updates' },
       { text: 'Features', link: '/guide/features' },
       { text: 'Privacy and data', link: '/guide/privacy' },
       { text: 'Supported agents', link: '/guide/agents' },
@@ -27,7 +28,7 @@ const guideSidebar = [
       { text: 'Business and sustainability', link: '/BUSINESS' },
       { text: 'Verification', link: '/VERIFICATION' },
       { text: 'Contributing', link: '/contributing' },
-      { text: 'Release notes', link: '/releases/v0.1.0' },
+      { text: 'Release notes', link: '/releases/v0.1.1' },
       { text: 'Security policy', link: `${githubUrl}/blob/main/SECURITY.md` },
       { text: 'Code of conduct', link: `${githubUrl}/blob/main/CODE_OF_CONDUCT.md` },
     ],
@@ -39,6 +40,7 @@ const zhSidebar = [
     text: '指南',
     items: [
       { text: '快速开始', link: '/zh/guide/getting-started' },
+      { text: '更新应用', link: '/zh/guide/updates' },
       { text: '功能概览', link: '/guide/features' },
       { text: '隐私与数据', link: '/zh/guide/privacy' },
       { text: '支持的智能体', link: '/guide/agents' },
@@ -53,7 +55,7 @@ const zhSidebar = [
       { text: '架构（英文）', link: '/ARCHITECTURE' },
       { text: '数据格式（英文）', link: '/DATA_FORMATS' },
       { text: '贡献指南（英文）', link: '/contributing' },
-      { text: '更新日志', link: '/releases/v0.1.0' },
+      { text: '更新日志', link: '/zh/releases/v0.1.1' },
       { text: '中文 README', link: `${githubUrl}/blob/main/README.zh-CN.md` },
     ],
   },
@@ -97,7 +99,7 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/guide/getting-started' },
       { text: 'Architecture', link: '/ARCHITECTURE' },
-      { text: 'Releases', link: '/releases/v0.1.0' },
+      { text: 'Releases', link: '/releases/v0.1.1' },
       { text: 'GitHub', link: githubUrl },
     ],
     sidebar: guideSidebar,
@@ -153,7 +155,7 @@ export default defineConfig({
         nav: [
           { text: '指南', link: '/zh/guide/getting-started' },
           { text: '架构', link: '/ARCHITECTURE' },
-          { text: '发布', link: '/releases/v0.1.0' },
+          { text: '发布', link: '/zh/releases/v0.1.1' },
           { text: 'GitHub', link: githubUrl },
         ],
         sidebar: zhSidebar,

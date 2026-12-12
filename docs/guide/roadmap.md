@@ -1,12 +1,17 @@
 ---
 title: Roadmap
-description: Planned work for Agent Archive after v0.1.0.
+description: Planned work for Agent Archive after v0.1.1.
 ---
 
 # Roadmap
 
 This is intent, not a commitment. Priorities can change when real usage and
 contributor interest point elsewhere.
+
+## v0.1.1
+
+- Manual in-app update checks on Windows, macOS and Linux AppImage, with
+  signed update packages and no background polling.
 
 ## v0.2
 

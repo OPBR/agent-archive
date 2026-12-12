@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Install Agent Archive, run your first local scan, and understand the difference between sample data and your real sessions.
+description: Install or update Agent Archive, run your first local scan, and understand the difference between sample data and your real sessions.
 ---
 
 # Getting started
@@ -12,7 +12,7 @@ logs that Claude Code, Codex, Cursor and Antigravity keep on your machine.
 
 Download the latest installer from
 [GitHub Releases](https://github.com/OPBR/agent-archive/releases/latest), or
-open the [v0.1.0 release notes](/releases/v0.1.0) for the current asset list.
+open the [v0.1.1 release notes](/releases/v0.1.1) for the current asset list.
 
 | Platform | Packages |
 |---|---|
@@ -22,13 +22,24 @@ open the [v0.1.0 release notes](/releases/v0.1.0) for the current asset list.
 | Linux x64 / arm64 | `.AppImage`, `.deb`, `.rpm` |
 
 ::: warning Unsigned builds
-v0.1.0 is not code-signed. Windows SmartScreen and macOS Gatekeeper will warn
-on first launch. This is expected until signing is configured.
+Current builds are not code-signed. Windows SmartScreen and macOS Gatekeeper
+will warn on first launch. This is expected until signing is configured.
 
 - **Windows:** choose **More info → Run anyway**.
 - **macOS:** right-click the app and choose **Open**, or use
   **System Settings → Privacy & Security → Open Anyway**.
 :::
+
+## Updating
+
+v0.1.0 has no built-in updater. If you are on v0.1.0, download v0.1.1 from
+[GitHub Releases](https://github.com/OPBR/agent-archive/releases) and install
+it over the current version. Your local database is kept.
+
+From v0.1.1 onward, choose **Check for updates** in the sidebar, review the
+release notes, then download and restart. Checks are manual; the app does not
+check in the background. See [Updating Agent Archive](/guide/updates) for
+platform support and privacy details.
 
 ## First launch
 

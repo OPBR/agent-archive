@@ -14,8 +14,8 @@ hero:
       text: 快速开始
       link: /zh/guide/getting-started
     - theme: alt
-      text: 下载 v0.1.0
-      link: /releases/v0.1.0
+      text: 下载 v0.1.1
+      link: /zh/releases/v0.1.1
     - theme: alt
       text: GitHub
       link: https://github.com/OPBR/agent-archive
@@ -29,7 +29,7 @@ features:
     details: 覆盖提问、回复、工具名称与工具入参，支持高亮片段和跳转到对应消息。
   - icon: 🔒
     title: 本地优先
-    details: 只读扫描、本地 SQLite FTS5 缓存，没有网络客户端、账号或遥测。
+    details: 只读扫描、本地 SQLite FTS5 缓存，没有账号或遥测；只有你主动检查时才会访问更新源。
   - icon: 📖
     title: 好读的会话视图
     details: 安全的 Markdown 渲染、代码高亮、可折叠的工具调用与思考过程、明暗主题和键盘操作。
@@ -48,11 +48,11 @@ features:
 ## 为本地工作流而设计
 
 - **始终只读。** 不会写入、删除或“修复”任何源日志。
-- **不上传、不遥测。** 没有服务器接收你的会话。
+- **不上传、不遥测。** 没有服务器接收你的会话；只有你主动检查更新时才会访问 GitHub Releases。
 - **随时可清理。** 索引是一个本地 SQLite 文件，删除后下次扫描会重新生成。
 - **全平台安装包。** 支持 Windows、macOS（Apple Silicon 与 Intel）和 Linux（x64 与 arm64）。
 
-[了解隐私与数据 →](/zh/guide/privacy) · [下载 v0.1.0 →](/releases/v0.1.0)
+[了解隐私与数据 →](/zh/guide/privacy) · [下载 v0.1.1 →](/zh/releases/v0.1.1)
 
 ## 快速入口
 

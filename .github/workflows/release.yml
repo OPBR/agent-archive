@@ -1,9 +1,9 @@
 name: Release
 
 # Builds installers for every desktop platform and drafts a GitHub Release.
-# The build is unsigned for now: Windows SmartScreen and macOS Gatekeeper will
-# warn on first launch until signing certificates are configured. See
-# docs/RELEASING.md.
+# OS code signing is not configured yet: Windows SmartScreen and macOS
+# Gatekeeper will warn on first launch. Updater artifacts are signed separately
+# with the Tauri updater key. See docs/RELEASING.md.
 on:
   push:
     tags: ['v*']
@@ -64,9 +64,22 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Check updater signing secrets
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] || [ -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD must be set in repository secrets."
+            exit 1
+          fi
+
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'Agent Archive ${{ github.ref_name }}'
@@ -75,8 +88,11 @@ jobs:
 
             Download the installer for your platform below. These builds are
             **unsigned**, so Windows SmartScreen and macOS Gatekeeper will warn
-            on first launch. See the full release notes on the documentation
-            site and the CHANGELOG for details.
+            on first launch. The updater artifacts are signed separately with
+            the Tauri updater key; see the full release notes on the
+            documentation site and the CHANGELOG for details.
           releaseDraft: true
           prerelease: false
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true
           args: ${{ matrix.args }}

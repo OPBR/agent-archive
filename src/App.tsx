@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { invoke } from '@tauri-apps/api/core'
 import { AGENTS, type AgentId, type AgentSession, type ParseResult } from './lib/types'
 import { parseClaudeCode } from './lib/parsers/claude'
 import { parseCodex } from './lib/parsers/codex'
@@ -9,6 +10,7 @@ import { exportFileName, indexMarkdown, sessionToMarkdown } from './lib/export'
 import { renderMarkdown } from './lib/markdown'
 import { SAMPLE_SESSIONS } from './sample'
 import { createT, detectLang, localeFor, persistLang, type Lang } from './lib/i18n'
+import { checkForUpdate, closeUpdate, installUpdate, isDesktop, type UpdateInfo } from './lib/updater'
 import './styles.css'
 
 type Mode = 'sample' | 'real'
@@ -18,6 +20,16 @@ type ScanStatus =
   | { kind: 'done'; sessions: number; files: number; skipped: number }
   | { kind: 'error'; error: string }
   | null
+
+type UpdateState =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'up-to-date' }
+  | { kind: 'available'; info: UpdateInfo }
+  | { kind: 'downloading'; percent: number }
+  | { kind: 'installing' }
+  | { kind: 'restarting' }
+  | { kind: 'error'; message: string }
 
 const PARSERS: Record<AgentId, (text: string, filePath: string) => ParseResult> = {
   'claude-code': parseClaudeCode,
@@ -71,8 +83,11 @@ export default function App() {
   const [includeTools, setIncludeTools] = useState(false)
   const [scanStatus, setScanStatus] = useState<ScanStatus>(null)
   const [jumpTo, setJumpTo] = useState<string | null>(null)
+  const [showUpdateDialog, setShowUpdateDialog] = useState(false)
+  const [updateState, setUpdateState] = useState<UpdateState>({ kind: 'idle' })
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const updateDialogRef = useRef<HTMLDivElement>(null)
   const scannedOnce = useRef(false)
 
   const t = useMemo(() => createT(lang), [lang])
@@ -133,7 +148,6 @@ export default function App() {
     }
     setScanStatus({ kind: 'scanning', done: 0, total: 0 })
     try {
-      const { invoke } = await import('@tauri-apps/api/core')
       const files = await invoke<{ agent: AgentId; path: string }[]>('list_log_files')
       setScanStatus({ kind: 'scanning', done: 0, total: files.length })
 
@@ -196,6 +210,50 @@ export default function App() {
     setJumpTo(null)
   }
 
+  const checkUpdates = useCallback(async () => {
+    setShowUpdateDialog(true)
+    setUpdateState({ kind: 'checking' })
+    try {
+      const info = await checkForUpdate()
+      setUpdateState(info ? { kind: 'available', info } : { kind: 'up-to-date' })
+    } catch (e) {
+      setUpdateState({ kind: 'error', message: e instanceof Error ? e.message : String(e) })
+    }
+  }, [])
+
+  const startInstall = useCallback(async () => {
+    if (updateState.kind !== 'available') return
+    const info = updateState.info
+    setUpdateState({ kind: 'downloading', percent: 0 })
+    try {
+      await installUpdate(info, (progress) => {
+        if (progress.finished) {
+          setUpdateState({ kind: 'installing' })
+          return
+        }
+        setUpdateState({
+          kind: 'downloading',
+          percent: progress.total > 0 ? Math.round((progress.downloaded / progress.total) * 100) : 0,
+        })
+      })
+      setUpdateState({ kind: 'restarting' })
+    } catch (e) {
+      void closeUpdate(info).catch(() => {})
+      setUpdateState({ kind: 'error', message: e instanceof Error ? e.message : String(e) })
+    }
+  }, [updateState])
+
+  const dismissUpdate = useCallback(() => {
+    if (updateState.kind === 'available') {
+      void closeUpdate(updateState.info).catch(() => {})
+    }
+    setShowUpdateDialog(false)
+    setUpdateState({ kind: 'idle' })
+  }, [updateState])
+
+  const canDismissUpdate =
+    updateState.kind === 'available' || updateState.kind === 'up-to-date' || updateState.kind === 'error'
+
   const exportOne = useCallback(
     (s: AgentSession) => {
       void downloadText(
@@ -211,9 +269,25 @@ export default function App() {
     for (const s of filtered) exportOne(s)
   }, [filtered, exportOne])
 
+  // Move focus into the update dialog when it opens.
+  useEffect(() => {
+    if (showUpdateDialog) updateDialogRef.current?.focus()
+  }, [showUpdateDialog])
+
+  // The update dialog owns Escape while it is open.
+  useEffect(() => {
+    if (!showUpdateDialog) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && canDismissUpdate) dismissUpdate()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [showUpdateDialog, canDismissUpdate, dismissUpdate])
+
   // Keyboard: / focuses search, j/k moves selection, Esc clears, e exports.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (showUpdateDialog) return
       const target = e.target as HTMLElement
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
         if (e.key === 'Escape') searchRef.current?.blur()
@@ -236,7 +310,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [filtered, selectedId, selected, exportOne])
+  }, [filtered, selectedId, selected, exportOne, showUpdateDialog])
 
   useEffect(() => {
     if (!jumpTo) return
@@ -274,6 +348,82 @@ export default function App() {
     }
     return <div className="notice error">{t('scanFailed', { error: scanStatus.error })}</div>
   })()
+
+  const renderUpdateBody = () => {
+    switch (updateState.kind) {
+      case 'idle':
+        return null
+      case 'checking':
+        return <p>{t('checkingUpdates')}</p>
+      case 'up-to-date':
+        return (
+          <>
+            <p>{t('upToDate')}</p>
+            <div className="update-actions">
+              <button className="btn primary" onClick={dismissUpdate}>
+                {t('close')}
+              </button>
+            </div>
+          </>
+        )
+      case 'available':
+        return (
+          <>
+            <p>{t('updateAvailable', { version: updateState.info.version })}</p>
+            {updateState.info.date && (
+              <p className="update-meta">{t('updatePublished', { date: formatDate(updateState.info.date, locale) })}</p>
+            )}
+            {updateState.info.body && (
+              <>
+                <p className="update-meta">{t('updateNotes')}</p>
+                <div className="update-notes">{updateState.info.body}</div>
+              </>
+            )}
+            <div className="update-actions">
+              <button className="btn" onClick={dismissUpdate}>
+                {t('updateLater')}
+              </button>
+              <button className="btn primary" onClick={() => void startInstall()}>
+                {t('updateInstall')}
+              </button>
+            </div>
+          </>
+        )
+      case 'downloading':
+        return (
+          <>
+            <p>{t('updateDownloading', { percent: updateState.percent })}</p>
+            <div
+              className="update-progress"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={updateState.percent}
+            >
+              <span style={{ width: `${updateState.percent}%` }} />
+            </div>
+          </>
+        )
+      case 'installing':
+        return <p>{t('updateInstalling')}</p>
+      case 'restarting':
+        return <p>{t('updateRestarting')}</p>
+      case 'error':
+        return (
+          <>
+            <p className="update-error">{t('updateFailed', { error: updateState.message })}</p>
+            <div className="update-actions">
+              <button className="btn" onClick={dismissUpdate}>
+                {t('close')}
+              </button>
+              <button className="btn primary" onClick={() => void checkUpdates()}>
+                {t('retry')}
+              </button>
+            </div>
+          </>
+        )
+    }
+  }
 
   return (
     <div className={`app ${selectedId ? 'has-selection' : ''}`}>
@@ -363,6 +513,14 @@ export default function App() {
               {t('backToReal')}
             </button>
           )}
+          <button
+            className="linklike update-link"
+            onClick={() => void checkUpdates()}
+            disabled={!isDesktop()}
+            title={isDesktop() ? undefined : t('updateDesktopOnly')}
+          >
+            {t('checkUpdates')}
+          </button>
         </div>
       </aside>
 
@@ -508,6 +666,22 @@ export default function App() {
           )}
         </div>
       </main>
+
+      {showUpdateDialog && (
+        <div className="update-overlay">
+          <div
+            ref={updateDialogRef}
+            className="update-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="update-dialog-title"
+            tabIndex={-1}
+          >
+            <h3 id="update-dialog-title">{t('updateDialogTitle')}</h3>
+            {renderUpdateBody()}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -177,6 +177,14 @@ mark {
 .linklike:hover {
   color: var(--text);
 }
+.linklike:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.update-link {
+  display: block;
+  margin-top: 6px;
+}
 .list-note {
   padding: 0 10px;
   color: var(--muted);
@@ -504,6 +512,93 @@ mark {
 .stat span {
   color: var(--muted);
   font-size: 12px;
+}
+.update-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(10, 10, 10, 0.45);
+  backdrop-filter: blur(2px);
+}
+.update-dialog {
+  width: min(460px, 100%);
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px 22px;
+}
+.update-dialog:focus {
+  outline: none;
+}
+.update-dialog h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.update-dialog p {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-size: 13px;
+}
+.update-dialog .update-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+.update-notes {
+  max-height: 180px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+.update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.update-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+  margin-top: 4px;
+}
+.update-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+.update-dialog .update-error {
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 10px 12px;
+  word-break: break-word;
+}
+[data-theme='dark'] .update-dialog .update-error {
+  color: #fecaca;
+  background: #2c0f0f;
+  border-color: #7f1d1d;
 }
 @media (max-width: 760px) {
   .sidebar {

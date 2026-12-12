@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-12
+
+### Added
+
+- In-app update checks using the Tauri updater and process plugins, with signed
+  artifacts and a GitHub Releases `latest.json` endpoint.
+- Update dialog showing the available version, release notes, download
+  progress and install/relaunch actions, localized in English and Chinese.
+- Release workflow now signs updater artifacts and uploads `latest.json`.
+- Bilingual "Updating Agent Archive" guide covering manual checks, platform
+  support, signature verification and privacy.
+
+### Changed
+
+- Update checks are manual and desktop-only; the browser demo and CLI never
+  check for updates.
+- Privacy and FAQ wording now describes v0.1.0 as having no network requests
+  and v0.1.1+ as making an explicit update check only when the user asks.
+- Dependency and toolchain maintenance: `rusqlite` 0.43, `marked` 18,
+  `vitest` 5 and `@vitejs/plugin-react` 5, plus Dependabot updates; Node.js
+  22.12+ is now required.
+
 ## [0.1.0] - 2026-12-11
 
 ### Added
@@ -31,5 +53,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/OPBR/agent-archive/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/OPBR/agent-archive/releases/tag/v0.1.0

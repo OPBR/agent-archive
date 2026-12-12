@@ -50,8 +50,46 @@ Environment: Linux VM, Node 24.
 | Vercel | production deployment | `https://archive.opbr.xyz` serves `/`, `/guide/getting-started`, `/zh/` and `/releases/v0.1.0` with HTTP 200 |
 | Release | `v0.1.0` tag workflow | run `48744581588` built all five targets; 12 assets uploaded and `v0.1.0` published at `https://github.com/OPBR/agent-archive/releases/tag/v0.1.0` |
 
+## 2026-12-12 — documentation for the v0.1.1 update model
+
+| Area | Check | Result |
+|---|---|---|
+| Documentation | `pnpm docs:build` | pass; new `/guide/updates` and `/zh/guide/updates` pages build with dead-link checking |
+| Lint | `pnpm lint` | pass |
+
+## 2026-12-12 — updater implementation
+
+| Area | Check | Result |
+|---|---|---|
+| Frontend | `pnpm typecheck` | pass |
+| Frontend | `pnpm lint` | pass |
+| Frontend | `pnpm test` | pass (8 tests) |
+| Frontend | `pnpm build` | pass |
+| Backend | `cargo check --manifest-path src-tauri/Cargo.toml` | pass with `tauri-plugin-updater` 2.14.1 and `tauri-plugin-process` 2.4.0 |
+| Updater artifacts | `pnpm tauri:build` (Windows x64, local key) | pass; MSI and NSIS bundles plus non-empty `.sig` signatures produced |
+| Lockfile | `pnpm install --frozen-lockfile` | pass |
+| Versions | `pnpm versions:check` | pass (0.1.0) |
+| Formatting | `oxfmt --check` and `cargo fmt --check` | pass on changed files |
+
+## 2026-12-12 — v0.1.1 release preparation
+
+| Area | Check | Result |
+|---|---|---|
+| Versions | `pnpm versions:check` | pass (`0.1.1` in all three sources) |
+| Frontend | `pnpm check` | pass (lint, format, types, 8 tests, versions) |
+| Web build | `pnpm build` | pass; the 1.34 MB chunk-size warning remains |
+| Docs | `pnpm docs:build` | pass; English and Chinese v0.1.1 release notes build with dead-link checking |
+| Backend | `cargo check --manifest-path src-tauri/Cargo.toml` | pass; `Cargo.lock` records `0.1.1` |
+| Rust lint | `cargo clippy --all-targets -- -D warnings` | pass |
+| Rust tests | `cargo test` | pass (no unit tests defined) |
+| Actions secrets | `gh secret list --repo OPBR/agent-archive` | `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` present |
+
 ## Not yet verified
 
+- End-to-end in-app update: requires a published v0.1.1 release containing
+  `latest.json` and signed artifacts. v0.1.0 predates the updater.
+- CI signing with the configured updater secrets: the secrets are present, but
+  no tagged release has used them yet.
 - Signed Windows/macOS installers.
 - macOS and Linux desktop builds on physical hardware (CI-built bundles are
   tested by installation only where hardware is available).

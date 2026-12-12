@@ -29,9 +29,18 @@ Download the latest installer from
 | macOS Apple Silicon / Intel | `.dmg` |
 | Linux x64 / arm64 | `.AppImage`, `.deb`, `.rpm` |
 
-The v0.1.0 builds are unsigned, so Windows SmartScreen and macOS Gatekeeper
+Current builds are unsigned, so Windows SmartScreen and macOS Gatekeeper
 will warn on first launch. Use **More info → Run anyway** on Windows, or
 right-click **Open** on macOS. Signing and notarization are planned.
+
+## Updating
+
+v0.1.0 has no built-in updater. If you are on v0.1.0, install v0.1.1 once
+manually from [GitHub Releases](https://github.com/OPBR/agent-archive/releases).
+From v0.1.1 onward, use **Check for updates** in the sidebar. Checks are
+manual and explicit. Linux `.deb`/`.rpm` users should update through their
+package manager or download the new package manually. See the
+[updating guide](https://archive.opbr.xyz/guide/updates).
 
 ## Features
 
@@ -51,14 +60,17 @@ right-click **Open** on macOS. Signing and notarization are planned.
   are not re-parsed.
 - **Sample data built in.** The app is demoable immediately; real discovery
   is opt-in and clearly labelled.
+- **In-app updates (v0.1.1+).** Manual update checks with signed packages;
+  no background polling or telemetry.
 
 ## Privacy
 
 - **Local only.** Sessions are read from your disk and indexed in a SQLite
   database in the app's local data directory. Nothing is uploaded.
 - **Read-only.** The app never writes to, deletes, or modifies a source log.
-- **No telemetry, accounts, or API keys.** There is no server to send
-  anything to.
+- **No telemetry, accounts, or API keys.** Session data is never uploaded.
+  v0.1.0 makes no network requests; from v0.1.1, the app contacts GitHub
+  Releases only when you choose **Check for updates**.
 - **Exports are yours to check.** Logs and exports can contain secrets or
   private code. Review files before sharing them.
 
@@ -116,8 +128,8 @@ pnpm check   # oxlint, oxfmt --check, tsc, vitest, version sync
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/).
 Hooks (lefthook + commitlint) are installed by `pnpm install`.
 
-- [Documentation](https://archive.opbr.xyz) — install, features, privacy, FAQ
-  and the Chinese entry point
+- [Documentation](https://archive.opbr.xyz) — install, updates, features,
+  privacy, FAQ and the Chinese entry point
 - [Architecture](https://archive.opbr.xyz/ARCHITECTURE) — how the pieces fit
 - [Data formats](https://archive.opbr.xyz/DATA_FORMATS) — log shapes and safe
   fixtures

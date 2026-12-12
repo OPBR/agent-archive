@@ -1,6 +1,6 @@
 ---
 title: FAQ
-description: Common questions about sample data, missing sessions, file limits, unsigned installers and data removal.
+description: Common questions about sample data, missing sessions, file limits, unsigned installers, updates and data removal.
 ---
 
 # FAQ
@@ -32,8 +32,23 @@ The index is a single SQLite file in the app data directory:
 
 ## Does Agent Archive upload anything?
 
-No. There is no network client, no account system and no telemetry. See
-[Privacy and data](/guide/privacy).
+No. Agent Archive does not upload sessions, logs, prompts or usage data, and
+there is no telemetry or account system. v0.1.0 makes no network requests.
+Starting with v0.1.1, the app contacts GitHub Releases only when you choose
+**Check for updates**. See [Privacy and data](/guide/privacy) and
+[Updating Agent Archive](/guide/updates).
+
+## How do I update Agent Archive?
+
+If you are on v0.1.0, there is no built-in updater: download the latest
+installer from [GitHub Releases](https://github.com/OPBR/agent-archive/releases)
+and install it over your current version.
+
+Starting with v0.1.1, choose **Check for updates** in the sidebar, review the
+release notes, then download and restart. Checks are manual; the app does not
+check in the background. Linux `.deb`/`.rpm` users should update with their
+package manager or download the new package manually. See
+[Updating Agent Archive](/guide/updates).
 
 ## Does it modify my logs?
 
@@ -42,7 +57,7 @@ No. Discovery and parsing are read-only. The app does not delete, rewrite or
 
 ## Why does Windows/macOS warn about the installer?
 
-v0.1.0 is unsigned, so SmartScreen and Gatekeeper do not recognize the
+Current builds are unsigned, so SmartScreen and Gatekeeper do not recognize the
 publisher yet. The warning is expected. Signing and notarization are planned;
 see [Releasing](https://github.com/OPBR/agent-archive/blob/main/docs/RELEASING.md).
 

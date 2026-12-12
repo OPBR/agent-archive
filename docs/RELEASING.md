@@ -35,8 +35,11 @@ The version must match in three files:
 6. Tag: `git tag -a vX.Y.Z -m "Agent Archive vX.Y.Z"`.
 7. Push the commit and tag. `.github/workflows/release.yml` builds the
    installers, uploads them to a **draft** GitHub Release, and uses the app
-   version for the release name.
-8. Download and inspect the assets. Apply the final notes:
+   version for the release name. It also signs and uploads the updater
+   packages, their `.sig` files and `latest.json`. The job fails early if the
+   signing secrets are missing.
+8. Download and inspect the assets, including `latest.json` and every
+   signature. Apply the final notes:
    ```bash
    gh release edit vX.Y.Z --notes-file docs/releases/vX.Y.Z.md
    ```
@@ -61,6 +64,38 @@ The version must match in three files:
 If one platform fails, keep the release as a draft, fix the failure and ship a
 new patch tag. Do not move or retag a published release.
 
+## Updater artifacts and signing
+
+The Tauri updater requires `bundle.createUpdaterArtifacts: true` and a
+signing key. The public key lives in `src-tauri/tauri.conf.json`; the private
+key and its password are GitHub Actions secrets:
+
+- `TAURI_SIGNING_PRIVATE_KEY`
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
+
+`release.yml` passes both to `tauri-action` and enables
+`uploadUpdaterJson: true` with `updaterJsonPreferNsis: true`. The action
+uploads the platform update packages, their `.sig` files, and `latest.json`.
+
+Before publishing a release:
+
+1. Confirm `latest.json` exists in the draft release assets.
+2. Confirm every supported platform has an entry and a non-empty signature.
+3. Confirm each `url` downloads successfully.
+4. Do not publish a release with a missing platform entry; `latest.json`
+   validation can fail for every user.
+
+v0.1.0 has no updater. v0.1.1 is the first version that can update itself;
+v0.1.0 users must install it once manually. Keep the signing key stable:
+changing the public key breaks updates for existing installations. If a key
+must be rotated, sign a bridge release with the old key that embeds the new
+public key, then switch.
+
+Back up the encrypted private key and its password outside the repository
+(for example, in a password manager). GitHub Actions secrets are not a
+backup, and losing the key prevents existing installations from verifying
+future updates.
+
 ## Documentation deployment
 
 The VitePress site is deployed from this repository by Vercel:
@@ -73,11 +108,11 @@ The VitePress site is deployed from this repository by Vercel:
 
 Release notes should link to the production docs URL once it is known.
 
-## Signing (not yet configured)
+## OS code signing (not yet configured)
 
-Unsigned builds trigger SmartScreen on Windows and Gatekeeper on macOS. That
-is expected for v0.1.x and must be stated in every release note. Planned
-approach:
+This is separate from the Tauri updater signing key. Unsigned builds trigger
+SmartScreen on Windows and Gatekeeper on macOS. That is expected for v0.1.x
+and must be stated in every release note. Planned approach:
 
 - **Windows:** code signing certificate (EV or Azure Trusted Signing),
   configured through CI secrets and the Tauri Windows bundle settings.

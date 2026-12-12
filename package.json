@@ -1,6 +1,6 @@
 {
   "name": "agent-archive",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Agent Archive — local-first, open-source archive for AI coding-agent conversations (Claude Code, Codex, Cursor, Antigravity/Gemini CLI).",
   "keywords": [
@@ -52,6 +52,8 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.0",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "dompurify": "^3.2.4",
     "highlight.js": "^11.11.1",
     "marked": "^18.4.1",

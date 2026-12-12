@@ -1,6 +1,6 @@
 ---
 title: 快速开始
-description: 安装 Agent Archive，完成第一次本地扫描，并了解示例数据与真实会话的区别。
+description: 安装或更新 Agent Archive，完成第一次本地扫描，并了解示例数据与真实会话的区别。
 ---
 
 # 快速开始
@@ -11,7 +11,7 @@ Agent Archive 是一个桌面应用，用来检索和导出 Claude Code、Codex�
 ## 安装
 
 从 [GitHub Releases](https://github.com/OPBR/agent-archive/releases/latest)
-下载最新安装包，或查看 [v0.1.0 发布说明](/releases/v0.1.0)。
+下载最新安装包，或查看 [v0.1.1 发布说明](/zh/releases/v0.1.1)。
 
 | 平台 | 安装包 |
 |---|---|
@@ -21,13 +21,23 @@ Agent Archive 是一个桌面应用，用来检索和导出 Claude Code、Codex�
 | Linux x64 / arm64 | `.AppImage`、`.deb`、`.rpm` |
 
 ::: warning 安装包尚未签名
-v0.1.0 没有代码签名，Windows SmartScreen 和 macOS Gatekeeper 会在首次启动时
+当前安装包没有代码签名，Windows SmartScreen 和 macOS Gatekeeper 会在首次启动时
 提示风险。
 
 - **Windows**：选择 **更多信息 → 仍要运行**。
 - **macOS**：右键点击应用并选择 **打开**，或在 **系统设置 → 隐私与安全性**
   中选择 **仍要打开**。
 :::
+
+## 更新
+
+v0.1.0 没有内置更新器。如果你还在 v0.1.0，请从
+[GitHub Releases](https://github.com/OPBR/agent-archive/releases) 下载
+v0.1.1，覆盖安装当前版本即可；本地数据库会保留。
+
+从 v0.1.1 起，在侧边栏点击 **检查更新**，查看版本说明后下载并重启。检查是
+手动的，应用不会在后台检查。平台支持与隐私说明见
+[更新 Agent Archive](/zh/guide/updates)。
 
 ## 首次启动
 

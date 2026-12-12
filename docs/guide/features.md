@@ -1,6 +1,6 @@
 ---
 title: Features
-description: Timeline, full-text search, conversation view, Markdown export, bilingual UI and the local SQLite FTS5 cache.
+description: Timeline, full-text search, conversation view, Markdown export, in-app updates, bilingual UI and the local SQLite FTS5 cache.
 ---
 
 # Features
@@ -69,6 +69,17 @@ Sample data is selected automatically when the app starts without a real
 scan, or in the browser build where local file access is unavailable. Real
 discovery is always an explicit action, and the UI labels which mode is
 active.
+
+## In-app updates (v0.1.1+)
+
+Starting with v0.1.1, the desktop app can check GitHub Releases for a newer
+version. Checks are manual and explicit: choose **Check for updates** in the
+sidebar, review the release notes, then download and restart. Update packages
+are signed and verified before installation. The app does not poll in the
+background, and the browser demo and CLI never check for updates. Linux
+`deb`/`rpm` packages are updated through the package manager or manually.
+
+See [Updating Agent Archive](/guide/updates).
 
 ## Command line
 

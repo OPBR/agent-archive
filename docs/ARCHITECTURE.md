@@ -71,8 +71,12 @@ APIs, parses, searches and writes Markdown directly.
   containing `/`, `\` or `..`.
 - **Markdown is sanitized.** DOMPurify runs before rendering; raw HTML from
   logs is not trusted.
-- **No outbound network.** There is no HTTP client in the app, the CLI or
-  the Rust backend.
+- **No outbound network by default.** v0.1.0 has no HTTP client. Starting
+  with v0.1.1, the Tauri updater plugin makes an explicit HTTPS request to
+  GitHub Releases only when the user checks for updates; it is not a general
+  network client.
+- **Signed updates.** Update packages are verified with the Tauri public key
+  before installation.
 - **CSP.** The webview uses `default-src 'self'`, with inline styles allowed
   for theme variables. The theme bootstrap is an external same-origin script.
 

@@ -67,6 +67,6 @@ not included in exports.
 ## Guarantees
 
 - Source logs are never modified.
-- No network access is made.
+- No network access is made; the CLI never checks for updates.
 - Malformed lines are skipped; the command does not crash on them.
 - Export paths are validated; filenames cannot escape the output directory.

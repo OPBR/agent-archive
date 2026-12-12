@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2/capability",
-  "description": "Default capability: the app window and the local-only commands it needs.",
+  "description": "Default capability: the app window, local-only commands and explicit updater checks.",
   "identifier": "default",
-  "permissions": ["core:default", "core:app:default", "core:path:default"],
+  "permissions": ["core:default", "core:app:default", "core:path:default", "updater:default", "process:allow-restart"],
   "windows": ["main"]
 }

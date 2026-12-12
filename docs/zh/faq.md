@@ -1,6 +1,6 @@
 ---
 title: 常见问题
-description: 关于示例数据、找不到会话、文件大小限制、未签名安装包和数据删除的常见问题。
+description: 关于示例数据、找不到会话、文件大小限制、未签名安装包、更新和数据删除的常见问题。
 ---
 
 # 常见问题
@@ -30,7 +30,20 @@ description: 关于示例数据、找不到会话、文件大小限制、未签�
 
 ## 会上传任何数据吗？
 
-不会。没有网络客户端、账号系统或遥测。详见[隐私与数据](/zh/guide/privacy)。
+不会。Agent Archive 不会上传会话、日志、提问或使用数据，也没有遥测或账号
+系统。v0.1.0 不发起网络请求。从 v0.1.1 起，只有当你点击 **检查更新** 时，
+应用才会访问 GitHub Releases。详见[隐私与数据](/zh/guide/privacy)和
+[更新 Agent Archive](/zh/guide/updates)。
+
+## 如何更新 Agent Archive？
+
+如果你还在 v0.1.0，它没有内置更新器：从
+[GitHub Releases](https://github.com/OPBR/agent-archive/releases) 下载最新
+安装包，覆盖安装当前版本。
+
+从 v0.1.1 起，在侧边栏点击 **检查更新**，查看版本说明后下载并重启即可。
+检查是手动的，应用不会在后台检查。Linux `.deb`/`.rpm` 用户请使用包管理器，
+或手动下载新安装包。详见[更新 Agent Archive](/zh/guide/updates)。
 
 ## 会修改我的日志吗？
 
@@ -38,7 +51,7 @@ description: 关于示例数据、找不到会话、文件大小限制、未签�
 
 ## 为什么安装包会被 Windows/macOS 拦截？
 
-v0.1.0 尚未签名，因此 SmartScreen 和 Gatekeeper 还不认识发布者。这是预期
+当前安装包尚未签名，因此 SmartScreen 和 Gatekeeper 还不认识发布者。这是预期
 行为。签名与公证已在计划中，见
 [发布流程](https://github.com/OPBR/agent-archive/blob/main/docs/RELEASING.md)。
 

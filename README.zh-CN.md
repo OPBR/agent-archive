@@ -28,9 +28,17 @@ Claude Code、Codex、Cursor 和 Antigravity 各自把历史记录保存在自�
 | macOS Apple Silicon / Intel | `.dmg` |
 | Linux x64 / arm64 | `.AppImage`、`.deb`、`.rpm` |
 
-v0.1.0 安装包尚未签名，Windows SmartScreen 和 macOS Gatekeeper 会在首次启动时
+当前安装包尚未签名，Windows SmartScreen 和 macOS Gatekeeper 会在首次启动时
 提示。Windows 选择 **更多信息 → 仍要运行**；macOS 右键选择 **打开**。代码签名
 与公证已在计划中。
+
+## 更新
+
+v0.1.0 没有内置更新器。如果你还在 v0.1.0，请先从
+[GitHub Releases](https://github.com/OPBR/agent-archive/releases) 手动安装
+一次 v0.1.1；从 v0.1.1 起，可以在侧边栏使用 **检查更新**。检查是手动的，
+不会在后台轮询。Linux `.deb`/`.rpm` 用户请使用包管理器，或手动下载新
+安装包。详见[更新指南](https://archive.opbr.xyz/zh/guide/updates)。
 
 ## 功能
 
@@ -45,13 +53,17 @@ v0.1.0 安装包尚未签名，Windows SmartScreen 和 macOS Gatekeeper 会在�
 - **中英双语界面。** 英文与简体中文均完整实现。
 - **本地 SQLite FTS5 缓存。** 海量历史依然流畅，未变更的文件不会重复解析。
 - **内置示例数据。** 安装后立刻可以体验；真实扫描需要手动触发并会明确标注。
+- **应用内更新（v0.1.1+）。** 手动检查更新，更新包经过签名校验；没有后台
+  轮询或遥测。
 
 ## 隐私
 
 - **完全本地。** 会话从你的磁盘读取，索引保存在应用本地数据目录的 SQLite
   数据库中，不会上传到任何地方。
 - **只读。** 应用不会写入、删除或修改任何源日志。
-- **无遥测、无账号、无 API Key。** 项目没有服务器，也没有任何数据可以发送。
+- **无遥测、无账号、无 API Key。** 不会上传会话数据。v0.1.0 不发起网络
+  请求；从 v0.1.1 起，只有你主动点击 **检查更新** 时才会访问 GitHub
+  Releases。
 - **导出文件请自行检查。** 日志和导出内容可能包含密钥或私有代码，分享前请
   先审阅。
 
@@ -107,7 +119,7 @@ pnpm check   # oxlint、oxfmt --check、tsc、vitest、版本一致性
 提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/)。
 Git 钩子（lefthook + commitlint）会随 `pnpm install` 自动安装。
 
-- [文档站](https://archive.opbr.xyz/zh/) — 中文快速开始、隐私说明与常见问题
+- [文档站](https://archive.opbr.xyz/zh/) — 中文快速开始、更新说明、隐私说明与常见问题
 - [架构](https://archive.opbr.xyz/ARCHITECTURE) — 组件与数据流
 - [数据格式](https://archive.opbr.xyz/DATA_FORMATS) — 日志结构与安全夹具
 - [许可证与可持续策略](https://archive.opbr.xyz/BUSINESS) — MIT 与 open-core 边界

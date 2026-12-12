@@ -12,9 +12,11 @@
 //   search_index    — FTS5 search over the local cache
 //   write_export    — write frontend-generated Markdown into a chosen folder
 //
-// Privacy: no network calls, no telemetry, no API keys. The SQLite cache
-// lives in the app's local data directory and contains only the user's own
-// session text, exactly as it appears in their local logs.
+// Privacy: no background network, no telemetry, no API keys. The updater
+// plugin contacts GitHub Releases only when the user explicitly checks for
+// updates; session data is never sent. The SQLite cache lives in the app's
+// local data directory and contains only the user's own session text, exactly
+// as it appears in their local logs.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -253,6 +255,8 @@ fn write_export(dir: String, filename: String, content: String) -> Result<String
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             list_log_files,
             read_log_file,
