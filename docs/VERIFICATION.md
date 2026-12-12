@@ -84,12 +84,23 @@ Environment: Linux VM, Node 24.
 | Rust tests | `cargo test` | pass (no unit tests defined) |
 | Actions secrets | `gh secret list --repo OPBR/agent-archive` | `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` present |
 
+## 2026-12-12 — v0.1.1 release
+
+| Area | Check | Result |
+|---|---|---|
+| Release workflow | run `48972792620` | success on all five platform targets |
+| Release assets | `gh release view v0.1.1` | 23 assets, including `latest.json` and updater signatures |
+| `latest.json` | downloaded from the draft and from `releases/latest` | version `0.1.1`; 15 platform entries; every signature non-empty |
+| Signatures | compared `.sig` assets with `latest.json` | 10 unique signatures, all matched |
+| Publication | `gh release edit v0.1.1 --draft=false` | published at `https://github.com/OPBR/agent-archive/releases/tag/v0.1.1` |
+| Docs site | Vercel production | `/`, `/releases/v0.1.1` and `/zh/releases/v0.1.1` return HTTP 200 |
+| Public endpoint | `releases/latest/download/latest.json` | returns version `0.1.1` |
+
 ## Not yet verified
 
-- End-to-end in-app update: requires a published v0.1.1 release containing
-  `latest.json` and signed artifacts. v0.1.0 predates the updater.
-- CI signing with the configured updater secrets: the secrets are present, but
-  no tagged release has used them yet.
+- End-to-end in-app update: v0.1.0 has no updater, so the first real update
+  path is v0.1.1 to a later release. The download/install flow still needs a
+  v0.1.2 release or a dedicated test build.
 - Signed Windows/macOS installers.
 - macOS and Linux desktop builds on physical hardware (CI-built bundles are
   tested by installation only where hardware is available).
