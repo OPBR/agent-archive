@@ -95,6 +95,7 @@ Environment: Linux VM, Node 24.
 | Publication | `gh release edit v0.1.1 --draft=false` | published at `https://github.com/OPBR/agent-archive/releases/tag/v0.1.1` |
 | Docs site | Vercel production | `/`, `/releases/v0.1.1` and `/zh/releases/v0.1.1` return HTTP 200 |
 | Public endpoint | `releases/latest/download/latest.json` | returns version `0.1.1` |
+| Download URL | `curl -I -H 'Accept: application/octet-stream'` on a `latest.json` asset URL | `200`, `application/octet-stream` |
 
 ## Not yet verified
 
