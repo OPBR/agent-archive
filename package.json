@@ -1,8 +1,8 @@
 {
   "name": "agent-archive",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
-  "description": "Agent Archive — local-first, open-source archive for AI coding-agent conversations (Claude Code, Codex, Cursor, Antigravity/Gemini CLI).",
+  "description": "Agent Archive — local-first, open-source archive for AI coding-agent conversations (Claude Code, Codex, Cursor, Gemini CLI, OpenCode and more).",
   "keywords": [
     "ai-agents",
     "antigravity",

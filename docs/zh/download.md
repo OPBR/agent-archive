@@ -9,18 +9,18 @@ Agent Archive 支持 Windows、macOS 和 Linux。Cloudflare 镜像提供的文�
 GitHub Release 资产完全一致；镜像用于提升下载速度和稳定性，GitHub Releases
 仍然是备用入口。
 
-当前版本为 **v0.1.1**。安装包尚未签名，Windows SmartScreen 和 macOS
+当前版本为 **v0.1.2**。安装包尚未签名，Windows SmartScreen 和 macOS
 Gatekeeper 会在首次启动时提示。
 
 ## 安装包
 
 | 平台 | Cloudflare 镜像 | GitHub 备用 |
 |---|---|---|
-| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi) | [v0.1.1 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
-| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg) | [v0.1.1 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
-| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg) | [v0.1.1 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
-| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm) | [v0.1.1 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
-| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm) | [v0.1.1 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
+| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi) | [v0.1.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg) | [v0.1.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg) | [v0.1.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm) | [v0.1.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm) | [v0.1.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
 
 `/agent-archive/latest/` 链接始终指向最新正式版本；如需安装旧版本，请使用
 对应 tag 的 GitHub Release 页面。
@@ -37,9 +37,9 @@ Linux 的 `.deb` 和 `.rpm` 不会被应用内更新器替换，请使用包管�
 
 ## 更新
 
-应用内更新只会在你主动点击 **检查更新** 时执行。v0.1.1 从 GitHub 读取更新
-清单；之后的构建优先访问 Cloudflare 镜像，失败时回退到 GitHub。无论哪种情况，
-更新包本身都可能从镜像下载。详见[更新应用](/zh/guide/updates)。
+应用内更新只会在你主动点击 **检查更新** 时执行。v0.1.2 及之后的版本优先访问
+Cloudflare 镜像，失败时回退到 GitHub；v0.1.1 从 GitHub 读取清单。无论哪种
+情况，更新包本身都可能从镜像下载。详见[更新应用](/zh/guide/updates)。
 
 ## 镜像不可用时
 

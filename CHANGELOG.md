@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-14
+
 ### Added
 
 - Cloudflare R2 release mirror under the shared `dl.opbr.xyz/agent-archive/`
@@ -32,12 +34,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   translation and leaving English-only pages untouched.
 - Chinese translation of the architecture page (`/zh/architecture`), so the
   system design, data flow, security model and storage are readable in Chinese.
+- Eight more agents — WorkBuddy, CodeBuddy, OpenCode, OpenClaw, DeepSeek
+  Harness, Kimi Code, Gemini CLI and GitHub Copilot CLI — bringing the total to
+  twelve. OpenCode and Copilot are read from their SQLite databases, DeepSeek
+  Harness generations are Zstandard-compressed, and Gemini CLI chats live under
+  `~/.gemini/tmp`.
+- Original monogram icons for every agent. Agents with no local logs are dimmed
+  in the filter row and the session list.
 
 ### Changed
 
-- Updater endpoints now try the R2 mirror first and GitHub Releases second in
-  the next build (v0.1.2). v0.1.1 still reads its manifest from GitHub, but its
-  package URL may point at R2 after the v0.1.1 backfill.
+- Updater endpoints now try the R2 mirror first and GitHub Releases second.
+  v0.1.1 still reads its manifest from GitHub, but its package URL may point at
+  R2 after the v0.1.1 backfill.
 - Update, privacy, FAQ and architecture wording now distinguishes v0.1.1 from
   later builds and notes that Cloudflare or GitHub may see the client IP.
 - The Chinese sidebar and home page link to Chinese guide pages instead of the
@@ -46,6 +55,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The language switcher remembers a manual choice in `localStorage`, so an
   explicit English selection is not overridden by the browser-language
   auto-redirect.
+- The CLI documents its file-based scope: OpenCode, DeepSeek Harness and
+  Copilot are desktop-only, and Gemini chat files are no longer matched as
+  Antigravity sessions.
+
+### Fixed
+
+- Links in a conversation replaced the app webview in place, leaving no way
+  back; they now open in the default browser, mail client or phone app.
+- Gemini turns that contain only tool calls no longer lose those calls.
+
+### Security
+
+- The Rust read allow-list resolves `.` and `..` lexically and accepts only
+  known agent directories, either exact or with a `-variant` suffix. This
+  closes `..` traversal and over-broad prefixes such as `.pi` matching
+  `.pictures`.
 
 ## [0.1.1] - 2026-12-12
 
@@ -93,6 +118,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/OPBR/agent-archive/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/OPBR/agent-archive/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/OPBR/agent-archive/releases/tag/v0.1.0

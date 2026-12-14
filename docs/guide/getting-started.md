@@ -12,7 +12,7 @@ logs that your coding agents keep on your machine.
 
 Download the latest installer from the [download page](/download). It links to
 the Cloudflare mirror and to GitHub Releases as a fallback. The
-[v0.1.1 release notes](/releases/v0.1.1) list the exact assets.
+[v0.1.2 release notes](/releases/v0.1.2) list the exact assets.
 
 | Platform | Packages |
 |---|---|

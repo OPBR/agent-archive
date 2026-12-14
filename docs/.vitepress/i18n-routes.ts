@@ -20,6 +20,7 @@ export const ROUTE_PAIRS = [
   ['guide/roadmap', 'zh/guide/roadmap'],
   ['ARCHITECTURE', 'zh/architecture'],
   ['releases/v0.1.1', 'zh/releases/v0.1.1'],
+  ['releases/v0.1.2', 'zh/releases/v0.1.2'],
 ] as const
 
 const ENGLISH_HOME = '/'

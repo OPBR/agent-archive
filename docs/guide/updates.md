@@ -109,4 +109,4 @@ manager or download the new package from GitHub Releases.
 - [Getting started](/guide/getting-started)
 - [Privacy and data](/guide/privacy)
 - [FAQ](/guide/faq)
-- [Release notes](/releases/v0.1.1)
+- [Release notes](/releases/v0.1.2)

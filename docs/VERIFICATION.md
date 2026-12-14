@@ -182,6 +182,19 @@ redirects only English pages that have a Chinese counterpart.
 | CLI discovery | `pnpm cli scan --home <fixture> --json` | Gemini chat listed once as `gemini`; sibling Antigravity JSONL listed as `antigravity` |
 | Docs | `pnpm docs:build` | pass with dead-link checking |
 
+## 2026-12-14 — v0.1.2 release preparation
+
+| Area | Check | Result |
+|---|---|---|
+| Versions | `pnpm versions:check` | pass (`0.1.2` in all three sources; `Cargo.lock` updated) |
+| Frontend | `pnpm check` | pass (lint, format, types, 50 tests, versions) |
+| Web build | `pnpm build` | pass; the 1.35 MB chunk-size warning remains |
+| Docs | `pnpm docs:build` | pass with dead-link checking; English and Chinese v0.1.2 release notes build |
+| Route map | `i18n-routes` test | `releases/v0.1.2` ↔ `zh/releases/v0.1.2` pair added; both source files exist |
+| Built pages | `dist/releases/v0.1.2.html`, `dist/zh/releases/v0.1.2.html` | both generated; redirect map contains `"/releases/v0.1.2":"/zh/releases/v0.1.2"` |
+| Rust lint | `cargo clippy --all-targets -- -D warnings` | pass |
+| Rust tests | `cargo test` | 3/3 pass |
+
 ## Not yet verified
 
 - Visual checks of the language switcher at desktop, tablet and mobile widths.

@@ -10,18 +10,18 @@ Cloudflare mirror are byte-for-byte copies of the GitHub release assets. The
 mirror is provided for faster and more reliable access; GitHub Releases remains
 the fallback.
 
-The current release is **v0.1.1**. Builds are unsigned, so Windows SmartScreen
+The current release is **v0.1.2**. Builds are unsigned, so Windows SmartScreen
 and macOS Gatekeeper will warn on first launch.
 
 ## Installers
 
 | Platform | Cloudflare mirror | GitHub fallback |
 |---|---|---|
-| Windows x64 | [Setup `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi) | [v0.1.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
-| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg) | [v0.1.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
-| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg) | [v0.1.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
-| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm) | [v0.1.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
-| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm) | [v0.1.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
+| Windows x64 | [Setup `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
 
 The `/agent-archive/latest/` links always point to the newest published
 release. To install an older version, use the GitHub release page for that tag.
@@ -41,8 +41,8 @@ them through your package manager or download the new package manually.
 ## Updates
 
 In-app update checks are manual and only happen when you choose **Check for
-updates**. v0.1.1 reads its update manifest from GitHub; later builds try the
-Cloudflare mirror first and fall back to GitHub. In either case, the update
+updates**. v0.1.2 and later try the Cloudflare mirror first and fall back to
+GitHub. v0.1.1 reads its manifest from GitHub. In every case, the update
 package itself may be downloaded from the mirror. See
 [Updating](/guide/updates) for details.
 

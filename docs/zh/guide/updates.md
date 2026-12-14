@@ -99,4 +99,4 @@ GitHub Releases 的 HTTPS 地址。第一个端点超时可能不会自动回退
 - [快速开始](/zh/guide/getting-started)
 - [隐私与数据](/zh/guide/privacy)
 - [常见问题](/zh/faq)
-- [v0.1.1 发布说明](/zh/releases/v0.1.1)
+- [v0.1.2 发布说明](/zh/releases/v0.1.2)
