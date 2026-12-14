@@ -115,11 +115,31 @@ Environment: Windows 11 Pro, Node 24, pnpm 12.5.1.
 The dry-run confirms URL rewriting and alias selection only. It does not prove
 that the bucket, custom domain, cache rules or GitHub secrets are configured.
 
+## 2026-12-14 — R2 bucket, self-test and v0.1.1 backfill
+
+Environment: GitHub Actions `ubuntu-latest`, run
+[49203754682](https://github.com/OPBR/agent-archive/actions/runs/49203754682).
+
+| Area | Check | Result |
+|---|---|---|
+| Secrets | `gh secret list` | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` present |
+| DNS / TLS | `curl -I https://dl.opbr.xyz/...` | resolves through Cloudflare (`server: cloudflare`, NRT edge) |
+| Self-test | `mirror-release.yml` `mode:self-test` | pass in 19s; object written, read back and deleted |
+| Backfill | `mirror-release.yml` `mode:all tag:v0.1.1` | pass in 1m33s; 22 release assets, 10 aliases, manifest, GitHub rewrite |
+| Public manifest | `https://dl.opbr.xyz/agent-archive/latest.json` | `0.1.1`, 15 platform keys, 10 unique URLs, all under `.../releases/v0.1.1/`, every signature present |
+| Release assets | HEAD, 10 unique URLs | all `200` (later GETs `cf-cache-status: HIT`) |
+| Stable aliases | HEAD, 10 aliases | all `200` |
+| Checksum | R2 vs GitHub `Agent.Archive_0.1.1_x64-setup.exe` | identical SHA-256 `c657f385…b7f324f` |
+| Cache headers | manifest / release / alias | `no-cache, max-age=60` + bypass; `max-age=31536000, immutable`; alias `max-age=14400` |
+| Cache behaviour | repeat GET on a release asset | `age` increments with `cf-cache-status: HIT` |
+| GitHub manifest | `gh api …/releases/assets/<id>` | v0.1.1 `latest.json` rewritten; all 15 entries use `dl.opbr.xyz` URLs |
+
+The alias `Cache-Control` resolves to 4 hours at the edge (the rule's edge
+TTL), so a newly released “latest” download can lag by up to that long. The
+versioned assets and the manifest are unaffected.
+
 ## Not yet verified
 
-- R2 self-test, v0.1.1 backfill, public manifest and alias URLs, cache
-  headers, and the GitHub `latest.json` rewrite. These need the bucket, custom
-  domain and R2 secrets first.
 - Visual checks of the language switcher at desktop, tablet and mobile widths.
   The built HTML was checked; a browser run is still pending.
 - End-to-end in-app update: v0.1.0 has no updater, so the first real update
