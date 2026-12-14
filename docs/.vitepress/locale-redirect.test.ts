@@ -1,7 +1,7 @@
 import { runInNewContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
 import { ROUTE_PAIRS, pageUrl } from './i18n-routes'
-import { LOCALE_STORAGE_KEY, buildLocaleRedirectScript } from './locale-redirect'
+import { LOCALE_STORAGE_KEY, buildLocaleRedirectScript, redirectMap } from './locale-redirect'
 
 interface RunOptions {
   pathname: string
@@ -87,10 +87,22 @@ describe('locale auto-redirect', () => {
     expect(mismatched).toEqual([])
   })
 
+  it('builds one clean entry per route pair', () => {
+    const map = redirectMap()
+    expect(Object.keys(map)).toHaveLength(ROUTE_PAIRS.length)
+    for (const [english, chinese] of ROUTE_PAIRS) {
+      const key = pageUrl(english)
+      expect(key.endsWith('.html')).toBe(false)
+      expect(map[key]).toBe(pageUrl(chinese))
+    }
+  })
+
   it('keeps the query string and normalises trailing slashes and .html', () => {
     expect(run({ pathname: '/guide/faq', search: '?q=1', languages: ['zh-CN'] })).toHaveBeenCalledWith('/zh/faq?q=1')
     expect(run({ pathname: '/download/', languages: ['zh-CN'] })).toHaveBeenCalledWith('/zh/download')
     expect(run({ pathname: '/download.html', languages: ['zh-CN'] })).toHaveBeenCalledWith('/zh/download')
+    expect(run({ pathname: '/index.html', languages: ['zh-CN'] })).toHaveBeenCalledWith('/zh/')
+    expect(run({ pathname: '/index', languages: ['zh-CN'] })).toHaveBeenCalledWith('/zh/')
   })
 
   it('still detects the browser language when storage throws', () => {

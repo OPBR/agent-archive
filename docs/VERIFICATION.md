@@ -147,11 +147,12 @@ redirects only English pages that have a Chinese counterpart.
 
 | Area | Check | Result |
 |---|---|---|
-| Unit tests | `pnpm test` | 36/36 pass (11 new locale-redirect cases, including every `ROUTE_PAIRS` entry) |
+| Unit tests | `pnpm test` | 37/37 pass (12 new locale-redirect cases covering every `ROUTE_PAIRS` entry and the redirect map) |
 | Quality gate | `pnpm check` | pass (lint, format, types, tests, versions at `0.1.1`) |
 | Builds | `pnpm build`, `pnpm docs:build` | pass |
-| Built script | `docs/.vitepress/dist/index.html` | 842-byte inline script with all 11 route pairs, before first paint |
-| Script behaviour | executed the built script in `node:vm` with mocked globals | `/` → `/zh/`, `/download` → `/zh/download`, `/guide/faq?x=1` → `/zh/faq?x=1`; `/ARCHITECTURE`, `/zh/faq`, English browsers and stored `en` do not redirect; stored `zh` and localhost cases behave as designed |
+| Built script | `docs/.vitepress/dist/index.html` | inline script with `id="aa-docs-locale"`, all 11 route pairs, before first paint |
+| Script behaviour | executed the built script in `node:vm` with mocked globals | `/` and `/index.html` → `/zh/`, `/download` → `/zh/download`, `/guide/faq?x=1` → `/zh/faq?x=1`; `/ARCHITECTURE`, `/zh/faq`, English browsers and stored `en` do not redirect; stored `zh` and localhost cases behave as designed |
+| Duplicate switcher | built CSS | the built-in translations menu, including its copy inside the “more” dropdown, is hidden |
 
 The live site check (browser with a Chinese-language preference) is pending
 deployment of this change.

@@ -26,6 +26,7 @@ export function buildLocaleRedirectScript(): string {
     var host = location.hostname
     if (host === "localhost" || host === "127.0.0.1") return
     var path = location.pathname.replace(/\\.html$/, "").replace(/\\/$/, "") || "/"
+    if (path === "/index") path = "/"
     if (path === "/zh" || path.indexOf("/zh/") === 0) return
     var stored = null
     try {

@@ -33,6 +33,7 @@
 
 /* The custom switcher replaces VitePress's path-based translations menu. */
 .VPNavBarTranslations,
+.VPNavBarExtra .group.translations,
 .VPNavScreenTranslations {
   display: none !important;
 }
