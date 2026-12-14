@@ -93,6 +93,27 @@ export default defineConfig({
       label: '简体中文',
       lang: 'zh-CN',
       link: '/zh/',
+      themeConfig: {
+        nav: [
+          { text: '下载', link: '/zh/download' },
+          { text: '指南', link: '/zh/guide/getting-started' },
+          { text: '架构（英文）', link: '/ARCHITECTURE' },
+          { text: '发布', link: '/zh/releases/v0.1.1' },
+          { text: 'GitHub', link: githubUrl },
+        ],
+        sidebar: zhSidebar,
+        outline: { label: '本页目录' },
+        docFooter: { prev: '上一篇', next: '下一篇' },
+        lastUpdated: { text: '最后更新' },
+        editLink: {
+          pattern: `${githubUrl}/edit/main/docs/:path`,
+          text: '在 GitHub 上编辑此页',
+        },
+        footer: {
+          message: '基于 MIT 许可证发布。',
+          copyright: 'Copyright © 2026 Agent Archive contributors',
+        },
+      },
     },
   },
   themeConfig: {
@@ -150,31 +171,6 @@ export default defineConfig({
     lastUpdated: {
       text: 'Updated',
       formatOptions: { dateStyle: 'medium', timeStyle: 'short' },
-    },
-    locales: {
-      zh: {
-        label: '简体中文',
-        selectText: '选择语言',
-        nav: [
-          { text: '下载', link: '/zh/download' },
-          { text: '指南', link: '/zh/guide/getting-started' },
-          { text: '架构（英文）', link: '/ARCHITECTURE' },
-          { text: '发布', link: '/zh/releases/v0.1.1' },
-          { text: 'GitHub', link: githubUrl },
-        ],
-        sidebar: zhSidebar,
-        outline: { label: '本页目录' },
-        docFooter: { prev: '上一篇', next: '下一篇' },
-        lastUpdated: { text: '最后更新' },
-        editLink: {
-          pattern: `${githubUrl}/edit/main/docs/:path`,
-          text: '在 GitHub 上编辑此页',
-        },
-        footer: {
-          message: '基于 MIT 许可证发布。',
-          copyright: 'Copyright © 2026 Agent Archive contributors',
-        },
-      },
     },
   },
 })

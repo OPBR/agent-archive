@@ -133,6 +133,7 @@ Environment: GitHub Actions `ubuntu-latest`, run
 | Cache headers | manifest / release / alias | `no-cache, max-age=60` + bypass; `max-age=31536000, immutable`; alias `max-age=14400` |
 | Cache behaviour | repeat GET on a release asset | `age` increments with `cf-cache-status: HIT` |
 | GitHub manifest | `gh api …/releases/assets/<id>` | v0.1.1 `latest.json` rewritten; all 15 entries use `dl.opbr.xyz` URLs |
+| Chinese chrome | built and deployed `/zh/download` | fixed: locale theme config moved under `locales.zh.themeConfig`; nav, sidebar, outline and footer render in Chinese |
 
 The alias `Cache-Control` resolves to 4 hours at the edge (the rule's edge
 TTL), so a newly released “latest” download can lag by up to that long. The
