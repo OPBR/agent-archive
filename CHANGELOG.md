@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   map and test.
 - ADR 0002 documenting the R2 mirror, object layout, two-phase publish and the
   Tauri non-2XX fallback limit.
+- The docs site now opens the Chinese translation automatically when the
+  browser's primary language is Chinese, covering every page that has a
+  translation and leaving English-only pages untouched.
 
 ### Changed
 
@@ -37,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   later builds and notes that Cloudflare or GitHub may see the client IP.
 - The Chinese sidebar and home page link to Chinese guide pages instead of the
   English originals.
+- The language switcher remembers a manual choice in `localStorage`, so an
+  explicit English selection is not overridden by the browser-language
+  auto-redirect.
 
 ## [0.1.1] - 2026-12-12
 

@@ -1,6 +1,7 @@
 import { defineComponent, h } from 'vue'
 import { useData, withBase } from 'vitepress'
 import { languageTarget } from '../i18n-routes'
+import { rememberLocale } from '../locale-redirect'
 
 /**
  * Language switcher that keeps the current page when a translation exists.
@@ -48,6 +49,7 @@ export default defineComponent({
               href: withBase(target.href),
               hreflang: target.lang,
               lang: target.lang,
+              onClick: () => rememberLocale(target.lang.startsWith('zh') ? 'zh' : 'en'),
             },
             otherLabel,
           ),

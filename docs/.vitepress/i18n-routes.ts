@@ -24,7 +24,7 @@ export const ROUTE_PAIRS = [
 const ENGLISH_HOME = '/'
 const CHINESE_HOME = '/zh/'
 
-function pageUrl(relativePath: string): string {
+export function pageUrl(relativePath: string): string {
   if (relativePath === 'index') return ENGLISH_HOME
   if (relativePath === 'zh/index') return CHINESE_HOME
   return `/${relativePath}`

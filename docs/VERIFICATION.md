@@ -139,7 +139,28 @@ The alias `Cache-Control` resolves to 4 hours at the edge (the rule's edge
 TTL), so a newly released “latest” download can lag by up to that long. The
 versioned assets and the manifest are unaffected.
 
+## 2026-12-14 — Docs language auto-selection
+
+Browser-language detection is client-side: a blocking inline script in each
+page's `<head>` reads the stored choice or `navigator.languages[0]` and
+redirects only English pages that have a Chinese counterpart.
+
+| Area | Check | Result |
+|---|---|---|
+| Unit tests | `pnpm test` | 36/36 pass (11 new locale-redirect cases, including every `ROUTE_PAIRS` entry) |
+| Quality gate | `pnpm check` | pass (lint, format, types, tests, versions at `0.1.1`) |
+| Builds | `pnpm build`, `pnpm docs:build` | pass |
+| Built script | `docs/.vitepress/dist/index.html` | 842-byte inline script with all 11 route pairs, before first paint |
+| Script behaviour | executed the built script in `node:vm` with mocked globals | `/` → `/zh/`, `/download` → `/zh/download`, `/guide/faq?x=1` → `/zh/faq?x=1`; `/ARCHITECTURE`, `/zh/faq`, English browsers and stored `en` do not redirect; stored `zh` and localhost cases behave as designed |
+
+The live site check (browser with a Chinese-language preference) is pending
+deployment of this change.
+
 ## Not yet verified
+
+- Live browser check of the docs language auto-redirect; the built script was
+  exercised in `node:vm`, but the production redirect still needs one
+  browser visit with a Chinese locale preference.
 
 - Visual checks of the language switcher at desktop, tablet and mobile widths.
   The built HTML was checked; a browser run is still pending.

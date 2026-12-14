@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitepress'
+import { buildLocaleRedirectScript } from './locale-redirect'
 
 const githubUrl = 'https://github.com/OPBR/agent-archive'
 const siteUrl = process.env.DOCS_SITE_URL || 'https://archive.opbr.xyz'
@@ -73,6 +74,7 @@ export default defineConfig({
   srcExclude: ['RELEASING.md', 'DECISIONS/**'],
   sitemap: { hostname: siteUrl },
   head: [
+    ['script', {}, buildLocaleRedirectScript()],
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/icon.svg' }],
     ['meta', { name: 'theme-color', content: '#5B5BD6' }],
     ['meta', { property: 'og:type', content: 'website' }],

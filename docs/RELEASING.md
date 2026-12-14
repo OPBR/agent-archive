@@ -21,8 +21,9 @@ The version must match in three files:
 2. Write `docs/releases/vX.Y.Z.md`. This file is both the public release-notes
    page and the body used for the GitHub Release, so keep it free of
    VitePress-only containers and use absolute links. Add the Chinese page,
-   both sidebars and a pair in `docs/.vitepress/i18n-routes.ts`; the
-   `i18n-routes` test fails if a listed source file is missing.
+   both sidebars and a pair in `docs/.vitepress/i18n-routes.ts`; that map
+   drives both the language switcher and the browser-language auto-redirect.
+   The `i18n-routes` test fails if a listed source file is missing.
 3. Bump the three version sources. For a pre-release, keep the `-alpha.N`
    suffix consistent across all three.
 4. Run the full gate:
