@@ -14,7 +14,7 @@ description: 关于示例数据、找不到会话、文件大小限制、未签�
 ## 应用没有找到会话
 
 - 确认对应的助手确实在本机使用过，并且日志目录存在。路径见
-  [支持的智能体](/guide/agents)。
+  [支持的智能体](/zh/guide/agents)。
 - 只读取 `.jsonl` 文件。Cursor 的 `state.vscdb` 等 SQLite 数据库在 v0.1 中
   不会打开。
 - 超过 50 MB 的文件会被跳过。
@@ -32,18 +32,20 @@ description: 关于示例数据、找不到会话、文件大小限制、未签�
 
 不会。Agent Archive 不会上传会话、日志、提问或使用数据，也没有遥测或账号
 系统。v0.1.0 不发起网络请求。从 v0.1.1 起，只有当你点击 **检查更新** 时，
-应用才会访问 GitHub Releases。详见[隐私与数据](/zh/guide/privacy)和
+应用才会访问更新源：v0.1.1 从 GitHub 读取清单，之后的构建优先访问
+Cloudflare 镜像、失败时回退到 GitHub。详见[隐私与数据](/zh/guide/privacy)和
 [更新 Agent Archive](/zh/guide/updates)。
 
 ## 如何更新 Agent Archive？
 
-如果你还在 v0.1.0，它没有内置更新器：从
+如果你还在 v0.1.0，它没有内置更新器：从[下载页](/zh/download)或
 [GitHub Releases](https://github.com/OPBR/agent-archive/releases) 下载最新
 安装包，覆盖安装当前版本。
 
 从 v0.1.1 起，在侧边栏点击 **检查更新**，查看版本说明后下载并重启即可。
-检查是手动的，应用不会在后台检查。Linux `.deb`/`.rpm` 用户请使用包管理器，
-或手动下载新安装包。详见[更新 Agent Archive](/zh/guide/updates)。
+检查是手动的，应用不会在后台检查。可用时优先使用 Cloudflare 镜像，GitHub
+作为后备。Linux `.deb`/`.rpm` 用户请使用包管理器，或手动下载新安装包。详见
+[更新 Agent Archive](/zh/guide/updates)。
 
 ## 会修改我的日志吗？
 
@@ -58,7 +60,7 @@ description: 关于示例数据、找不到会话、文件大小限制、未签�
 ## 支持 Cursor 的 state.vscdb 吗？
 
 v0.1 不支持。安全读取那个正在使用的数据库需要“先复制再读取”的方案和稳定
-的结构，已在[路线图](/guide/roadmap)中。
+的结构，已在[路线图](/zh/guide/roadmap)中。
 
 ## 如何反馈问题？
 

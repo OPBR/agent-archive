@@ -34,20 +34,23 @@ The index is a single SQLite file in the app data directory:
 
 No. Agent Archive does not upload sessions, logs, prompts or usage data, and
 there is no telemetry or account system. v0.1.0 makes no network requests.
-Starting with v0.1.1, the app contacts GitHub Releases only when you choose
-**Check for updates**. See [Privacy and data](/guide/privacy) and
+Starting with v0.1.1, the app contacts an update host only when you choose
+**Check for updates**: GitHub in v0.1.1, the Cloudflare mirror with GitHub
+fallback in later builds. See [Privacy and data](/guide/privacy) and
 [Updating Agent Archive](/guide/updates).
 
 ## How do I update Agent Archive?
 
 If you are on v0.1.0, there is no built-in updater: download the latest
-installer from [GitHub Releases](https://github.com/OPBR/agent-archive/releases)
-and install it over your current version.
+installer from the [download page](/download) or
+[GitHub Releases](https://github.com/OPBR/agent-archive/releases) and install
+it over your current version.
 
 Starting with v0.1.1, choose **Check for updates** in the sidebar, review the
 release notes, then download and restart. Checks are manual; the app does not
-check in the background. Linux `.deb`/`.rpm` users should update with their
-package manager or download the new package manually. See
+check in the background. The Cloudflare mirror is the preferred download path
+where available, with GitHub as fallback. Linux `.deb`/`.rpm` users should
+update with their package manager or download the new package manually. See
 [Updating Agent Archive](/guide/updates).
 
 ## Does it modify my logs?

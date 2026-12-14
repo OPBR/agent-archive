@@ -20,7 +20,9 @@ The version must match in three files:
    `## [x.y.z] - YYYY-MM-DD` section and add the compare/release links.
 2. Write `docs/releases/vX.Y.Z.md`. This file is both the public release-notes
    page and the body used for the GitHub Release, so keep it free of
-   VitePress-only containers and use absolute links.
+   VitePress-only containers and use absolute links. Add the Chinese page,
+   both sidebars and a pair in `docs/.vitepress/i18n-routes.ts`; the
+   `i18n-routes` test fails if a listed source file is missing.
 3. Bump the three version sources. For a pre-release, keep the `-alpha.N`
    suffix consistent across all three.
 4. Run the full gate:
@@ -38,15 +40,23 @@ The version must match in three files:
    version for the release name. It also signs and uploads the updater
    packages, their `.sig` files and `latest.json`. The job fails early if the
    signing secrets are missing.
-8. Download and inspect the assets, including `latest.json` and every
+8. Confirm the `mirror-assets` job succeeded. It uploads versioned assets to
+   R2 and HEAD-verifies them, but does not publish the root manifest or the
+   stable aliases while the release is a draft.
+9. Download and inspect the assets, including `latest.json` and every
    signature. Apply the final notes:
    ```bash
    gh release edit vX.Y.Z --notes-file docs/releases/vX.Y.Z.md
    ```
-9. Only after the notes and assets are correct:
-   ```bash
-   gh release edit vX.Y.Z --draft=false
-   ```
+10. Only after the notes and assets are correct:
+    ```bash
+    gh release edit vX.Y.Z --draft=false
+    ```
+11. The `release: published` event runs `.github/workflows/mirror-release.yml`
+    in `manifest` mode. It verifies versioned assets, publishes the stable
+    aliases and `latest.json`, re-reads the public manifest, and then rewrites
+    the GitHub `latest.json` to R2 URLs. Confirm the workflow passed and run
+    the checks in "R2 mirror verification" below.
 
 ## Installer matrix
 
@@ -95,6 +105,89 @@ Back up the encrypted private key and its password outside the repository
 (for example, in a password manager). GitHub Actions secrets are not a
 backup, and losing the key prevents existing installations from verifying
 future updates.
+
+## R2 mirror (downloads and updates)
+
+Release assets are mirrored to Cloudflare R2 behind the shared host
+`dl.opbr.xyz`. Agent Archive owns the `agent-archive/` object prefix in the
+shared `opbr-downloads` bucket; other projects use their own prefixes. Do not
+write outside `agent-archive/`.
+
+Object layout:
+
+```text
+agent-archive/latest.json                  # updater manifest, bypass cache
+agent-archive/releases/<tag>/<asset>       # immutable, 1 year cache
+agent-archive/latest/<stable alias>        # download page, 5 min cache
+```
+
+Required GitHub Actions secrets: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
+`R2_SECRET_ACCESS_KEY`, `R2_BUCKET` (`opbr-downloads`). The script reads them
+from the environment and never prints them.
+
+Two-phase publication:
+
+1. `release.yml` → `mirror-assets` runs `node scripts/mirror-release.mjs
+   --mode assets --tag "$TAG"` while the release is a draft. It uploads only
+   versioned assets and HEAD-verifies each object.
+2. `mirror-release.yml` runs after `release: published` in `manifest` mode.
+   It requires a non-draft release, verifies or uploads missing versioned
+   assets, copies the stable aliases, uploads and re-reads `latest.json`, then
+   rewrites the GitHub `latest.json` asset. GitHub is replaced only after R2
+   verification passes.
+
+Do not publish a root `latest.json` or stable alias while the release is still
+a draft. Otherwise clients on the first-endpoint manifest can see a version
+whose assets are incomplete.
+
+Manual runs:
+
+```bash
+# Backfill or retry everything for a tag (after the release is public)
+gh workflow run mirror-release.yml --repo OPBR/agent-archive \
+  -f tag=vX.Y.Z -f mode=all
+
+# Re-publish only the manifest and aliases
+gh workflow run mirror-release.yml --repo OPBR/agent-archive \
+  -f tag=vX.Y.Z -f mode=manifest
+
+# Local plan without R2 credentials
+node scripts/mirror-release.mjs --mode dry-run --tag vX.Y.Z
+
+# After bucket, domain and secrets exist: write, read back and delete a probe
+gh workflow run mirror-release.yml --repo OPBR/agent-archive -f mode=self-test
+```
+
+The `release: published` trigger only works once this workflow exists on the
+default branch. Use `workflow_dispatch` for the v0.1.1 backfill.
+
+### v0.1.1 backfill exception
+
+v0.1.1 embeds a GitHub-only manifest endpoint. Rewriting its published
+`latest.json` to R2 URLs is allowed and is the only change to already-published
+release assets. It means v0.1.1 still fetches the manifest from GitHub but
+downloads the package from R2; if R2 is unreachable, the in-app update cannot
+complete until it recovers, although GitHub assets remain available for manual
+download. Run the backfill with `mode=all` and verify before relying on
+`dl.opbr.xyz` links.
+
+### R2 mirror verification
+
+```bash
+curl -fsS 'https://dl.opbr.xyz/agent-archive/latest.json?cb=0'
+curl -fsSI -H 'Accept: application/octet-stream' \
+  'https://dl.opbr.xyz/agent-archive/releases/vX.Y.Z/<asset>'
+curl -fsSI 'https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe'
+```
+
+- The manifest version matches the tag and every URL starts with
+  `https://dl.opbr.xyz/agent-archive/releases/<tag>/`.
+- Every unique manifest URL returns 200/206 with the expected size.
+- All ten stable aliases exist; `.sig` files have non-empty signatures.
+- `Cache-Control` matches the table: `latest.json` bypass/short, versioned
+  assets immutable, aliases 5 minutes.
+- `https://github.com/OPBR/agent-archive/releases/latest/download/latest.json`
+  contains R2 URLs after the rewrite. Use `gh api` if the CDN is stale.
 
 ## Documentation deployment
 

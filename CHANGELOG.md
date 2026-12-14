@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Cloudflare R2 release mirror under the shared `dl.opbr.xyz/agent-archive/`
+  prefix, with byte-for-byte installer copies, stable download aliases and a
+  mirrored `latest.json`.
+- `scripts/mirror-release.mjs` with `assets`, `manifest`, `all`, `dry-run` and
+  `self-test` modes, plus Vitest coverage for URL rewriting, aliases, content
+  types and manifest validation.
+- `mirror-assets` job in the release workflow and a `mirror-release` workflow
+  that promotes the manifest and aliases after a release is published.
+- Bilingual download pages and mirror links in README, release notes and the
+  user guide. `dl.opbr.xyz` is shared across projects; Agent Archive uses the
+  `/agent-archive/` path.
+- The four remaining Chinese guide pages: features, supported agents, command
+  line and roadmap.
+- A custom language switcher that stays on the equivalent page and falls back
+  to the locale home page for untranslated pages, backed by an explicit route
+  map and test.
+- ADR 0002 documenting the R2 mirror, object layout, two-phase publish and the
+  Tauri non-2XX fallback limit.
+
+### Changed
+
+- Updater endpoints now try the R2 mirror first and GitHub Releases second in
+  the next build (v0.1.2). v0.1.1 still reads its manifest from GitHub, but its
+  package URL may point at R2 after the v0.1.1 backfill.
+- Update, privacy, FAQ and architecture wording now distinguishes v0.1.1 from
+  later builds and notes that Cloudflare or GitHub may see the client IP.
+- The Chinese sidebar and home page link to Chinese guide pages instead of the
+  English originals.
+
 ## [0.1.1] - 2026-12-12
 
 ### Added

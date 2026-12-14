@@ -41,6 +41,8 @@
     "icon": "node scripts/make-icon.mjs && tauri icon src-tauri/app-icon.png",
     "lint": "oxlint --deny-warnings .",
     "lint:fix": "oxlint --fix .",
+    "mirror:release": "node scripts/mirror-release.mjs",
+    "mirror:release:dry": "node scripts/mirror-release.mjs --mode dry-run",
     "prepare": "node scripts/install-hooks.mjs",
     "preview": "vite preview",
     "tauri:build": "tauri build",
@@ -68,6 +70,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "aws4fetch": "^1.0.20",
     "lefthook": "^2.3.2",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
@@ -75,7 +78,8 @@
     "typescript": "^5.7.2",
     "vite": "^6.0.3",
     "vitepress": "^1.6.4",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "vue": "^3.5.47"
   },
   "engines": {
     "node": ">=22.12",

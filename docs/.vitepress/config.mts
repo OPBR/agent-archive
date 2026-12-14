@@ -10,6 +10,7 @@ const guideSidebar = [
   {
     text: 'User guide',
     items: [
+      { text: 'Download', link: '/download' },
       { text: 'Getting started', link: '/guide/getting-started' },
       { text: 'Updating', link: '/guide/updates' },
       { text: 'Features', link: '/guide/features' },
@@ -39,14 +40,15 @@ const zhSidebar = [
   {
     text: '指南',
     items: [
+      { text: '下载', link: '/zh/download' },
       { text: '快速开始', link: '/zh/guide/getting-started' },
       { text: '更新应用', link: '/zh/guide/updates' },
-      { text: '功能概览', link: '/guide/features' },
+      { text: '功能概览', link: '/zh/guide/features' },
       { text: '隐私与数据', link: '/zh/guide/privacy' },
-      { text: '支持的智能体', link: '/guide/agents' },
-      { text: '命令行', link: '/guide/cli' },
+      { text: '支持的智能体', link: '/zh/guide/agents' },
+      { text: '命令行', link: '/zh/guide/cli' },
       { text: '常见问题', link: '/zh/faq' },
-      { text: '路线图', link: '/guide/roadmap' },
+      { text: '路线图', link: '/zh/guide/roadmap' },
     ],
   },
   {
@@ -97,6 +99,7 @@ export default defineConfig({
     logo: '/icon.svg',
     siteTitle: 'Agent Archive',
     nav: [
+      { text: 'Download', link: '/download' },
       { text: 'Guide', link: '/guide/getting-started' },
       { text: 'Architecture', link: '/ARCHITECTURE' },
       { text: 'Releases', link: '/releases/v0.1.1' },
@@ -153,8 +156,9 @@ export default defineConfig({
         label: '简体中文',
         selectText: '选择语言',
         nav: [
+          { text: '下载', link: '/zh/download' },
           { text: '指南', link: '/zh/guide/getting-started' },
-          { text: '架构', link: '/ARCHITECTURE' },
+          { text: '架构（英文）', link: '/ARCHITECTURE' },
           { text: '发布', link: '/zh/releases/v0.1.1' },
           { text: 'GitHub', link: githubUrl },
         ],

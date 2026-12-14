@@ -10,8 +10,9 @@ Agent Archive 是一个桌面应用，用来检索和导出 Claude Code、Codex�
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/OPBR/agent-archive/releases/latest)
-下载最新安装包，或查看 [v0.1.1 发布说明](/zh/releases/v0.1.1)。
+从[下载页](/zh/download)获取最新安装包；页面同时提供 Cloudflare 镜像和
+GitHub Releases 备用链接。具体资产见
+[v0.1.1 发布说明](/zh/releases/v0.1.1)。
 
 | 平台 | 安装包 |
 |---|---|
@@ -31,7 +32,7 @@ Agent Archive 是一个桌面应用，用来检索和导出 Claude Code、Codex�
 
 ## 更新
 
-v0.1.0 没有内置更新器。如果你还在 v0.1.0，请从
+v0.1.0 没有内置更新器。如果你还在 v0.1.0，请从[下载页](/zh/download)或
 [GitHub Releases](https://github.com/OPBR/agent-archive/releases) 下载
 v0.1.1，覆盖安装当前版本即可；本地数据库会保留。
 
@@ -71,7 +72,7 @@ pnpm tauri:dev
 
 ## 下一步
 
-- [功能概览（英文）](/guide/features)
-- [支持的智能体（英文）](/guide/agents)
+- [功能概览](/zh/guide/features)
+- [支持的智能体](/zh/guide/agents)
 - [隐私与数据](/zh/guide/privacy)
 - [常见问题](/zh/faq)

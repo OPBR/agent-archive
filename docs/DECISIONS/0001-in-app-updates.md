@@ -1,6 +1,6 @@
 # ADR 0001: In-app updates through the Tauri updater
 
-- **Status:** Proposed
+- **Status:** Accepted (hosting surface extended by ADR 0002)
 - **Date:** 2026-12-12
 - **Deciders:** Agent Archive maintainers
 
@@ -22,7 +22,8 @@ The relevant constraints are:
 - Windows, macOS and Linux AppImage must be supported.
 - `deb`/`rpm` packages cannot be updated by the built-in Tauri updater.
 - Update checks must not upload sessions, logs, prompts or telemetry.
-- The project has no server; GitHub Releases is the only hosting surface.
+- The project has no server; GitHub Releases is the only hosting surface at the
+  time of this decision (ADR 0002 later adds a Cloudflare R2 mirror).
 - A lost signing key would strand existing installations.
 - v0.1.0 has no updater and cannot bootstrap itself.
 
@@ -33,7 +34,8 @@ artifacts through GitHub Releases, and expose a **manual** "Check for updates"
 action in the desktop app starting with v0.1.1. The app fetches
 `latest.json`, verifies the update package signature with the embedded public
 key, installs the update and relaunches. It does not poll in the background in
-v0.1.1.
+v0.1.1. ADR 0002 keeps this updater and adds a Cloudflare R2 mirror in front of
+GitHub Releases; the signature and trust chain are unchanged.
 
 ## Consequences
 
@@ -65,6 +67,7 @@ v0.1.1.
 - [Tauri updater plugin](https://v2.tauri.app/plugin/updater/)
 - [Tauri process plugin](https://v2.tauri.app/plugin/process/)
 - [tauri-action](https://github.com/tauri-apps/tauri-action)
+- [ADR 0002: Cloudflare R2 mirror](/DECISIONS/0002-r2-release-mirror)
 - [Updating Agent Archive](/guide/updates)
 - [Privacy and data](/guide/privacy)
 

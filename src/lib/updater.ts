@@ -19,8 +19,8 @@ export function isDesktop(): boolean {
 }
 
 /**
- * Check the configured GitHub Releases endpoint. Returns null in the browser
- * demo and when the current version is already the latest.
+ * Check the configured mirror and GitHub fallback endpoints. Returns null in
+ * the browser demo and when the current version is already the latest.
  */
 export async function checkForUpdate(): Promise<UpdateInfo | null> {
   if (!isDesktop()) return null

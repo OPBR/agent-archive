@@ -43,20 +43,23 @@ Deleting the database is safe. It is rebuilt on the next scan.
 - **No telemetry.** Nothing is counted, sampled or reported. There are no
   accounts or API keys.
 - **No background network.** v0.1.0 makes no network requests. Starting with
-  v0.1.1, the app contacts GitHub Releases only when you choose **Check for
-  updates**. That request fetches `latest.json`; it does not include sessions,
-  logs, prompts, machine identifiers or account data. GitHub may see your IP
-  address and standard HTTP metadata, as with any download. The browser demo
-  and CLI never check for updates.
+  v0.1.1, the app contacts an update host only when you choose **Check for
+  updates**. v0.1.1 reads its manifest from GitHub; later builds use the
+  Cloudflare mirror first and GitHub as fallback. The request fetches
+  `latest.json`; it does not include sessions, logs, prompts, machine
+  identifiers or account data. Cloudflare or GitHub may see your IP address
+  and standard HTTP metadata, as with any download. The browser demo and CLI
+  never check for updates.
 - **No cloud sync.** Exports are written to a folder you choose.
 
 ## Update checks
 
 Update checks are manual. The app does not poll in the background. When you
-choose **Check for updates**, it requests a small JSON manifest from GitHub
-Releases, then downloads the signed package for your platform if a newer
-version exists. The package is verified before installation. No session data
-is included in the request.
+choose **Check for updates**, it requests a small JSON manifest from the
+configured update host: GitHub in v0.1.1, the Cloudflare mirror with GitHub as
+fallback in later builds. It then downloads the signed package for your
+platform if a newer version exists. The package is verified before
+installation. No session data is included in the request.
 
 See [Updating Agent Archive](/guide/updates) for platform support and
 troubleshooting.

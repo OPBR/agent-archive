@@ -97,8 +97,31 @@ Environment: Linux VM, Node 24.
 | Public endpoint | `releases/latest/download/latest.json` | returns version `0.1.1` |
 | Download URL | `curl -I -H 'Accept: application/octet-stream'` on a `latest.json` asset URL | `200`, `application/octet-stream` |
 
+## 2026-12-13 — R2 mirror tooling, Chinese guides and language switcher
+
+Environment: Windows 11 Pro, Node 24, pnpm 12.5.1.
+
+| Area | Command / check | Result |
+|---|---|---|
+| Unit tests | `pnpm test` | 25/25 pass (12 mirror, 5 route-map, 8 existing) |
+| Quality gate | `pnpm check` | pass (lint, format, types, tests, versions at `0.1.1`) |
+| Web build | `pnpm build` | pass; the 1.34 MB chunk-size warning remains |
+| Docs | `pnpm docs:build` | pass with dead-link checking; new `/zh/guide/features`, `/agents`, `/cli`, `/roadmap` build |
+| Route map | `i18n-routes` test | every listed English and Chinese source file exists; no duplicate route |
+| Language switcher | built HTML for `/guide/features`, `/zh/guide/features`, `/guide/faq`, `/ARCHITECTURE` | correct `/zh/guide/features`, `/guide/features`, `/zh/faq` and fallback `/zh/` links; default translations menu hidden by CSS |
+| Mirror dry-run | `node scripts/mirror-release.mjs --mode dry-run --tag v0.1.1` | version `0.1.1`; 15 platform entries; 10 unique assets; 22 release assets; 10 stable aliases; no R2 access |
+| Backend | `cargo check --manifest-path src-tauri/Cargo.toml` | pass |
+
+The dry-run confirms URL rewriting and alias selection only. It does not prove
+that the bucket, custom domain, cache rules or GitHub secrets are configured.
+
 ## Not yet verified
 
+- R2 self-test, v0.1.1 backfill, public manifest and alias URLs, cache
+  headers, and the GitHub `latest.json` rewrite. These need the bucket, custom
+  domain and R2 secrets first.
+- Visual checks of the language switcher at desktop, tablet and mobile widths.
+  The built HTML was checked; a browser run is still pending.
 - End-to-end in-app update: v0.1.0 has no updater, so the first real update
   path is v0.1.1 to a later release. The download/install flow still needs a
   v0.1.2 release or a dedicated test build.

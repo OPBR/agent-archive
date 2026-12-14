@@ -20,14 +20,21 @@ original logs.
 
 ## Install
 
-Download the latest installer from
-[GitHub Releases](https://github.com/OPBR/agent-archive/releases):
+Download the latest installer from the
+[download page](https://archive.opbr.xyz/download) or
+[GitHub Releases](https://github.com/OPBR/agent-archive/releases). The
+Cloudflare mirror serves the same files:
 
-| Platform | Packages |
+| Platform | Installer |
 |---|---|
-| Windows x64 | NSIS `.exe` installer, `.msi` |
-| macOS Apple Silicon / Intel | `.dmg` |
-| Linux x64 / arm64 | `.AppImage`, `.deb`, `.rpm` |
+| Windows x64 | [Setup `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm) |
+
+`dl.opbr.xyz` is shared by several OPBR projects; Agent Archive lives under
+`/agent-archive/`. GitHub Releases remains the fallback.
 
 Current builds are unsigned, so Windows SmartScreen and macOS Gatekeeper
 will warn on first launch. Use **More info → Run anyway** on Windows, or
@@ -36,10 +43,13 @@ right-click **Open** on macOS. Signing and notarization are planned.
 ## Updating
 
 v0.1.0 has no built-in updater. If you are on v0.1.0, install v0.1.1 once
-manually from [GitHub Releases](https://github.com/OPBR/agent-archive/releases).
-From v0.1.1 onward, use **Check for updates** in the sidebar. Checks are
-manual and explicit. Linux `.deb`/`.rpm` users should update through their
-package manager or download the new package manually. See the
+manually from the [download page](https://archive.opbr.xyz/download) or
+[GitHub Releases](https://github.com/OPBR/agent-archive/releases). From v0.1.1
+onward, use **Check for updates** in the sidebar. Checks are manual and
+explicit. v0.1.1 reads its manifest from GitHub; later builds try the
+Cloudflare mirror first and fall back to GitHub. In both cases the package
+itself may come from the mirror. Linux `.deb`/`.rpm` users should update
+through their package manager or download the new package manually. See the
 [updating guide](https://archive.opbr.xyz/guide/updates).
 
 ## Features
@@ -60,8 +70,9 @@ package manager or download the new package manually. See the
   are not re-parsed.
 - **Sample data built in.** The app is demoable immediately; real discovery
   is opt-in and clearly labelled.
-- **In-app updates (v0.1.1+).** Manual update checks with signed packages;
-  no background polling or telemetry.
+- **In-app updates (v0.1.1+).** Manual update checks with signed packages,
+  served through a Cloudflare mirror with GitHub fallback; no background
+  polling or telemetry.
 
 ## Privacy
 
@@ -69,8 +80,9 @@ package manager or download the new package manually. See the
   database in the app's local data directory. Nothing is uploaded.
 - **Read-only.** The app never writes to, deletes, or modifies a source log.
 - **No telemetry, accounts, or API keys.** Session data is never uploaded.
-  v0.1.0 makes no network requests; from v0.1.1, the app contacts GitHub
-  Releases only when you choose **Check for updates**.
+  v0.1.0 makes no network requests; from v0.1.1, the app contacts an update
+  host only when you choose **Check for updates**: GitHub in v0.1.1, the
+  Cloudflare mirror with GitHub fallback in later builds.
 - **Exports are yours to check.** Logs and exports can contain secrets or
   private code. Review files before sharing them.
 

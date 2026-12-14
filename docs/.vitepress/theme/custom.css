@@ -31,6 +31,69 @@
   border-radius: 10px;
 }
 
+/* The custom switcher replaces VitePress's path-based translations menu. */
+.VPNavBarTranslations,
+.VPNavScreenTranslations {
+  display: none !important;
+}
+
+.lang-switch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lang-switch__item {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 4px;
+  border-radius: 6px;
+  color: var(--vp-c-text-2);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+
+.lang-switch__item.is-active {
+  color: var(--vp-c-brand-1);
+}
+
+a.lang-switch__item:hover {
+  color: var(--vp-c-text-1);
+}
+
+a.lang-switch__item:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+
+.lang-switch__divider {
+  color: var(--vp-c-divider);
+}
+
+.lang-switch--nav {
+  padding: 0 4px 0 8px;
+}
+
+.lang-switch--screen {
+  justify-content: flex-start;
+  height: auto;
+  margin-top: 12px;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--vp-c-divider);
+  font-size: 14px;
+}
+
+@media (max-width: 767px) {
+  .lang-switch--nav {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .VPHomeHero .name {
     background: none;

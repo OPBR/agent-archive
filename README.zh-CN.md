@@ -19,14 +19,20 @@ Claude Code、Codex、Cursor 和 Antigravity 各自把历史记录保存在自�
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/OPBR/agent-archive/releases)
-下载最新安装包：
+从[下载页](https://archive.opbr.xyz/zh/download)或
+[GitHub Releases](https://github.com/OPBR/agent-archive/releases)下载最新
+安装包。Cloudflare 镜像提供的是同一批文件：
 
 | 平台 | 安装包 |
 |---|---|
-| Windows x64 | NSIS `.exe` 安装器、`.msi` |
-| macOS Apple Silicon / Intel | `.dmg` |
-| Linux x64 / arm64 | `.AppImage`、`.deb`、`.rpm` |
+| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm) |
+
+`dl.opbr.xyz` 由多个 OPBR 项目共用，Agent Archive 位于 `/agent-archive/`
+路径下；GitHub Releases 仍然是备用入口。
 
 当前安装包尚未签名，Windows SmartScreen 和 macOS Gatekeeper 会在首次启动时
 提示。Windows 选择 **更多信息 → 仍要运行**；macOS 右键选择 **打开**。代码签名
@@ -35,10 +41,13 @@ Claude Code、Codex、Cursor 和 Antigravity 各自把历史记录保存在自�
 ## 更新
 
 v0.1.0 没有内置更新器。如果你还在 v0.1.0，请先从
+[下载页](https://archive.opbr.xyz/zh/download)或
 [GitHub Releases](https://github.com/OPBR/agent-archive/releases) 手动安装
 一次 v0.1.1；从 v0.1.1 起，可以在侧边栏使用 **检查更新**。检查是手动的，
-不会在后台轮询。Linux `.deb`/`.rpm` 用户请使用包管理器，或手动下载新
-安装包。详见[更新指南](https://archive.opbr.xyz/zh/guide/updates)。
+不会在后台轮询。v0.1.1 从 GitHub 读取更新清单；之后的构建优先访问 Cloudflare
+镜像，失败时回退到 GitHub。无论哪种情况，更新包本身都可能从镜像下载。Linux
+`.deb`/`.rpm` 用户请使用包管理器，或手动下载新安装包。详见
+[更新指南](https://archive.opbr.xyz/zh/guide/updates)。
 
 ## 功能
 
@@ -53,8 +62,8 @@ v0.1.0 没有内置更新器。如果你还在 v0.1.0，请先从
 - **中英双语界面。** 英文与简体中文均完整实现。
 - **本地 SQLite FTS5 缓存。** 海量历史依然流畅，未变更的文件不会重复解析。
 - **内置示例数据。** 安装后立刻可以体验；真实扫描需要手动触发并会明确标注。
-- **应用内更新（v0.1.1+）。** 手动检查更新，更新包经过签名校验；没有后台
-  轮询或遥测。
+- **应用内更新（v0.1.1+）。** 手动检查更新，更新包经过签名校验；通过
+  Cloudflare 镜像提供，GitHub 作为后备；没有后台轮询或遥测。
 
 ## 隐私
 
@@ -62,8 +71,9 @@ v0.1.0 没有内置更新器。如果你还在 v0.1.0，请先从
   数据库中，不会上传到任何地方。
 - **只读。** 应用不会写入、删除或修改任何源日志。
 - **无遥测、无账号、无 API Key。** 不会上传会话数据。v0.1.0 不发起网络
-  请求；从 v0.1.1 起，只有你主动点击 **检查更新** 时才会访问 GitHub
-  Releases。
+  请求；从 v0.1.1 起，只有你主动点击 **检查更新** 时才会访问更新源：
+  v0.1.1 使用 GitHub，之后的构建优先使用 Cloudflare 镜像、失败时回退到
+  GitHub。
 - **导出文件请自行检查。** 日志和导出内容可能包含密钥或私有代码，分享前请
   先审阅。
 

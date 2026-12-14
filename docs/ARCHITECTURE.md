@@ -72,9 +72,12 @@ APIs, parses, searches and writes Markdown directly.
 - **Markdown is sanitized.** DOMPurify runs before rendering; raw HTML from
   logs is not trusted.
 - **No outbound network by default.** v0.1.0 has no HTTP client. Starting
-  with v0.1.1, the Tauri updater plugin makes an explicit HTTPS request to
-  GitHub Releases only when the user checks for updates; it is not a general
-  network client.
+  with v0.1.1, the Tauri updater plugin makes an explicit HTTPS request only
+  when the user checks for updates; it is not a general network client. v0.1.1
+  reads `latest.json` from GitHub Releases. Builds after it try the Cloudflare
+  mirror at `dl.opbr.xyz` first and keep GitHub as fallback; Tauri falls back
+  only on a non-2XX response, not on a network timeout. No session data is
+  included in either request.
 - **Signed updates.** Update packages are verified with the Tauri public key
   before installation.
 - **CSP.** The webview uses `default-src 'self'`, with inline styles allowed

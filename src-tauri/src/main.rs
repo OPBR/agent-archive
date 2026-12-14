@@ -13,10 +13,11 @@
 //   write_export    — write frontend-generated Markdown into a chosen folder
 //
 // Privacy: no background network, no telemetry, no API keys. The updater
-// plugin contacts GitHub Releases only when the user explicitly checks for
-// updates; session data is never sent. The SQLite cache lives in the app's
-// local data directory and contains only the user's own session text, exactly
-// as it appears in their local logs.
+// plugin contacts the Cloudflare R2 mirror first, with GitHub Releases as a
+// fallback, and only when the user explicitly checks for updates; session data
+// is never sent. The SQLite cache lives in the app's local data directory and
+// contains only the user's own session text, exactly as it appears in their
+// local logs.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 

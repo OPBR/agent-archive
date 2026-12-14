@@ -1,0 +1,80 @@
+name: Mirror release to R2
+
+# Promotes a published release to the Cloudflare R2 mirror. The build workflow
+# uploads versioned assets while the release is still a draft; this workflow
+# publishes the root latest.json and stable aliases only after the release is
+# public. It can also be run manually for v0.1.1 backfill and retries.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (for example v0.1.1); not needed for self-test
+        required: false
+        type: string
+      mode:
+        description: Mirror step to run
+        required: true
+        default: manifest
+        type: choice
+        options:
+          - manifest
+          - all
+          - assets
+          - dry-run
+          - self-test
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-release-${{ github.event.release.tag_name || inputs.tag || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Mirror ${{ github.event.release.tag_name || inputs.tag || 'self-test' }}
+    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'manifest' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check R2 mirror secrets
+        if: env.MODE != 'dry-run'
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          for name in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name must be set in repository secrets."
+              exit 1
+            fi
+          done
+
+      - name: Run mirror step
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node scripts/mirror-release.mjs --mode "$MODE" --tag "$TAG"

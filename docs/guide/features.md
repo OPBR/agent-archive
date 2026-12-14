@@ -72,12 +72,14 @@ active.
 
 ## In-app updates (v0.1.1+)
 
-Starting with v0.1.1, the desktop app can check GitHub Releases for a newer
-version. Checks are manual and explicit: choose **Check for updates** in the
-sidebar, review the release notes, then download and restart. Update packages
-are signed and verified before installation. The app does not poll in the
-background, and the browser demo and CLI never check for updates. Linux
-`deb`/`rpm` packages are updated through the package manager or manually.
+Starting with v0.1.1, the desktop app can check for a newer version. v0.1.1
+reads its manifest from GitHub Releases; builds after it use a Cloudflare mirror
+first and GitHub as fallback. Checks are manual and explicit: choose **Check
+for updates** in the sidebar, review the release notes, then download and
+restart. Update packages are signed and verified before installation. The app
+does not poll in the background, and the browser demo and CLI never check for
+updates. Linux `deb`/`rpm` packages are updated through the package manager or
+manually.
 
 See [Updating Agent Archive](/guide/updates).
 

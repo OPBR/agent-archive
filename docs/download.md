@@ -1,0 +1,57 @@
+---
+title: Download
+description: Download Agent Archive for Windows, macOS and Linux, with Cloudflare mirror and GitHub fallback links.
+---
+
+# Download Agent Archive
+
+Agent Archive runs on Windows, macOS and Linux. The files served from the
+Cloudflare mirror are byte-for-byte copies of the GitHub release assets. The
+mirror is provided for faster and more reliable access; GitHub Releases remains
+the fallback.
+
+The current release is **v0.1.1**. Builds are unsigned, so Windows SmartScreen
+and macOS Gatekeeper will warn on first launch.
+
+## Installers
+
+| Platform | Cloudflare mirror | GitHub fallback |
+|---|---|---|
+| Windows x64 | [Setup `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi) | [v0.1.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg) | [v0.1.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg) | [v0.1.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm) | [v0.1.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm) | [v0.1.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.1) |
+
+The `/agent-archive/latest/` links always point to the newest published
+release. To install an older version, use the GitHub release page for that tag.
+
+## Which file should I choose?
+
+- **Windows:** use the NSIS `.exe` installer for a normal install. The `.msi`
+  is available for managed environments.
+- **macOS:** choose Apple Silicon for M1/M2/M3/M4 Macs and Intel for older
+  Macs.
+- **Linux:** the AppImage is portable. The `.deb` and `.rpm` packages integrate
+  with the system package manager.
+
+Linux `.deb` and `.rpm` packages are not replaced by the in-app updater. Update
+them through your package manager or download the new package manually.
+
+## Updates
+
+In-app update checks are manual and only happen when you choose **Check for
+updates**. v0.1.1 reads its update manifest from GitHub; later builds try the
+Cloudflare mirror first and fall back to GitHub. In either case, the update
+package itself may be downloaded from the mirror. See
+[Updating](/guide/updates) for details.
+
+## If the mirror is unavailable
+
+Use the GitHub release links above. The mirror and GitHub serve the same files;
+you can compare the SHA-256 checksum of a downloaded file with the corresponding
+GitHub asset if you want to verify the copy.
+
+The mirror is hosted at `dl.opbr.xyz`. It is shared by several OPBR projects, so
+Agent Archive lives under the `/agent-archive/` path. Other paths on that host
+are not part of this project.

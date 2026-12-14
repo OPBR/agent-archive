@@ -10,9 +10,9 @@ logs that Claude Code, Codex, Cursor and Antigravity keep on your machine.
 
 ## Install a release
 
-Download the latest installer from
-[GitHub Releases](https://github.com/OPBR/agent-archive/releases/latest), or
-open the [v0.1.1 release notes](/releases/v0.1.1) for the current asset list.
+Download the latest installer from the [download page](/download). It links to
+the Cloudflare mirror and to GitHub Releases as a fallback. The
+[v0.1.1 release notes](/releases/v0.1.1) list the exact assets.
 
 | Platform | Packages |
 |---|---|
@@ -32,7 +32,8 @@ will warn on first launch. This is expected until signing is configured.
 
 ## Updating
 
-v0.1.0 has no built-in updater. If you are on v0.1.0, download v0.1.1 from
+v0.1.0 has no built-in updater. If you are on v0.1.0, download v0.1.1 from the
+[download page](/download) or
 [GitHub Releases](https://github.com/OPBR/agent-archive/releases) and install
 it over the current version. Your local database is kept.
 
