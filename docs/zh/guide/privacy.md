@@ -9,15 +9,26 @@ description: Agent Archive 读取什么、索引保存在哪里、如何删除�
 
 ## 读取范围
 
-Agent Archive 只读取以下四个白名单目录中的 `.jsonl` 文件：
+Agent Archive 只读取用户主目录下白名单内的文件（OpenCode 的数据目录可能跟随
+`XDG_DATA_HOME`）：
 
-- Claude Code：`~/.claude/projects/**`
-- Codex：`~/.codex/sessions/**`
-- Cursor：`~/.cursor/projects/*/agent-transcripts/**`
-- Antigravity / Gemini CLI：`~/.gemini/**`
+| 智能体 | 读取位置 |
+|---|---|
+| Claude Code | `~/.claude/projects/**/*.jsonl` |
+| Codex | `~/.codex/sessions/**/rollout-*.jsonl` |
+| Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` |
+| Antigravity | `~/.gemini/**/*.jsonl`（不含 Gemini 聊天文件） |
+| WorkBuddy / CodeBuddy | `~/.workbuddy*/projects/**/*.jsonl`、`~/.codebuddy*/projects/**/*.jsonl` |
+| OpenClaw | `~/.openclaw*/agents/*/sessions/*.jsonl` |
+| Kimi Code | `~/.kimi-code/sessions/*/*/agents/main/wire.jsonl` |
+| Gemini CLI | `~/.gemini/tmp/*/chats/session-*.json[l]` |
+| DeepSeek Harness | `~/.dsh/sessions/**/session.v*.jsonl[.zstd]` |
+| OpenCode | `~/.local/share/opencode/opencode.db`（只读 SQLite） |
+| GitHub Copilot CLI | `~/.copilot/session-store.db`（只读 SQLite） |
 
-Rust 后端会拒绝白名单之外的路径，并要求文件扩展名为 `.jsonl`。超过 50 MB
-的单个文件会被跳过。
+Rust 后端会先词法解析 `.` 和 `..` 路径段，拒绝这些目录之外的路径，并且只接受
+上述格式。超过 50 MB 的单个文件会被跳过；Zstandard 日志按解压后 50 MB 截断。
+SQLite 数据库以只读方式打开。
 
 ## 索引保存位置
 

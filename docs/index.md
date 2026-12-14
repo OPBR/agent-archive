@@ -5,7 +5,7 @@ title: Local-first AI coding session archive
 hero:
   name: Agent Archive
   text: Every AI coding session, searchable — without leaving your machine.
-  tagline: One local timeline for Claude Code, Codex, Cursor and Antigravity. Read-only discovery, instant full-text search and clean Markdown export. No cloud, no account, no telemetry.
+  tagline: One local timeline for every AI coding agent. Read-only discovery, instant full-text search and clean Markdown export. No cloud, no account, no telemetry.
   image:
     src: /icon.svg
     alt: Agent Archive
@@ -23,7 +23,7 @@ hero:
 features:
   - icon: 🗂️
     title: Four agents, one timeline
-    details: Claude Code, Codex, Cursor and Antigravity sessions grouped by project, with a badge on every conversation.
+    details: Sessions from Claude Code, Codex, Cursor, WorkBuddy, OpenCode, Gemini CLI and other agents grouped by project, with a badge on every conversation.
   - icon: 🔍
     title: Search that keeps up
     details: Full-text search across prompts, replies, tool names and tool inputs, with highlighted snippets and jump-to-message.

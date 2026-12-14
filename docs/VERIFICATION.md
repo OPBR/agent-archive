@@ -171,6 +171,17 @@ redirects only English pages that have a Chinese counterpart.
 | Live deployment | push `c849c09`, Vercel production | `/zh/architecture` and `/ARCHITECTURE` return HTTP 200; deployed page contains the pair in the redirect map |
 | Live redirect | headless Edge | `--lang=zh-CN` on `/ARCHITECTURE` lands on the `zh-CN` Chinese page; `--lang=en-US` stays `en-US`; `/zh/architecture` stays `zh-CN` with no loop |
 
+## 2026-12-14 — twelve agents and review fixes
+
+| Area | Check | Result |
+|---|---|---|
+| Parsers | `pnpm test` | 50/50 pass; new Gemini case keeps tool calls from text-less model turns |
+| Rust allow-list | `cargo test` | 3/3 pass; known roots/formats accepted, `..` traversal, `.pictures`-style prefixes and unknown formats rejected |
+| Rust lint | `cargo clippy --all-targets -- -D warnings` | pass |
+| Quality gate | `pnpm check` | pass (lint, format, types, tests, versions at `0.1.1`) |
+| CLI discovery | `pnpm cli scan --home <fixture> --json` | Gemini chat listed once as `gemini`; sibling Antigravity JSONL listed as `antigravity` |
+| Docs | `pnpm docs:build` | pass with dead-link checking |
+
 ## Not yet verified
 
 - Visual checks of the language switcher at desktop, tablet and mobile widths.

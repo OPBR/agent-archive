@@ -40,8 +40,9 @@ desktop app and the standalone CLI.
 
 ## Data flow (desktop)
 
-1. On startup, the UI calls `list_log_files` to enumerate `.jsonl` files
-   under the four known roots.
+1. On startup, the UI calls `list_log_files` to enumerate JSONL transcripts,
+   Gemini chat files, DeepSeek Harness generations and read-only SQLite
+   sessions under the known agent roots.
 2. For each file, the UI calls `read_log_file` (allow-listed, read-only,
    50 MB cap) and parses it with the matching TypeScript parser.
 3. Parsed sessions are rendered immediately and upserted into the local
@@ -51,8 +52,9 @@ desktop app and the standalone CLI.
 5. Export is generated in TypeScript and written by `write_export` into a
    directory the user chooses.
 
-The CLI skips Tauri entirely: `discoverSessions()` walks `$HOME` with Node
-APIs, parses, searches and writes Markdown directly.
+The CLI skips Tauri entirely: `discoverSessions()` walks the file-based source
+roots under `$HOME` with Node APIs, parses, searches and writes Markdown
+directly. Agents that require SQLite or Zstandard decoding are desktop-only.
 
 ## Contracts
 
@@ -65,8 +67,11 @@ APIs, parses, searches and writes Markdown directly.
 
 ## Security model
 
-- **File access allow-list.** `read_log_file` refuses paths outside the four
-  known source roots and requires a `.jsonl` extension.
+- **File access allow-list.** `read_log_file` refuses paths outside the
+  allow-listed agent directories (after resolving `.` and `..` lexically).
+  Accepted formats are JSONL transcripts, Gemini `session-*.json[l]` chat
+  files, DeepSeek Harness `.jsonl[.zstd]` generations and the read-only
+  OpenCode/Copilot SQLite databases.
 - **No path traversal in export.** `write_export` rejects filenames
   containing `/`, `\` or `..`.
 - **Markdown is sanitized.** DOMPurify runs before rendering; raw HTML from

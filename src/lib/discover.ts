@@ -6,6 +6,10 @@ import { parseClaudeCode } from './parsers/claude'
 import { parseCodex } from './parsers/codex'
 import { parseCursor } from './parsers/cursor'
 import { parseAntigravity } from './parsers/antigravity'
+import { parseWorkBuddy, parseCodeBuddy } from './parsers/workbuddy'
+import { parseOpenClaw } from './parsers/openclaw'
+import { parseKimi } from './parsers/kimi'
+import { parseGemini } from './parsers/gemini'
 
 export interface SourceDef {
   agent: AgentId
@@ -37,8 +41,59 @@ export const SOURCES: SourceDef[] = [
   {
     agent: 'antigravity',
     root: '.gemini',
-    match: (p) => p.endsWith('.jsonl') && !p.includes('node_modules'),
+    // Gemini CLI keeps its own chats under .gemini/tmp/*/chats/; those are
+    // listed by the gemini source below, so skip them here to avoid
+    // duplicate or mislabelled sessions.
+    match: (p) =>
+      p.endsWith('.jsonl') &&
+      !p.includes('node_modules') &&
+      !p.split(/[\\/]/).some((segment) => segment.toLowerCase() === 'chats'),
     parse: parseAntigravity,
+  },
+  {
+    agent: 'workbuddy',
+    root: '.workbuddy/projects',
+    match: (p) => p.endsWith('.jsonl') && !p.endsWith('.file-rollback.ndjson'),
+    parse: parseWorkBuddy,
+  },
+  {
+    agent: 'workbuddy',
+    root: '.workbuddy-ai/projects',
+    match: (p) => p.endsWith('.jsonl') && !p.endsWith('.file-rollback.ndjson'),
+    parse: parseWorkBuddy,
+  },
+  {
+    agent: 'openclaw',
+    root: '.openclaw/agents',
+    match: (p) => p.includes(`sessions${sep}`) && p.endsWith('.jsonl'),
+    parse: parseOpenClaw,
+  },
+  {
+    agent: 'openclaw',
+    root: '.openclaw-autoclaw/agents',
+    match: (p) => p.includes(`sessions${sep}`) && p.endsWith('.jsonl'),
+    parse: parseOpenClaw,
+  },
+  {
+    agent: 'codebuddy',
+    root: '.codebuddy/projects',
+    match: (p) => p.endsWith('.jsonl') && !p.endsWith('.file-rollback.ndjson'),
+    parse: parseCodeBuddy,
+  },
+  {
+    agent: 'kimi',
+    root: '.kimi-code/sessions',
+    match: (p) => p.endsWith(`agents${sep}main${sep}wire.jsonl`),
+    parse: parseKimi,
+  },
+  {
+    agent: 'gemini',
+    root: '.gemini/tmp',
+    match: (p) =>
+      p.includes(`chats${sep}`) &&
+      (p.split(/[\\/]/).pop() ?? '').startsWith('session-') &&
+      (p.endsWith('.json') || p.endsWith('.jsonl')),
+    parse: parseGemini,
   },
 ]
 

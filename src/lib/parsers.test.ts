@@ -3,6 +3,13 @@ import { parseClaudeCode } from './parsers/claude'
 import { parseCodex } from './parsers/codex'
 import { parseCursor } from './parsers/cursor'
 import { parseAntigravity } from './parsers/antigravity'
+import { parseWorkBuddy, parseCodeBuddy } from './parsers/workbuddy'
+import { parseOpenCode } from './parsers/opencode'
+import { parseOpenClaw } from './parsers/openclaw'
+import { parseDsh } from './parsers/dsh'
+import { parseKimi } from './parsers/kimi'
+import { parseGemini } from './parsers/gemini'
+import { parseCopilot } from './parsers/copilot'
 import { searchSessions } from './search'
 import { exportFileName, indexMarkdown, sessionToMarkdown } from './export'
 import { SAMPLE_SESSIONS } from '../sample'
@@ -129,5 +136,254 @@ describe('export', () => {
     expect(withTools).toContain('Tool: Read')
     expect(exportFileName(s)).toMatch(/\.md$/)
     expect(indexMarkdown(SAMPLE_SESSIONS)).toContain('Agent Archive — Index')
+  })
+})
+
+describe('WorkBuddy / CodeBuddy parser', () => {
+  const lines = [
+    JSON.stringify({
+      type: 'message',
+      role: 'user',
+      content: [{ type: 'input_text', text: '<user_query>Add an endpoint</user_query>' }],
+      timestamp: '2026-12-01T10:00:00Z',
+      cwd: '/tmp/shop',
+    }),
+    JSON.stringify({ type: 'reasoning', rawContent: [{ type: 'reasoning_text', text: 'Inspect the router' }] }),
+    JSON.stringify({ type: 'function_call', name: 'Read', arguments: '{"path":"src/router.ts"}' }),
+    JSON.stringify({ type: 'function_call_result', name: 'Read', output: { type: 'text', text: 'router body' } }),
+    JSON.stringify({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Endpoint added.' }] }),
+    JSON.stringify({ type: 'ai-title', aiTitle: 'Add an endpoint' }),
+  ].join('\n')
+
+  it('parses WorkBuddy messages, reasoning, tools and AI title', () => {
+    const { session } = parseWorkBuddy(lines, '/tmp/wb/session.jsonl')
+    expect(session?.agent).toBe('workbuddy')
+    expect(session?.title).toBe('Add an endpoint')
+    expect(session?.messages.some((m) => m.role === 'user' && m.text === 'Add an endpoint')).toBe(true)
+    expect(session?.messages.some((m) => m.toolName === 'Read' && m.text === 'router body')).toBe(true)
+    expect(session?.messages.some((m) => m.thinking === 'Inspect the router')).toBe(true)
+  })
+
+  it('parses CodeBuddy with its own agent id', () => {
+    expect(parseCodeBuddy(lines, '/tmp/cb/session.jsonl').session?.agent).toBe('codebuddy')
+  })
+})
+
+describe('OpenCode parser', () => {
+  it('parses text, reasoning and tool parts from the Rust payload', () => {
+    const payload = JSON.stringify({
+      session: {
+        id: 'ses_1',
+        title: 'Fix search',
+        directory: '/tmp/shop',
+        time_created: 1767225845000,
+        time_updated: 1767225900000,
+      },
+      messages: [
+        { id: 'm1', data: { role: 'user' }, parts: [{ type: 'text', text: 'Fix the search box' }] },
+        {
+          id: 'm2',
+          data: { role: 'assistant' },
+          parts: [
+            { type: 'reasoning', text: 'Look at the filter' },
+            { type: 'tool', tool: 'grep', state: { input: { pattern: 'search' }, output: 'filter.ts' } },
+            { type: 'text', text: 'Fixed.' },
+          ],
+        },
+      ],
+    })
+    const { session } = parseOpenCode(payload, 'opencode://ses_1')
+    expect(session?.agent).toBe('opencode')
+    expect(session?.title).toBe('Fix search')
+    expect(session?.project).toBe('shop')
+    expect(session?.messages.some((m) => m.toolName === 'grep' && m.text === 'filter.ts')).toBe(true)
+    expect(session?.messages.some((m) => m.thinking === 'Look at the filter')).toBe(true)
+  })
+})
+
+describe('OpenClaw parser', () => {
+  it('parses session cwd and nested messages', () => {
+    const text = [
+      JSON.stringify({ type: 'session', timestamp: '2026-12-01T10:00:00Z', cwd: '/tmp/shop' }),
+      JSON.stringify({
+        type: 'message',
+        timestamp: '2026-12-01T10:00:01Z',
+        message: { role: 'user', content: [{ type: 'text', text: 'Hello there' }] },
+      }),
+      JSON.stringify({ type: 'model_change', timestamp: '2026-12-01T10:00:02Z' }),
+      JSON.stringify({
+        type: 'message',
+        timestamp: '2026-12-01T10:00:03Z',
+        message: { role: 'assistant', content: 'Hi, ready to work.' },
+      }),
+    ].join('\n')
+    const { session } = parseOpenClaw(text, '/tmp/oc/sessions/s1.jsonl')
+    expect(session?.project).toBe('shop')
+    expect(session?.messages).toHaveLength(2)
+    expect(session?.title).toBe('Hello there')
+  })
+})
+
+describe('DeepSeek Harness parser', () => {
+  const text = [
+    JSON.stringify({
+      type: 'session',
+      timestamp: '2026-12-01T10:00:00Z',
+      data: { id: 's1', cwd: '/tmp/shop', delegationDepth: 0 },
+    }),
+    JSON.stringify({
+      type: 'user/message',
+      timestamp: '2026-12-01T10:00:01Z',
+      data: { content: [{ type: 'text', text: 'Run the tests' }] },
+    }),
+    JSON.stringify({
+      type: 'assistant/message',
+      timestamp: '2026-12-01T10:00:02Z',
+      data: {
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'reasoning', text: 'Use Bash' },
+            { type: 'tool-call', toolCallId: 't1', toolName: 'Bash', input: { command: 'pnpm test' } },
+          ],
+        },
+      },
+    }),
+    JSON.stringify({
+      type: 'tool/result',
+      timestamp: '2026-12-01T10:00:03Z',
+      data: { message: { toolCallId: 't1', content: [{ type: 'text', text: 'all green' }] } },
+    }),
+    JSON.stringify({
+      type: 'assistant/message',
+      timestamp: '2026-12-01T10:00:04Z',
+      data: { message: { role: 'assistant', content: [{ type: 'text', text: 'Tests pass.' }] } },
+    }),
+    JSON.stringify({ type: 'session/title', data: { title: 'Run the tests' } }),
+  ].join('\n')
+
+  it('parses messages, reasoning, tool calls and the explicit title', () => {
+    const { session } = parseDsh(text, '/tmp/.dsh/sessions/--tmp-shop--/s1/session.v3.jsonl.zstd')
+    expect(session?.agent).toBe('dsh')
+    expect(session?.title).toBe('Run the tests')
+    expect(session?.messages.some((m) => m.toolName === 'Bash' && m.toolInput?.includes('pnpm test'))).toBe(true)
+    expect(session?.messages.some((m) => m.text === 'all green')).toBe(true)
+    expect(session?.messages.some((m) => m.thinking === 'Use Bash')).toBe(true)
+  })
+
+  it('skips subagent sessions and ignorable events', () => {
+    const sub = [
+      JSON.stringify({ type: 'session', data: { id: 's2', delegationDepth: 1 } }),
+      JSON.stringify({ type: 'user/message', data: { content: 'hidden' } }),
+      JSON.stringify({ type: 'user/message', ignorable: true, data: { content: 'hidden too' } }),
+    ].join('\n')
+    expect(parseDsh(sub, '/tmp/sub.jsonl').session).toBeNull()
+  })
+})
+
+describe('Kimi Code parser', () => {
+  it('parses prompts, loop events, tool results and a trailing assistant message', () => {
+    const text = [
+      JSON.stringify({ type: 'config.update', cwd: '/tmp/shop', time: 1767225845000 }),
+      JSON.stringify({ type: 'turn.prompt', input: [{ type: 'text', text: 'Fix the parser' }], time: 1767225846000 }),
+      JSON.stringify({
+        type: 'context.append_loop_event',
+        time: 1767225847000,
+        event: { type: 'content.part', part: { type: 'thinking', text: 'Look first' } },
+      }),
+      JSON.stringify({
+        type: 'context.append_loop_event',
+        time: 1767225848000,
+        event: { type: 'tool.call', name: 'Read', args: { path: 'a.ts' } },
+      }),
+      JSON.stringify({
+        type: 'context.append_loop_event',
+        time: 1767225849000,
+        event: { type: 'tool.result', name: 'Read', result: { output: 'file body' } },
+      }),
+      JSON.stringify({
+        type: 'context.append_loop_event',
+        time: 1767225850000,
+        event: { type: 'content.part', part: { type: 'text', text: 'Done.' } },
+      }),
+    ].join('\n')
+    const { session } = parseKimi(text, '/tmp/.kimi-code/sessions/w/s/agents/main/wire.jsonl')
+    expect(session?.project).toBe('shop')
+    expect(session?.title).toBe('Fix the parser')
+    expect(session?.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'tool', 'assistant'])
+    expect(session?.messages.at(-1)?.text).toBe('Done.')
+  })
+})
+
+describe('Gemini CLI parser', () => {
+  it('parses a single-document chat and skips info entries', () => {
+    const doc = JSON.stringify({
+      sessionId: 's1',
+      startTime: '2026-12-01T10:00:00Z',
+      lastUpdated: '2026-12-01T10:05:00Z',
+      messages: [
+        { id: 'a', type: 'info', content: 'auth banner' },
+        { id: 'b', timestamp: '2026-12-01T10:00:01Z', type: 'user', content: 'Hello Gemini' },
+        { id: 'c', timestamp: '2026-12-01T10:00:02Z', type: 'gemini', content: 'Hello, how can I help?' },
+      ],
+    })
+    const { session } = parseGemini(doc, '/tmp/.gemini/tmp/demo/chats/session-1.json')
+    expect(session?.agent).toBe('gemini')
+    expect(session?.project).toBe('demo')
+    expect(session?.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+    expect(session?.title).toBe('Hello Gemini')
+  })
+
+  it('returns null when a chat only contains info entries', () => {
+    const doc = JSON.stringify({ messages: [{ type: 'info', content: 'auth' }] })
+    expect(parseGemini(doc, '/tmp/.gemini/tmp/demo/chats/session-2.json').session).toBeNull()
+  })
+
+  it('keeps tool calls from model messages without text content', () => {
+    const doc = JSON.stringify({
+      messages: [
+        { type: 'user', content: 'List the files' },
+        {
+          type: 'gemini',
+          content: '',
+          toolCalls: [{ name: 'list_directory', args: { path: '.' } }],
+        },
+      ],
+    })
+    const { session } = parseGemini(doc, '/tmp/.gemini/tmp/demo/chats/session-3.json')
+    expect(session?.messages.some((m) => m.role === 'tool' && m.toolName === 'list_directory')).toBe(true)
+    expect(session?.title).toBe('List the files')
+  })
+})
+
+describe('GitHub Copilot CLI parser', () => {
+  it('turns each stored turn into a user and assistant message', () => {
+    const payload = JSON.stringify({
+      session: {
+        id: 's1',
+        cwd: '/tmp/shop',
+        branch: 'main',
+        summary: 'Add a health check',
+        created_at: '2026-12-01T10:00:00Z',
+        updated_at: '2026-12-01T10:05:00Z',
+      },
+      turns: [
+        {
+          user_message: 'Add a health check',
+          assistant_response: 'Added /health.',
+          timestamp: '2026-12-01T10:01:00Z',
+          turn_index: 0,
+        },
+      ],
+    })
+    const { session } = parseCopilot(payload, 'copilot://s1')
+    expect(session?.agent).toBe('copilot')
+    expect(session?.title).toBe('Add a health check')
+    expect(session?.project).toBe('shop')
+    expect(session?.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+  })
+
+  it('never crashes on a malformed payload', () => {
+    expect(parseCopilot('not json', 'copilot://x').session).toBeNull()
   })
 })

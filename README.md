@@ -2,8 +2,9 @@
 
 **Local-first, open-source archive for AI coding-agent conversations.**
 
-Claude Code, Codex, Cursor and Antigravity each keep their own history, in
-their own undocumented formats, in their own folders. Agent Archive reads
+Every AI coding agent keeps its own history, in its own undocumented format,
+in its own folder — and it is scattered across Claude Code, Codex, Cursor,
+WorkBuddy, OpenCode, Gemini CLI and more. Agent Archive reads
 them locally, groups them by project, and makes them searchable — in one
 timeline, with no cloud, no telemetry, no API keys, and no writes to your
 original logs.
@@ -54,8 +55,8 @@ through their package manager or download the new package manually. See the
 
 ## Features
 
-- **Auto-discovery, read-only.** Finds Claude Code, Codex, Cursor and
-  Antigravity logs on your machine. Source files are only ever read.
+- **Auto-discovery, read-only.** Finds the logs of every supported agent on
+  your machine. Source files are only ever read.
 - **Unified timeline.** All agents in one list, grouped by project, with a
   badge on every session.
 - **Full-text search.** Prompts, replies, tool names and tool inputs, with
@@ -110,7 +111,8 @@ version tags (see [docs/RELEASING.md](docs/RELEASING.md)).
 ## CLI
 
 The CLI uses the same parsers as the app and is read-only toward source logs.
-It is useful for scripting and for checking parser coverage.
+It scans file-based JSONL sources; OpenCode, DeepSeek Harness and Copilot use
+SQLite/Zstandard and are available in the desktop app.
 
 ```bash
 pnpm cli scan
@@ -121,15 +123,23 @@ pnpm cli export --out ./exports --include-tools
 
 ## Supported agents
 
-| Agent | Source (v0.1) | Notes |
+| Agent | Source | Notes |
 |---|---|---|
 | Claude Code | `~/.claude/projects/**/*.jsonl` | Text, tool use/results, thinking, AI titles |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | Session metadata, messages, function calls, reasoning |
 | Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` | JSONL transcripts only |
-| Antigravity | `~/.gemini/**/*.jsonl` | Shared with Gemini CLI; best effort |
+| Antigravity | `~/.gemini/**/*.jsonl` | Best effort; Gemini chat files are handled separately |
+| WorkBuddy | `~/.workbuddy/projects/**/*.jsonl` | Shared with `~/.workbuddy-*` installs |
+| CodeBuddy | `~/.codebuddy/projects/**/*.jsonl` | Same transcript format as WorkBuddy |
+| OpenCode | `~/.local/share/opencode/opencode.db` | Read-only SQLite, one entry per session |
+| OpenClaw | `~/.openclaw/agents/*/sessions/*.jsonl` | Subagent and channel logs are skipped |
+| DeepSeek Harness | `~/.dsh/sessions/**/session.v*.jsonl[.zstd]` | Newest generation per session; zstd decoded in the app |
+| Kimi Code | `~/.kimi-code/sessions/*/*/agents/main/wire.jsonl` | Main agent only; subagent wires are skipped |
+| Gemini CLI | `~/.gemini/tmp/*/chats/session-*.json[l]` | JSON and JSONL chat files |
+| GitHub Copilot CLI | `~/.copilot/session-store.db` | Read-only SQLite, one entry per session |
 
-Not yet supported: Cursor `state.vscdb`, Windsurf, Cline, Roo Code, Aider.
-See the roadmap below.
+Not yet supported: Cursor `state.vscdb`, Grok Build, Windsurf, Cline, Roo Code,
+Aider. See the roadmap below.
 
 ## Quality and contributing
 

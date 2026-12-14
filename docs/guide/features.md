@@ -5,9 +5,9 @@ description: Timeline, full-text search, conversation view, Markdown export, in-
 
 # Features
 
-## One timeline for four agents
+## One timeline for every agent
 
-Every session from Claude Code, Codex, Cursor and Antigravity appears in one
+Every session from every supported agent appears in one
 list, grouped by project working directory and sorted by recency. Each session
 carries an agent badge, so a mixed history stays readable.
 

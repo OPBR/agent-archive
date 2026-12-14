@@ -10,15 +10,27 @@ exactly what the app does with your data.
 
 ## What is read
 
-Agent Archive reads `.jsonl` files under four allow-listed source roots:
+Agent Archive reads only allow-listed files under your home directory
+(OpenCode's data directory may follow `XDG_DATA_HOME`):
 
-- Claude Code: `~/.claude/projects/**`
-- Codex: `~/.codex/sessions/**`
-- Cursor: `~/.cursor/projects/*/agent-transcripts/**`
-- Antigravity / Gemini CLI: `~/.gemini/**`
+| Agent | Read |
+|---|---|
+| Claude Code | `~/.claude/projects/**/*.jsonl` |
+| Codex | `~/.codex/sessions/**/rollout-*.jsonl` |
+| Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` |
+| Antigravity | `~/.gemini/**/*.jsonl` (Gemini chat files excluded) |
+| WorkBuddy / CodeBuddy | `~/.workbuddy*/projects/**/*.jsonl`, `~/.codebuddy*/projects/**/*.jsonl` |
+| OpenClaw | `~/.openclaw*/agents/*/sessions/*.jsonl` |
+| Kimi Code | `~/.kimi-code/sessions/*/*/agents/main/wire.jsonl` |
+| Gemini CLI | `~/.gemini/tmp/*/chats/session-*.json[l]` |
+| DeepSeek Harness | `~/.dsh/sessions/**/session.v*.jsonl[.zstd]` |
+| OpenCode | `~/.local/share/opencode/opencode.db` (read-only SQLite) |
+| GitHub Copilot CLI | `~/.copilot/session-store.db` (read-only SQLite) |
 
-The Rust backend refuses paths outside these roots and requires a `.jsonl`
-extension. Files larger than 50 MB are skipped rather than loaded.
+The Rust backend normalises `.` and `..` path segments, refuses paths outside
+these directories, and accepts only the formats above. Files larger than 50 MB
+are skipped; Zstandard logs are capped at 50 MB after decompression. SQLite
+databases are opened read-only.
 
 ## What is stored
 

@@ -6,7 +6,7 @@ description: Install or update Agent Archive, run your first local scan, and und
 # Getting started
 
 Agent Archive is a desktop app for searching and exporting the conversation
-logs that Claude Code, Codex, Cursor and Antigravity keep on your machine.
+logs that your coding agents keep on your machine.
 
 ## Install a release
 
@@ -51,9 +51,10 @@ platform support and privacy details.
 3. Pick a project or session from the timeline, then search with `/` or open
    the conversation view.
 
-The app only reads `.jsonl` files under the four documented source roots. If a
-file yields no messages, it is skipped instead of being treated as an error.
-The full privacy model is in [Privacy and data](/guide/privacy).
+The app only reads allow-listed agent logs: JSONL transcripts, Gemini chat
+files, DeepSeek Harness generations and read-only OpenCode/Copilot SQLite
+databases. If a log yields no messages, it is skipped instead of being treated
+as an error. The full privacy model is in [Privacy and data](/guide/privacy).
 
 ## Run from source
 

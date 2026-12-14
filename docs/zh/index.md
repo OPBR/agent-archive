@@ -5,7 +5,7 @@ title: 本地优先的 AI 编程会话归档
 hero:
   name: Agent Archive
   text: 让每一次 AI 编程会话都能被找回
-  tagline: 在本地统一浏览 Claude Code、Codex、Cursor 与 Antigravity 的会话历史。只读扫描、全文搜索、Markdown 导出，不需要云端、账号或遥测。
+  tagline: 在本地统一浏览所有 AI 编程智能体的会话历史。只读扫描、全文搜索、Markdown 导出，不需要云端、账号或遥测。
   image:
     src: /icon.svg
     alt: Agent Archive
@@ -23,7 +23,7 @@ hero:
 features:
   - icon: 🗂️
     title: 四类助手，一条时间线
-    details: Claude Code、Codex、Cursor 和 Antigravity 的会话按项目归组，每条都标注来源。
+    details: Claude Code、Codex、Cursor、WorkBuddy、OpenCode、Gemini CLI 等智能体的会话按项目归组，每条都标注来源。
   - icon: 🔍
     title: 快速全文搜索
     details: 覆盖提问、回复、工具名称与工具入参，支持高亮片段和跳转到对应消息。

@@ -59,9 +59,9 @@ Tool names may appear as `toolName` or `tool`; inputs as `toolInput`.
 Not supported in v0.1: `globalStorage/state.vscdb`. It is a live WAL-mode
 SQLite database; touching it incorrectly can interfere with Cursor.
 
-## Antigravity / Gemini CLI
+## Antigravity
 
-Source: `~/.gemini/**/*.jsonl` (shared directory, best effort)
+Source: `~/.gemini/**/*.jsonl` (best effort; Gemini chat files are separate)
 
 Recognised shapes:
 
@@ -73,6 +73,113 @@ Recognised shapes:
 ```
 
 Files that yield no messages are ignored — they are not errors.
+
+## WorkBuddy / CodeBuddy
+
+Source: `~/.workbuddy/projects/**/*.jsonl`, `~/.codebuddy/projects/**/*.jsonl`
+
+A Claude-Code-shaped event stream with vendor-specific event names:
+
+```json
+{"type":"message","role":"user","content":[{"type":"input_text","text":"<user_query>Add a test</user_query>"}]}
+{"type":"reasoning","rawContent":[{"type":"reasoning_text","text":"Look at the existing suite"}]}
+{"type":"function_call","name":"Read","arguments":"{\"path\":\"src/a.test.ts\"}","callId":"call-1"}
+{"type":"function_call_result","name":"Read","callId":"call-1","output":{"type":"text","text":"..."}}
+{"type":"ai-title","aiTitle":"Add a test"}
+```
+
+`<user_query>` wrapper tags and injected `<system-reminder>` blocks are stripped.
+
+## OpenCode
+
+Source: `~/.local/share/opencode/opencode.db` (read-only SQLite)
+
+The Rust side reads the `session`, `message` and `part` tables in one
+read-only transaction and hands the frontend a JSON document:
+
+```json
+{"session":{"id":"ses_1","title":"Add a test","directory":"/home/example/app"},
+ "messages":[{"id":"msg_1","time_created":1767225845000,
+  "data":{"role":"user"},"parts":[{"type":"text","text":"Add a test"}]}]}
+```
+
+Parts of type `text`, `reasoning` and `tool` are rendered; tool `state.input`
+and `state.output` become the tool card.
+
+## OpenClaw
+
+Source: `~/.openclaw/agents/*/sessions/*.jsonl`
+
+```json
+{"type":"session","timestamp":"2026-01-02T03:04:05Z","cwd":"/home/example/app"}
+{"type":"message","timestamp":"2026-01-02T03:04:06Z","message":{"role":"user","content":[{"type":"text","text":"Hi"}]}}
+```
+
+Only files under a `sessions/` directory are read; cron and channel JSONL are
+skipped.
+
+## DeepSeek Harness
+
+Source: `~/.dsh/sessions/--<cwd>--/<id>/session.vN.jsonl[.zstd]`
+
+```json
+{"type":"session","timestamp":"2026-01-02T03:04:05Z","data":{"id":"s1","cwd":"/home/example/app","delegationDepth":0}}
+{"type":"user/message","data":{"content":[{"type":"text","text":"Run tests"}]}}
+{"type":"assistant/message","data":{"message":{"role":"assistant","content":[{"type":"reasoning","text":"Need Bash"},{"type":"tool-call","toolCallId":"t1","toolName":"Bash","input":{"command":"pnpm test"}}]}}}
+{"type":"tool/result","data":{"message":{"toolCallId":"t1","content":[{"type":"text","text":"all green"}]}}}
+{"type":"session/title","data":{"title":"Run tests"}}
+```
+
+Old generations in the same directory are ignored; the highest `vN` wins.
+`.zstd` files are decompressed to EOF by the Rust backend, capped at 50 MB.
+Subagent sessions (`delegationDepth > 0`) and `ignorable`/`surfaceOp: replace`
+records are skipped.
+
+## Kimi Code
+
+Source: `~/.kimi-code/sessions/*/*/agents/main/wire.jsonl`
+
+```json
+{"type":"config.update","cwd":"/home/example/app","time":1767225845000}
+{"type":"turn.prompt","input":[{"type":"text","text":"Add a test"}],"time":1767225846000}
+{"type":"context.append_loop_event","event":{"type":"content.part","part":{"type":"thinking","text":"Look first"}}}
+{"type":"context.append_loop_event","event":{"type":"tool.call","toolCallId":"t1","name":"Read","args":{"path":"src/a.ts"}}}
+{"type":"context.append_loop_event","event":{"type":"tool.result","toolCallId":"t1","name":"Read","result":{"output":"..."}}}
+{"type":"agent.message.appended","message":{"role":"assistant","content":[{"type":"text","text":"Done"}]}}
+```
+
+`context.append_message` duplicates loop events and is not re-read. Only
+`agents/main` is listed; subagent wires are internals of the session.
+
+## Gemini CLI
+
+Source: `~/.gemini/tmp/<slug>/chats/session-*.json[l]`
+
+Older builds write one JSON document:
+
+```json
+{"sessionId":"s1","startTime":"2026-01-02T03:04:05Z","lastUpdated":"2026-01-02T03:05:00Z",
+ "messages":[{"id":"m1","timestamp":"2026-01-02T03:04:06Z","type":"user","content":"Add a test"},
+             {"id":"m2","timestamp":"2026-01-02T03:04:07Z","type":"gemini","content":"Done"}]}
+```
+
+Newer builds stream JSONL with `{"type":"$set","key":"messages","value":[...]}`.
+`info` entries (auth banners, retry notices) are skipped. Sessions with no user
+or assistant message are ignored.
+
+## GitHub Copilot CLI
+
+Source: `~/.copilot/session-store.db` (read-only SQLite)
+
+The backend serialises the session row and its turns:
+
+```json
+{"session":{"id":"s1","cwd":"/home/example/app","branch":"main","summary":"Add a health check","created_at":"2026-01-02T03:04:05Z","updated_at":"2026-01-02T03:05:00Z"},
+ "turns":[{"user_message":"Add a health check","assistant_response":"Added /health.","timestamp":"2026-01-02T03:04:06Z","turn_index":0}]}
+```
+
+Each stored turn becomes one user and one assistant message. The session summary
+is used as the title when present.
 
 ## Generic fallback
 

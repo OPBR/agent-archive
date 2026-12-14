@@ -219,8 +219,13 @@ mark {
 .filters {
   display: flex;
   gap: 6px;
-  flex-wrap: wrap;
   padding: 0 16px 10px;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: none;
+}
+.filters::-webkit-scrollbar {
+  display: none;
 }
 .chip {
   border: 1px solid var(--border);
@@ -229,11 +234,37 @@ mark {
   border-radius: 999px;
   padding: 4px 10px;
   font-size: 12px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
 }
 .chip.active {
   background: var(--text);
   color: var(--bg);
   border-color: var(--text);
+}
+.chip.muted {
+  opacity: 0.45;
+}
+.chip.muted:hover {
+  opacity: 0.7;
+}
+.agent-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  color: #141414;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+  user-select: none;
+}
+.agent-icon.muted {
+  background: var(--surface-2);
+  color: var(--muted);
 }
 .session-list {
   flex: 1;
@@ -293,6 +324,14 @@ mark {
   border-radius: 999px;
   color: #141414;
   flex-shrink: 0;
+}
+.badge.agent-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 3px;
+  background: var(--surface-2);
+  color: var(--text);
 }
 .badge-sample {
   background: #d1d5db;
@@ -418,6 +457,13 @@ mark {
   overflow-x: auto;
   font-size: 13px;
   line-height: 1.5;
+}
+.msg-body a {
+  color: var(--accent);
+  text-underline-offset: 2px;
+}
+.msg-body a:hover {
+  text-decoration-thickness: 2px;
 }
 .msg-body code:not(.hljs) {
   background: var(--surface-2);

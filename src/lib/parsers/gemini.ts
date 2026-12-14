@@ -1,0 +1,145 @@
+import { extractCodeBlocks, safeTimestamp, deriveTitle, type AgentMessage, type ParseResult } from '../types'
+import { contentToText, parseJsonlLines } from './generic'
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : null
+}
+
+interface GeminiMessage {
+  id?: unknown
+  timestamp?: unknown
+  type?: unknown
+  content?: unknown
+  toolCalls?: unknown
+}
+
+/**
+ * Gemini CLI — ~/.gemini/tmp/<slug>/chats/session-*.json[l]
+ *
+ * Older builds write a single JSON document `{ sessionId, startTime,
+ * lastUpdated, messages: [...] }`; newer builds stream JSONL where
+ * `{ type: '$set', key: 'messages', value: [...] }` replaces the message list.
+ * Both are handled.
+ *
+ * Messages are `{ id, timestamp, type, content }`, where `type` is `user` for
+ * prompts and gemini/model for replies. `info` entries are CLI housekeeping
+ * (auth banners, retry notices) and are skipped.
+ */
+export function parseGemini(text: string, filePath: string): ParseResult {
+  const raw = collectMessages(text)
+  const messages: AgentMessage[] = []
+  const warnings: ParseResult['warnings'] = []
+  let startedAt = ''
+  let updatedAt = ''
+  let msgIndex = 0
+
+  for (const m of raw) {
+    const ts = safeTimestamp(m.timestamp)
+    if (ts) {
+      if (!startedAt) startedAt = ts
+      updatedAt = ts
+    }
+    const type = typeof m.type === 'string' ? m.type.toLowerCase() : ''
+    const role =
+      type === 'user'
+        ? 'user'
+        : type === 'gemini' || type === 'model' || type === 'assistant'
+          ? 'assistant'
+          : type === 'system' || type === 'error'
+            ? 'system'
+            : null
+    if (!role) continue
+
+    const body = contentToText(m.content).trim()
+    if (body) {
+      messages.push({
+        id: `gemini-${msgIndex++}`,
+        role,
+        text: body,
+        timestamp: ts,
+        codeBlocks: extractCodeBlocks(body),
+      })
+    }
+
+    // Model turns that only call tools have no text content, so this loop must
+    // run even when `body` is empty.
+    const calls = Array.isArray(m.toolCalls) ? m.toolCalls : []
+    for (const rawCall of calls) {
+      const call = asRecord(rawCall)
+      if (!call) continue
+      const args = call.args ?? call.input ?? call.arguments
+      messages.push({
+        id: `gemini-${msgIndex++}`,
+        role: 'tool',
+        text: '',
+        timestamp: ts,
+        toolName: typeof call.name === 'string' ? call.name : 'tool',
+        toolInput: (typeof args === 'string' ? args : JSON.stringify(args ?? '')).slice(0, 2_000) || undefined,
+        codeBlocks: [],
+      })
+    }
+  }
+
+  const hasConversation = messages.some((m) => m.role === 'user' || m.role === 'assistant')
+  if (!hasConversation) return { session: null, warnings, skippedLines: 0 }
+
+  const slug = filePath.split(/[\\/]/).filter(Boolean).slice(-3)[0] ?? 'Gemini CLI'
+  return {
+    session: {
+      id: `gemini:${filePath}`,
+      agent: 'gemini',
+      title: deriveTitle(messages, 'Gemini CLI session'),
+      project: slug,
+      cwd: '',
+      startedAt: startedAt || updatedAt || new Date(0).toISOString(),
+      updatedAt: updatedAt || startedAt || new Date(0).toISOString(),
+      messageCount: messages.length,
+      userMessageCount: messages.filter((m) => m.role === 'user').length,
+      filePath,
+      messages,
+    },
+    warnings,
+    skippedLines: 0,
+  }
+}
+
+function collectMessages(text: string): GeminiMessage[] {
+  const trimmed = text.trim()
+  if (!trimmed) return []
+
+  // Single JSON document (the common case).
+  if (trimmed.startsWith('{') && !trimmed.includes('\n{')) {
+    try {
+      const doc = asRecord(JSON.parse(trimmed))
+      if (doc?.type === '$set' && doc.key === 'messages' && Array.isArray(doc.value)) {
+        return doc.value.filter((m): m is GeminiMessage => Boolean(m) && typeof m === 'object')
+      }
+      const list = Array.isArray(doc?.messages) ? doc.messages : []
+      return list.filter((m): m is GeminiMessage => Boolean(m) && typeof m === 'object')
+    } catch {
+      /* fall through to JSONL */
+    }
+  }
+
+  let messages: GeminiMessage[] = []
+  parseJsonlLines(text, (value) => {
+    const obj = asRecord(value)
+    if (!obj) return
+    if (obj.type === '$set' && obj.key === 'messages' && Array.isArray(obj.value)) {
+      messages = obj.value.filter((m): m is GeminiMessage => Boolean(m) && typeof m === 'object')
+      return
+    }
+    if (obj.type === '$push' && Array.isArray(obj.value)) {
+      messages.push(...obj.value.filter((m): m is GeminiMessage => Boolean(m) && typeof m === 'object'))
+      return
+    }
+    if (Array.isArray(obj.messages)) {
+      messages = obj.messages.filter((m): m is GeminiMessage => Boolean(m) && typeof m === 'object')
+      return
+    }
+    if (typeof obj.type === 'string' && ('content' in obj || 'timestamp' in obj)) {
+      messages.push(obj as GeminiMessage)
+    }
+  })
+  return messages
+}

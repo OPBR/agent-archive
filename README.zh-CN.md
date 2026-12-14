@@ -2,10 +2,10 @@
 
 **本地优先、开源的人工智能编程助手会话归档工具。**
 
-Claude Code、Codex、Cursor 和 Antigravity 各自把历史记录保存在自己的文件夹
-里，使用各自未公开的格式。Agent Archive 在本地读取这些记录，按项目分组，并
-让它们可以统一检索——不需要云端、不上报遥测、不需要 API Key，也绝不会修改
-原始日志。
+每个 AI 编程智能体都把历史记录保存在自己的文件夹里，使用各自未公开的格式：
+Claude Code、Codex、Cursor、WorkBuddy、OpenCode、Gemini CLI……彼此分散。
+Agent Archive 在本地读取这些记录，按项目分组，并让它们可以统一检索——不需要
+云端、不上报遥测、不需要 API Key，也绝不会修改原始日志。
 
 [English](README.md) · [文档站](https://archive.opbr.xyz/zh/) · [发布版本](https://github.com/OPBR/agent-archive/releases)
 
@@ -51,8 +51,8 @@ v0.1.0 没有内置更新器。如果你还在 v0.1.0，请先从
 
 ## 功能
 
-- **自动发现，只读访问。** 自动找到本机的 Claude Code、Codex、Cursor 和
-  Antigravity 日志，源文件只会被读取，不会被写入。
+- **自动发现，只读访问。** 自动找到本机所有受支持智能体的日志，源文件只会被
+  读取，不会被写入。
 - **统一时间线。** 所有助手会话汇总在一处，按项目分组，并标注来源。
 - **全文搜索。** 覆盖提问、回复、工具名称与工具入参，支持高亮片段和跳转到
   对应消息。
@@ -100,7 +100,8 @@ pnpm tauri:dev
 ## 命令行工具
 
 CLI 与桌面应用共用同一套解析器，对源日志保持只读，适合脚本化使用和检查
-解析覆盖率。
+解析覆盖率。它扫描基于文件的 JSONL 日志；OpenCode、DeepSeek Harness 和
+Copilot 使用 SQLite/Zstandard，仅在桌面应用中支持。
 
 ```bash
 pnpm cli scan
@@ -111,14 +112,22 @@ pnpm cli export --out ./exports --include-tools
 
 ## 支持的智能体
 
-| 智能体 | 数据位置（v0.1） | 说明 |
+| 智能体 | 数据位置 | 说明 |
 |---|---|---|
 | Claude Code | `~/.claude/projects/**/*.jsonl` | 文本、工具调用/结果、思考过程、AI 标题 |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | 会话元数据、消息、函数调用、推理 |
 | Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` | 仅 JSONL 记录 |
-| Antigravity | `~/.gemini/**/*.jsonl` | 与 Gemini CLI 共用；尽力解析 |
+| Antigravity | `~/.gemini/**/*.jsonl` | 尽力解析；Gemini 聊天文件单独处理 |
+| WorkBuddy | `~/.workbuddy/projects/**/*.jsonl` | 兼容 `~/.workbuddy-*` 变体目录 |
+| CodeBuddy | `~/.codebuddy/projects/**/*.jsonl` | 与 WorkBuddy 相同的记录格式 |
+| OpenCode | `~/.local/share/opencode/opencode.db` | 只读 SQLite，每个会话一条记录 |
+| OpenClaw | `~/.openclaw/agents/*/sessions/*.jsonl` | 跳过子智能体与频道日志 |
+| DeepSeek Harness | `~/.dsh/sessions/**/session.v*.jsonl[.zstd]` | 每个会话取最新一代，应用内解压 zstd |
+| Kimi Code | `~/.kimi-code/sessions/*/*/agents/main/wire.jsonl` | 仅主智能体，跳过子智能体 |
+| Gemini CLI | `~/.gemini/tmp/*/chats/session-*.json[l]` | 支持 JSON 与 JSONL 会话文件 |
+| GitHub Copilot CLI | `~/.copilot/session-store.db` | 只读 SQLite，每个会话一条记录 |
 
-暂不支持：Cursor `state.vscdb`、Windsurf、Cline、Roo Code、Aider。见下方路线图。
+暂不支持：Cursor `state.vscdb`、Grok Build、Windsurf、Cline、Roo Code、Aider。见下方路线图。
 
 ## 质量与贡献
 

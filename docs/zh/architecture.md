@@ -39,7 +39,8 @@ Agent Archive 是一个 Tauri 2 应用：前端使用 React，后端是一层轻
 
 ## 数据流（桌面端）
 
-1. 启动时，UI 调用 `list_log_files` 枚举四个已知根目录下的 `.jsonl` 文件。
+1. 启动时，UI 调用 `list_log_files` 枚举已知智能体目录下的 JSONL 记录、
+   Gemini 聊天文件、DeepSeek Harness 代际文件和只读 SQLite 会话。
 2. 对每个文件，UI 调用 `read_log_file`（白名单、只读、50 MB 上限），并用
    对应的 TypeScript 解析器解析。
 3. 解析出的会话会立即渲染，并通过 `index_sessions` upsert 到本地 SQLite
@@ -48,8 +49,9 @@ Agent Archive 是一个 Tauri 2 应用：前端使用 React，后端是一层轻
    搜索。
 5. 导出由 TypeScript 生成，再由 `write_export` 写入用户选择的目录。
 
-CLI 完全绕过 Tauri：`discoverSessions()` 使用 Node API 遍历 `$HOME`，直接
-解析、搜索并写出 Markdown。
+CLI 完全绕过 Tauri：`discoverSessions()` 使用 Node API 遍历 `$HOME` 下基于
+文件的来源目录，直接解析、搜索并写出 Markdown。需要 SQLite 或 Zstandard
+解码的智能体仅在桌面应用中支持。
 
 ## 契约
 
@@ -62,8 +64,10 @@ CLI 完全绕过 Tauri：`discoverSessions()` 使用 Node API 遍历 `$HOME`，�
 
 ## 安全模型
 
-- **文件访问白名单。** `read_log_file` 拒绝四个已知源根目录之外的路径，并
-  要求 `.jsonl` 扩展名。
+- **文件访问白名单。** `read_log_file` 会先词法解析 `.` 和 `..`，拒绝白名单
+  智能体目录之外的路径。允许的格式包括 JSONL 记录、Gemini
+  `session-*.json[l]` 聊天文件、DeepSeek Harness `.jsonl[.zstd]` 代际文件，
+  以及只读的 OpenCode/Copilot SQLite 数据库。
 - **导出路径无穿越。** `write_export` 拒绝包含 `/`、`\` 或 `..` 的文件名。
 - **Markdown 经过清理。** 渲染前运行 DOMPurify；日志中的原始 HTML 不被
   信任。

@@ -5,12 +5,22 @@ import { parseClaudeCode } from './lib/parsers/claude'
 import { parseCodex } from './lib/parsers/codex'
 import { parseCursor } from './lib/parsers/cursor'
 import { parseAntigravity } from './lib/parsers/antigravity'
+import { parseWorkBuddy } from './lib/parsers/workbuddy'
+import { parseOpenCode } from './lib/parsers/opencode'
+import { parseOpenClaw } from './lib/parsers/openclaw'
+import { parseDsh } from './lib/parsers/dsh'
+import { parseCodeBuddy } from './lib/parsers/workbuddy'
+import { parseKimi } from './lib/parsers/kimi'
+import { parseGemini } from './lib/parsers/gemini'
+import { parseCopilot } from './lib/parsers/copilot'
 import { searchSessions, type SearchHit } from './lib/search'
 import { exportFileName, indexMarkdown, sessionToMarkdown } from './lib/export'
 import { renderMarkdown } from './lib/markdown'
 import { SAMPLE_SESSIONS } from './sample'
 import { createT, detectLang, localeFor, persistLang, type Lang } from './lib/i18n'
 import { checkForUpdate, closeUpdate, installUpdate, isDesktop, type UpdateInfo } from './lib/updater'
+import { isExternalHref, openExternalHref } from './lib/open'
+import { AgentIcon } from './components/AgentIcon'
 import './styles.css'
 
 type Mode = 'sample' | 'real'
@@ -36,6 +46,14 @@ const PARSERS: Record<AgentId, (text: string, filePath: string) => ParseResult> 
   codex: parseCodex,
   cursor: parseCursor,
   antigravity: parseAntigravity,
+  workbuddy: parseWorkBuddy,
+  opencode: parseOpenCode,
+  openclaw: parseOpenClaw,
+  dsh: parseDsh,
+  codebuddy: parseCodeBuddy,
+  kimi: parseKimi,
+  gemini: parseGemini,
+  copilot: parseCopilot,
 }
 
 const isTauri = () => Boolean((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__)
@@ -75,6 +93,9 @@ export default function App() {
   const [lang, setLang] = useState<Lang>(detectLang)
   const [mode, setMode] = useState<Mode>('sample')
   const [realSessions, setRealSessions] = useState<AgentSession[]>([])
+  // Agents whose log files exist on this machine. `null` means "not scanned
+  // yet", which is different from "scanned and found nothing" (empty set).
+  const [detectedAgents, setDetectedAgents] = useState<Set<AgentId> | null>(null)
   const [sampleSelectedId] = useState<string | null>(SAMPLE_SESSIONS[0]?.id ?? null)
   const [selectedId, setSelectedId] = useState<string | null>(sampleSelectedId)
   const [query, setQuery] = useState('')
@@ -99,6 +120,17 @@ export default function App() {
 
   const sessions = mode === 'real' ? realSessions : SAMPLE_SESSIONS
 
+  // In sample mode, treat the agents represented in the demo as "present" so
+  // the chips stay explorable in the web demo. Real mode uses what the scan
+  // actually found; agents with no local logs are dimmed.
+  const availableAgents = useMemo(
+    () =>
+      mode === 'sample'
+        ? new Set<AgentId>(SAMPLE_SESSIONS.map((s) => s.agent))
+        : (detectedAgents ?? new Set<AgentId>()),
+    [mode, detectedAgents],
+  )
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     try {
@@ -112,6 +144,30 @@ export default function App() {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
     document.title = 'Agent Archive'
   }, [lang])
+
+  // Links inside transcripts must never navigate the webview. Opening a URL in
+  // place replaces the whole app with the target page (and there is no browser
+  // back button), so send http(s)/mailto/tel links to the OS and block other
+  // non-anchor links entirely. In-page `#fragment` links keep working.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const target = e.target
+      if (!(target instanceof Element)) return
+      const anchor = target.closest('a[href]')
+      if (!(anchor instanceof HTMLAnchorElement)) return
+      const href = anchor.getAttribute('href')?.trim() ?? ''
+      if (!href || href.startsWith('#')) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (isExternalHref(href)) {
+        void openExternalHref(href).catch(() => {
+          // If the OS has no handler, keep the app intact instead of navigating.
+        })
+      }
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [])
 
   const filtered = useMemo(() => {
     const list = agentFilter === 'all' ? sessions : sessions.filter((s) => s.agent === agentFilter)
@@ -149,6 +205,8 @@ export default function App() {
     setScanStatus({ kind: 'scanning', done: 0, total: 0 })
     try {
       const files = await invoke<{ agent: AgentId; path: string }[]>('list_log_files')
+      // Presence of any allow-listed log file is our "installed / used" signal.
+      setDetectedAgents(new Set(files.map((f) => f.agent)))
       setScanStatus({ kind: 'scanning', done: 0, total: files.length })
 
       const found: AgentSession[] = []
@@ -448,11 +506,20 @@ export default function App() {
           <button className={`chip ${agentFilter === 'all' ? 'active' : ''}`} onClick={() => setAgentFilter('all')}>
             {t('allAgents')}
           </button>
-          {(Object.keys(AGENTS) as AgentId[]).map((a) => (
-            <button key={a} className={`chip ${agentFilter === a ? 'active' : ''}`} onClick={() => setAgentFilter(a)}>
-              {AGENTS[a].short}
-            </button>
-          ))}
+          {(Object.keys(AGENTS) as AgentId[]).map((a) => {
+            const present = availableAgents.has(a)
+            return (
+              <button
+                key={a}
+                className={`chip ${agentFilter === a ? 'active' : ''} ${present ? '' : 'muted'}`}
+                onClick={() => setAgentFilter(a)}
+                title={present ? AGENTS[a].label : `${AGENTS[a].label} · ${t('notDetected')}`}
+              >
+                <AgentIcon agent={a} size={14} muted={!present} />
+                {AGENTS[a].short}
+              </button>
+            )
+          })}
         </div>
         <div className="session-list" ref={listRef}>
           {query.trim() ? (
@@ -489,7 +556,8 @@ export default function App() {
                   >
                     <span className="title">{s.title}</span>
                     <span className="meta">
-                      <span className="badge" style={{ background: AGENTS[s.agent].color }}>
+                      <span className="badge agent-badge">
+                        <AgentIcon agent={s.agent} size={13} />
                         {AGENTS[s.agent].short}
                       </span>
                       {formatDate(s.updatedAt, locale)} · {t('msgs', { n: s.messageCount })}
@@ -601,7 +669,8 @@ export default function App() {
           ) : (
             <div className="conversation">
               <div className="meta" style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 16 }}>
-                <span className="badge" style={{ background: AGENTS[selected.agent].color }}>
+                <span className="badge agent-badge">
+                  <AgentIcon agent={selected.agent} size={14} />
                   {AGENTS[selected.agent].label}
                 </span>{' '}
                 · {selected.project} · {formatDate(selected.updatedAt, locale)} ·{' '}

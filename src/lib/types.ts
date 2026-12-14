@@ -1,29 +1,104 @@
-export type AgentId = 'claude-code' | 'codex' | 'cursor' | 'antigravity'
+export type AgentId =
+  | 'claude-code'
+  | 'codex'
+  | 'cursor'
+  | 'antigravity'
+  | 'workbuddy'
+  | 'opencode'
+  | 'openclaw'
+  | 'dsh'
+  | 'codebuddy'
+  | 'kimi'
+  | 'gemini'
+  | 'copilot'
 
-export const AGENTS: Record<AgentId, { label: string; short: string; color: string; sources: string[] }> = {
+export const AGENTS: Record<
+  AgentId,
+  { label: string; short: string; color: string; glyph: string; sources: string[] }
+> = {
   'claude-code': {
     label: 'Claude Code',
     short: 'Claude',
     color: '#d97757',
+    glyph: '✳',
     sources: ['~/.claude/projects/**/*.jsonl'],
   },
   codex: {
     label: 'Codex',
     short: 'Codex',
     color: '#7dd3fc',
+    glyph: '◎',
     sources: ['~/.codex/sessions/**/rollout-*.jsonl'],
   },
   cursor: {
     label: 'Cursor',
     short: 'Cursor',
     color: '#a78bfa',
+    glyph: '⌖',
     sources: ['~/.cursor/projects/*/agent-transcripts/**/*.jsonl'],
   },
   antigravity: {
     label: 'Antigravity',
     short: 'Antigravity',
     color: '#34d399',
-    sources: ['~/.gemini/**/*.jsonl (shared with Gemini CLI)'],
+    glyph: '✦',
+    sources: ['~/.gemini/**/*.jsonl (best effort)'],
+  },
+  workbuddy: {
+    label: 'WorkBuddy',
+    short: 'WorkBuddy',
+    color: '#f5c542',
+    glyph: 'W',
+    sources: ['~/.workbuddy/projects/**/*.jsonl'],
+  },
+  opencode: {
+    label: 'OpenCode',
+    short: 'OpenCode',
+    color: '#f472b6',
+    glyph: '◇',
+    sources: ['~/.local/share/opencode/opencode.db (read-only SQLite)'],
+  },
+  openclaw: {
+    label: 'OpenClaw',
+    short: 'OpenClaw',
+    color: '#e879f9',
+    glyph: '✺',
+    sources: ['~/.openclaw/agents/*/sessions/*.jsonl', '~/.openclaw-*/agents/*/sessions/*.jsonl'],
+  },
+  dsh: {
+    label: 'DeepSeek Harness',
+    short: 'DSH',
+    color: '#4d6bfe',
+    glyph: 'D',
+    sources: ['~/.dsh/sessions/**/session.v*.jsonl[.zstd]'],
+  },
+  codebuddy: {
+    label: 'CodeBuddy',
+    short: 'CodeBuddy',
+    color: '#22d3ee',
+    glyph: 'C',
+    sources: ['~/.codebuddy/projects/**/*.jsonl'],
+  },
+  kimi: {
+    label: 'Kimi Code',
+    short: 'Kimi',
+    color: '#10b981',
+    glyph: 'K',
+    sources: ['~/.kimi-code/sessions/*/*/agents/main/wire.jsonl'],
+  },
+  gemini: {
+    label: 'Gemini CLI',
+    short: 'Gemini',
+    color: '#4285f4',
+    glyph: 'G',
+    sources: ['~/.gemini/tmp/*/chats/session-*.json[l]'],
+  },
+  copilot: {
+    label: 'GitHub Copilot CLI',
+    short: 'Copilot',
+    color: '#a855f7',
+    glyph: '⬡',
+    sources: ['~/.copilot/session-store.db (read-only SQLite)'],
   },
 }
 
@@ -105,13 +180,25 @@ export function projectFromCwd(cwd: string): string {
 // Wrappers the CLIs inject around prompts. They carry no user intent and
 // make terrible titles, so they are stripped before title derivation.
 const ENVELOPE_TAGS =
-  /<(environment_context|user_instructions|INSTRUCTIONS|SYSTEM_INSTRUCTIONS|local-commands|system-reminder)>[\s\S]*?<\/\1>/gi
+  /<(environment_context|user_instructions|skills_instructions|INSTRUCTIONS|SYSTEM_INSTRUCTIONS|local-commands|system-reminder)\b[^>]*>[\s\S]*?<\/\1>/gi
+
+function withoutEnvelopes(text: string): string {
+  let t = text.replace(ENVELOPE_TAGS, ' ')
+  // WorkBuddy wraps the real prompt in <user_query>…</user_query>; keep the
+  // content but drop the tags so they do not leak into titles.
+  t = t.replace(/<\/?user_query>/gi, ' ')
+  t = t.replace(/^Caveat: The messages below were generated[\s\S]*?(?=\n\n|$)/i, ' ')
+  return t
+}
+
+/** Strip CLI-injected envelopes but keep line breaks / Markdown formatting. */
+export function stripEnvelopes(text: string): string {
+  return withoutEnvelopes(text).trim()
+}
 
 /** Strip CLI-injected envelopes and prompt noise from a message body. */
 export function cleanPromptText(text: string): string {
-  let t = text.replace(ENVELOPE_TAGS, ' ')
-  t = t.replace(/^Caveat: The messages below were generated[\s\S]*?(?=\n\n|$)/i, ' ')
-  return t.replace(/\s+/g, ' ').trim()
+  return withoutEnvelopes(text).replace(/\s+/g, ' ').trim()
 }
 
 // Control/system replies that should never become a session title.

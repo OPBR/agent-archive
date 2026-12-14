@@ -5,8 +5,8 @@ description: 安装或更新 Agent Archive，完成第一次本地扫描，并�
 
 # 快速开始
 
-Agent Archive 是一个桌面应用，用来检索和导出 Claude Code、Codex、Cursor
-与 Antigravity 保存在本机的会话日志。
+Agent Archive 是一个桌面应用，用来检索和导出各种 AI 编程智能体保存在本机的
+会话日志。
 
 ## 安装
 
@@ -46,8 +46,9 @@ v0.1.1，覆盖安装当前版本即可；本地数据库会保留。
 2. 点击 **扫描本机** 发现真实日志。顶栏会从“示例数据”变为找到的会话数量。
 3. 在时间线中选择项目或会话，按 `/` 搜索，或打开会话视图。
 
-应用只读取四类日志目录下的 `.jsonl` 文件。无法解析的文件会被跳过，而不是
-让扫描失败。完整的数据说明见[隐私与数据](/zh/guide/privacy)。
+应用只读取白名单内的智能体日志：JSONL 记录、Gemini 聊天文件、DeepSeek
+Harness 代际文件，以及只读的 OpenCode/Copilot SQLite 数据库。无法解析的日志
+会被跳过，而不是让扫描失败。完整的数据说明见[隐私与数据](/zh/guide/privacy)。
 
 ## 从源码运行
 

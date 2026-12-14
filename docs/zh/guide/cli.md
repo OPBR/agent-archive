@@ -8,6 +8,9 @@ description: 使用与桌面应用相同的解析器扫描、搜索和导出助�
 CLI 与桌面应用共用解析、搜索和导出代码。它不需要 Tauri 或浏览器，并且对源日志
 只读。
 
+它扫描基于文件的 JSONL 日志。OpenCode、DeepSeek Harness 和 Copilot 使用
+SQLite 或 Zstandard 存储历史，仅在桌面应用中支持。
+
 在源码检出目录中运行：
 
 ```bash
@@ -21,8 +24,8 @@ pnpm cli export --out ./exports --include-tools
 
 ### `scan`
 
-遍历四个数据来源根目录，解析每个 `.jsonl` 文件，打印摘要，然后为每个会话输出
-一行。
+遍历基于文件的数据来源根目录，解析每个 `.jsonl` 文件，打印摘要，然后为每个会话
+输出一行。
 
 ```bash
 pnpm cli scan

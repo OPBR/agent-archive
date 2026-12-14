@@ -1,6 +1,6 @@
 ---
 title: Supported agents
-description: Log locations, parser coverage and known limitations for Claude Code, Codex, Cursor and Antigravity.
+description: Log locations, parser coverage and known limitations for every supported AI coding agent.
 ---
 
 # Supported agents
@@ -10,17 +10,26 @@ defensive: unknown lines are skipped, never repaired and never fatal.
 
 ## Coverage
 
-| Agent | Source in v0.1 | Parsed | Limitations |
+| Agent | Source | Parsed | Limitations |
 |---|---|---|---|
 | Claude Code | `~/.claude/projects/**/*.jsonl` | Text, tool use/results, thinking, AI titles | Subagent transcripts under `<session>/subagents/` are filtered out |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | Session metadata, messages, function calls, reasoning | Only `rollout-*` files are read |
-| Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` | Generic `{role, content}` JSONL shapes | `state.vscdb` is not supported in v0.1 |
-| Antigravity / Gemini CLI | `~/.gemini/**/*.jsonl` | `{role, parts}` and simple content shapes | Shared directory; best effort, unknown files skipped |
+| Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` | Generic `{role, content}` JSONL shapes | `state.vscdb` is not supported |
+| Antigravity | `~/.gemini/**/*.jsonl` | `{role, parts}` and simple content shapes | Best effort; Gemini chat files are handled separately |
+| WorkBuddy | `~/.workbuddy/projects/**/*.jsonl` | Messages, reasoning, function calls, AI titles | `~/.workbuddy-*` installs are also scanned |
+| CodeBuddy | `~/.codebuddy/projects/**/*.jsonl` | Same format as WorkBuddy | — |
+| OpenCode | `~/.local/share/opencode/opencode.db` | Messages, parts, reasoning, tool state | Read-only SQLite; schema follows OpenCode v1 |
+| OpenClaw | `~/.openclaw/agents/*/sessions/*.jsonl` | Messages and session metadata | Cron/channel files are skipped |
+| DeepSeek Harness | `~/.dsh/sessions/**/session.v*.jsonl[.zstd]` | User/assistant messages, reasoning, tool calls/results, titles | Newest generation per session; subagent sessions skipped |
+| Kimi Code | `~/.kimi-code/sessions/*/*/agents/main/wire.jsonl` | Prompts, streamed content, tool calls/results | Main agent only |
+| Gemini CLI | `~/.gemini/tmp/*/chats/session-*.json[l]` | Messages and tool calls | Project name comes from the chat folder slug |
+| GitHub Copilot CLI | `~/.copilot/session-store.db` | Stored turns as user/assistant messages | Read-only SQLite; session summary used as title |
 
 ## Discovery limits
 
-- Only `.jsonl` files under the four roots are considered.
-- One file is capped at 50 MB.
+- Only known log directories are scanned: the JSONL trees above, OpenCode's
+  read-only SQLite database, Gemini chat files, and DeepSeek Harness generations.
+- One file is capped at 50 MB (50 MB after decompression for zstd logs).
 - The backend checks the path against an allow-list before reading.
 - A file that produces no messages is ignored; it is not reported as an error.
 
@@ -33,10 +42,16 @@ copy-on-read implementation is planned for v0.2.
 
 ## Unsupported tools
 
-Windsurf, Cline, Roo Code and Aider are not supported in v0.1. The parser layer
-is designed to accept new agents without changing the UI; see
-[Contributing](/contributing) and the
-[data formats](/DATA_FORMATS) reference.
+Grok Build, Windsurf, Cline, Roo Code and Aider are not supported yet. The
+parser layer is designed to accept new agents without changing the UI; see
+[Contributing](/contributing) and the [data formats](/DATA_FORMATS) reference.
+
+## Icons
+
+Each agent is shown with a brand-coloured monogram tile. Official brand logos
+are not bundled: most vendors require written permission and forbid recolouring
+or redistribution, which conflicts with shipping the app under MIT. The tile is
+an original mark used only to identify which agent produced a session.
 
 ## Help improve a parser
 

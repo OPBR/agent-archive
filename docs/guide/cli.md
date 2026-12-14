@@ -8,6 +8,10 @@ description: Scan, search and export agent sessions with the same parsers the de
 The CLI shares the parsers, search and export code with the desktop app. It
 does not need Tauri or a browser, and it is read-only toward source logs.
 
+It scans file-based JSONL sources. OpenCode, DeepSeek Harness and Copilot store
+their history in SQLite or Zstandard files and are available in the desktop app
+only.
+
 Run it from a source checkout:
 
 ```bash
@@ -21,8 +25,8 @@ pnpm cli export --out ./exports --include-tools
 
 ### `scan`
 
-Walks the four source roots, parses every `.jsonl` file and prints a summary
-followed by one line per session.
+Walks the file-based source roots, parses every `.jsonl` file and prints a
+summary followed by one line per session.
 
 ```bash
 pnpm cli scan

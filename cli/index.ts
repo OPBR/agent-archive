@@ -38,7 +38,7 @@ async function main() {
       }
       if (sessions.length === 0)
         console.log(
-          'No sessions found. Check that Claude Code / Codex / Cursor / Antigravity have been used on this machine.',
+          'No sessions found. The CLI reads file-based logs (Claude Code, Codex, Cursor, WorkBuddy, CodeBuddy, OpenClaw, Kimi, Gemini CLI). OpenCode, DeepSeek Harness and Copilot are supported in the desktop app.',
         )
       for (const e of errors) console.error(`warn: ${e}`)
     }
