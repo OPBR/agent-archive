@@ -157,6 +157,18 @@ redirects only English pages that have a Chinese counterpart.
 | Live deployment | push `7bd5128`, Vercel production | inline script present on `/` and `/zh/download`; deployed map contains `/guide/faq` → `/zh/faq`; built-in translations menu hidden in the deployed CSS |
 | Live redirect | headless Edge with `--lang=zh-CN` / `--lang=en-US` | `/`, `/download` and `/guide/faq` land on `zh-CN` pages; `/ARCHITECTURE` stays `en-US`; `/zh/faq` stays `zh-CN` with no loop; an English browser stays on English |
 
+## 2026-12-14 — Chinese architecture page
+
+| Area | Check | Result |
+|---|---|---|
+| Route map | `i18n-routes` test | `ARCHITECTURE` ↔ `zh/architecture` pair added; every listed source file exists; both directions resolve |
+| Unit tests | `pnpm test` | 38/38 pass; `/ARCHITECTURE` moved from the English-only list into the paired-page redirect cases |
+| Quality gate | `pnpm check` | pass (lint, format, types, tests, versions at `0.1.1`) |
+| Docs | `pnpm docs:build` | pass with dead-link checking; `/zh/architecture` builds |
+| Chinese page | built `zh/architecture.html` | Chinese nav, sidebar and footer; language switch links to `/ARCHITECTURE`; no “架构（英文）” label remains; content translated except identifiers, paths and the component diagram |
+| English page | built `ARCHITECTURE.html` | language switch links to `/zh/architecture` |
+| Redirect map | inline script in `dist/index.html` | contains `"/ARCHITECTURE":"/zh/architecture"` |
+
 ## Not yet verified
 
 - Visual checks of the language switcher at desktop, tablet and mobile widths.

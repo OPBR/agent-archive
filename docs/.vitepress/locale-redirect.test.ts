@@ -48,7 +48,7 @@ describe('locale auto-redirect', () => {
   })
 
   it('leaves English-only pages alone', () => {
-    const redirected = ['/ARCHITECTURE', '/DATA_FORMATS', '/VERIFICATION', '/contributing', '/releases/v0.1.0'].filter(
+    const redirected = ['/DATA_FORMATS', '/VERIFICATION', '/contributing', '/releases/v0.1.0'].filter(
       (pathname) => run({ pathname, languages: ['zh-CN'] }).mock.calls.length > 0,
     )
     expect(redirected).toEqual([])

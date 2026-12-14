@@ -34,8 +34,13 @@ describe('route pairs', () => {
     expect(languageTarget('zh/index.md', 'zh')).toEqual({ href: '/', lang: 'en-US' })
   })
 
+  it('switches the architecture page in both directions', () => {
+    expect(languageTarget('ARCHITECTURE.md', 'root')).toEqual({ href: '/zh/architecture', lang: 'zh-CN' })
+    expect(languageTarget('zh/architecture.md', 'zh')).toEqual({ href: '/ARCHITECTURE', lang: 'en-US' })
+  })
+
   it('falls back to the other home page for untranslated pages', () => {
-    expect(languageTarget('ARCHITECTURE.md', 'root')).toEqual({ href: '/zh/', lang: 'zh-CN' })
+    expect(languageTarget('DATA_FORMATS.md', 'root')).toEqual({ href: '/zh/', lang: 'zh-CN' })
     expect(languageTarget('zh/guide/missing.md', 'zh')).toEqual({ href: '/', lang: 'en-US' })
   })
 })

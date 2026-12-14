@@ -130,7 +130,7 @@ pnpm check   # oxlint、oxfmt --check、tsc、vitest、版本一致性
 Git 钩子（lefthook + commitlint）会随 `pnpm install` 自动安装。
 
 - [文档站](https://archive.opbr.xyz/zh/) — 中文快速开始、更新说明、隐私说明与常见问题
-- [架构](https://archive.opbr.xyz/ARCHITECTURE) — 组件与数据流
+- [架构](https://archive.opbr.xyz/zh/architecture) — 组件与数据流
 - [数据格式](https://archive.opbr.xyz/DATA_FORMATS) — 日志结构与安全夹具
 - [许可证与可持续策略](https://archive.opbr.xyz/BUSINESS) — MIT 与 open-core 边界
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 开发流程、代码规范、解析器规则、隐私红线、可提交内容

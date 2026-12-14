@@ -55,7 +55,7 @@ const zhSidebar = [
   {
     text: '项目',
     items: [
-      { text: '架构（英文）', link: '/ARCHITECTURE' },
+      { text: '架构', link: '/zh/architecture' },
       { text: '数据格式（英文）', link: '/DATA_FORMATS' },
       { text: '贡献指南（英文）', link: '/contributing' },
       { text: '更新日志', link: '/zh/releases/v0.1.1' },
@@ -99,7 +99,7 @@ export default defineConfig({
         nav: [
           { text: '下载', link: '/zh/download' },
           { text: '指南', link: '/zh/guide/getting-started' },
-          { text: '架构（英文）', link: '/ARCHITECTURE' },
+          { text: '架构', link: '/zh/architecture' },
           { text: '发布', link: '/zh/releases/v0.1.1' },
           { text: 'GitHub', link: githubUrl },
         ],

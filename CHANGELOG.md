@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The docs site now opens the Chinese translation automatically when the
   browser's primary language is Chinese, covering every page that has a
   translation and leaving English-only pages untouched.
+- Chinese translation of the architecture page (`/zh/architecture`), so the
+  system design, data flow, security model and storage are readable in Chinese.
 
 ### Changed
 
@@ -39,7 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update, privacy, FAQ and architecture wording now distinguishes v0.1.1 from
   later builds and notes that Cloudflare or GitHub may see the client IP.
 - The Chinese sidebar and home page link to Chinese guide pages instead of the
-  English originals.
+  English originals, and the Chinese navigation links to the translated
+  architecture page.
 - The language switcher remembers a manual choice in `localStorage`, so an
   explicit English selection is not overridden by the browser-language
   auto-redirect.

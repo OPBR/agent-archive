@@ -18,6 +18,7 @@ export const ROUTE_PAIRS = [
   ['guide/cli', 'zh/guide/cli'],
   ['guide/faq', 'zh/faq'],
   ['guide/roadmap', 'zh/guide/roadmap'],
+  ['ARCHITECTURE', 'zh/architecture'],
   ['releases/v0.1.1', 'zh/releases/v0.1.1'],
 ] as const
 
