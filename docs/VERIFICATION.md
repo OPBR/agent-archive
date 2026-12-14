@@ -154,14 +154,10 @@ redirects only English pages that have a Chinese counterpart.
 | Script behaviour | executed the built script in `node:vm` with mocked globals | `/` and `/index.html` → `/zh/`, `/download` → `/zh/download`, `/guide/faq?x=1` → `/zh/faq?x=1`; `/ARCHITECTURE`, `/zh/faq`, English browsers and stored `en` do not redirect; stored `zh` and localhost cases behave as designed |
 | Duplicate switcher | built CSS | the built-in translations menu, including its copy inside the “more” dropdown, is hidden |
 
-The live site check (browser with a Chinese-language preference) is pending
-deployment of this change.
+| Live deployment | push `7bd5128`, Vercel production | inline script present on `/` and `/zh/download`; deployed map contains `/guide/faq` → `/zh/faq`; built-in translations menu hidden in the deployed CSS |
+| Live redirect | headless Edge with `--lang=zh-CN` / `--lang=en-US` | `/`, `/download` and `/guide/faq` land on `zh-CN` pages; `/ARCHITECTURE` stays `en-US`; `/zh/faq` stays `zh-CN` with no loop; an English browser stays on English |
 
 ## Not yet verified
-
-- Live browser check of the docs language auto-redirect; the built script was
-  exercised in `node:vm`, but the production redirect still needs one
-  browser visit with a Chinese locale preference.
 
 - Visual checks of the language switcher at desktop, tablet and mobile widths.
   The built HTML was checked; a browser run is still pending.
