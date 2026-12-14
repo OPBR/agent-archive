@@ -25,11 +25,11 @@ Agent Archive 在本地读取这些记录，按项目分组，并让它们可以
 
 | 平台 | 安装包 |
 |---|---|
-| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi) |
-| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg) |
-| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg) |
-| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm) |
-| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm) |
+| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.1.2) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.1.2) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.1.2) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.1.2) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.1.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.1.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.1.2) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.1.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.1.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.1.2) |
 
 `dl.opbr.xyz` 由多个 OPBR 项目共用，Agent Archive 位于 `/agent-archive/`
 路径下；GitHub Releases 仍然是备用入口。

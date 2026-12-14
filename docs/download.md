@@ -17,14 +17,16 @@ and macOS Gatekeeper will warn on first launch.
 
 | Platform | Cloudflare mirror | GitHub fallback |
 |---|---|---|
-| Windows x64 | [Setup `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
-| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
-| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
-| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
-| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| Windows x64 | [Setup `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.1.2) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.1.2) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.1.2) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.1.2) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.1.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.1.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.1.2) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.1.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.1.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.1.2) | [v0.1.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
 
 The `/agent-archive/latest/` links always point to the newest published
-release. To install an older version, use the GitHub release page for that tag.
+release. The `?v=` suffix is a cache-buster, so your browser downloads the new
+file instead of reusing an installer cached before the release. To install an
+older version, use the GitHub release page for that tag.
 
 ## Which file should I choose?
 

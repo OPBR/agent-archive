@@ -59,6 +59,13 @@ The version must match in three files:
     the GitHub `latest.json` to R2 URLs. Confirm the workflow passed and run
     the checks in "R2 mirror verification" below.
 
+Mirror links use the form `.../agent-archive/latest/<file>?v=X.Y.Z`. The query
+string is a cache-buster: without it, a browser that downloaded the previous
+release from the same alias can keep serving the cached file for the alias
+TTL. Bump `v=` on the mirror links in `docs/download.md`,
+`docs/zh/download.md`, `README.md` and `README.zh-CN.md` when preparing a
+release. Versioned R2 URLs and the updater manifest are unaffected.
+
 ## Installer matrix
 
 `release.yml` builds:
