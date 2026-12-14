@@ -168,6 +168,8 @@ redirects only English pages that have a Chinese counterpart.
 | Chinese page | built `zh/architecture.html` | Chinese nav, sidebar and footer; language switch links to `/ARCHITECTURE`; no “架构（英文）” label remains; content translated except identifiers, paths and the component diagram |
 | English page | built `ARCHITECTURE.html` | language switch links to `/zh/architecture` |
 | Redirect map | inline script in `dist/index.html` | contains `"/ARCHITECTURE":"/zh/architecture"` |
+| Live deployment | push `c849c09`, Vercel production | `/zh/architecture` and `/ARCHITECTURE` return HTTP 200; deployed page contains the pair in the redirect map |
+| Live redirect | headless Edge | `--lang=zh-CN` on `/ARCHITECTURE` lands on the `zh-CN` Chinese page; `--lang=en-US` stays `en-US`; `/zh/architecture` stays `zh-CN` with no loop |
 
 ## Not yet verified
 
