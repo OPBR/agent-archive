@@ -19,6 +19,14 @@ Tools. No log content, personal paths or secrets are recorded here.
 | Web build | `pnpm build` | pass; main JS 509.69 KB (162.38 KB gzip), CSS 17.11 KB, parser worker 21.73 KB |
 | Docs | `pnpm docs:build` | pass with dead-link checking; EN/ZH v0.2.1 release pages and redirect pairs build |
 | Rust | `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | pass; 12/12 tests |
+| Release workflow | Actions run `49481264471` | all five platform builds and `mirror-assets` succeeded; 23 assets in the draft release |
+| Manifest (draft) | Download `latest.json` | version `0.2.1`; 15 platform entries; all signatures non-empty; all 10 unique asset URLs map to release assets |
+| Publish | `gh release edit v0.2.1 --draft=false` | published 2026-12-15 06:58 UTC |
+| Mirror | Actions run `49483794500` | pass; public `latest.json` is version `0.2.1`, every URL is under `releases/v0.2.1/` and all 10 unique assets returned 200 |
+| Stable aliases | HEAD all ten `latest/<file>` links | all 200 |
+| Cache headers | Public mirror | `latest.json` `no-cache, max-age=60`; versioned asset `max-age=31536000, immutable`; alias `max-age=300` |
+| GitHub manifest | `releases/latest/download/latest.json` | version `0.2.1`; every URL rewritten to `dl.opbr.xyz` |
+| Docs deployment | Live EN/ZH v0.2.1 release and download pages | all 200; `main` CI run `49481258976` passed |
 
 New automated coverage:
 
