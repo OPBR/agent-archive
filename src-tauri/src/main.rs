@@ -1,4 +1,4 @@
-// Agent Archive — Tauri backend (v0.1)
+// Agent Archive — Tauri backend (v0.2)
 //
 // Design: the Rust side is deliberately thin. It owns only what a browser
 // cannot do — reading local files, and owning the local SQLite cache.
@@ -6,60 +6,136 @@
 // truth, so a format change is fixed in one place.
 //
 // Commands:
-//   list_log_files  — enumerate allow-listed agent logs, return { agent, path }
-//   read_log_file   — read one allow-listed log (read-only, 50 MB cap)
-//   index_sessions — upsert already-parsed sessions into SQLite FTS5
-//   search_index    — FTS5 search over the local cache
-//   write_export    — write frontend-generated Markdown into a chosen folder
+//   list_log_files      — enumerate allow-listed agent logs + change stamps
+//   read_log_file       — read one allow-listed log (read-only, 50 MB cap)
+//   load_cache_snapshot — summaries + per-source parse state
+//   cache_sessions      — write one batch of parsed summaries/search text
+//   prune_cache         — drop cache rows for sources that disappeared
+//   search_messages     — message-level FTS5 search
+//   write_export        — write frontend-generated Markdown into a chosen folder
 //
 // Privacy: no background network, no telemetry, no API keys. The updater
 // plugin contacts the Cloudflare R2 mirror first, with GitHub Releases as a
 // fallback, and only when the user explicitly checks for updates; session data
 // is never sent. The SQLite cache lives in the app's local data directory and
 // contains only the user's own session text, exactly as it appears in their
-// local logs.
+// local logs. It is disposable and can be deleted at any time.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use rusqlite::{params, Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::Manager;
 use walkdir::WalkDir;
+
+const DB_SCHEMA_VERSION: i64 = 1;
+const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
+const MAX_MESSAGE_CHARS: usize = 16_000;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LogFile {
     agent: String,
     path: String,
+    stamp: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    witness: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SessionRow {
-    id: String,
+struct SessionSummaryRow {
+    source_key: String,
+    session_id: String,
     agent: String,
     title: String,
     project: String,
     cwd: String,
     started_at: String,
     updated_at: String,
+    message_count: i64,
+    user_message_count: i64,
+    code_block_count: i64,
     file_path: String,
-    // Flattened searchable text: prompts + replies + tool names/inputs.
-    text: String,
+    source_stamp: String,
+    parser_version: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SearchHit {
+struct SourceStateRow {
+    source_key: String,
+    source_stamp: String,
+    parser_version: i64,
+    ok: bool,
+    skipped_lines: i64,
+    updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CacheSnapshot {
+    summaries: Vec<SessionSummaryRow>,
+    sources: Vec<SourceStateRow>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CacheSession {
     session_id: String,
+    agent: String,
+    title: String,
+    project: String,
+    cwd: String,
+    started_at: String,
+    updated_at: String,
+    message_count: i64,
+    user_message_count: i64,
+    #[serde(default)]
+    code_block_count: i64,
+    file_path: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CachedMessage {
+    message_id: String,
+    message_index: i64,
+    role: String,
+    text: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CacheWrite {
+    source_key: String,
+    source_stamp: String,
+    parser_version: i64,
+    ok: bool,
+    #[serde(default)]
+    skipped_lines: i64,
+    session: Option<CacheSession>,
+    #[serde(default)]
+    messages: Vec<CachedMessage>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MessageHit {
+    session_id: String,
+    message_id: String,
+    message_index: i64,
+    score: f64,
+    /// Safe HTML: escaped text with <mark> around matches.
+    snippet: String,
     title: String,
     agent: String,
-    snippet: String,
 }
 
 fn home_dir() -> PathBuf {
@@ -189,6 +265,24 @@ fn is_allowed_agent_dir(dir: &str) -> bool {
         })
 }
 
+fn is_skipped_walk_dir(name: &std::ffi::OsStr) -> bool {
+    matches!(
+        name.to_string_lossy().as_ref(),
+        "node_modules" | ".git" | "target" | "dist" | "build"
+    )
+}
+
+/// Walk one source root without descending into dependency/build directories.
+fn walk_entries(root: &Path) -> impl Iterator<Item = walkdir::DirEntry> {
+    WalkDir::new(root)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|entry| {
+            entry.file_type().is_file() || !is_skipped_walk_dir(entry.file_name())
+        })
+        .flatten()
+}
+
 /// Gemini CLI keeps resumeable chats under ~/.gemini/tmp/<slug>/chats/. They
 /// are plain JSON documents, so they are listed explicitly rather than through
 /// the generic .jsonl scan.
@@ -197,10 +291,7 @@ fn list_gemini_files() -> Vec<PathBuf> {
     if !root.is_dir() {
         return Vec::new();
     }
-    WalkDir::new(&root)
-        .follow_links(false)
-        .into_iter()
-        .flatten()
+    walk_entries(&root)
         .filter(|entry| entry.file_type().is_file())
         .map(|entry| entry.into_path())
         .filter(|path| {
@@ -226,11 +317,7 @@ fn list_dsh_files() -> Vec<PathBuf> {
         return Vec::new();
     }
     let mut by_dir: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
-    for entry in WalkDir::new(&root)
-        .follow_links(false)
-        .into_iter()
-        .flatten()
-    {
+    for entry in walk_entries(&root) {
         if !entry.file_type().is_file() {
             continue;
         }
@@ -272,7 +359,7 @@ fn read_zstd_text(path: &Path) -> Result<String, String> {
         .map_err(|e| format!("cannot decode {path:?}: {e}"))?;
     let mut text = String::new();
     decoder
-        .take(50 * 1024 * 1024)
+        .take(MAX_FILE_BYTES)
         .read_to_string(&mut text)
         .map_err(|e| format!("cannot read {path:?}: {e}"))?;
     Ok(text)
@@ -298,28 +385,42 @@ fn opencode_db_path() -> Option<PathBuf> {
             .join("opencode")
             .join("opencode.db"),
     );
+    // macOS native installs keep app data under Library/Application Support.
+    candidates.push(
+        home.join("Library")
+            .join("Application Support")
+            .join("opencode")
+            .join("opencode.db"),
+    );
     candidates.into_iter().find(|p| p.is_file())
 }
 
 fn opencode_connection() -> Option<Connection> {
     let path = opencode_db_path()?;
-    Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()
+    let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    let _ = conn.busy_timeout(Duration::from_millis(5000));
+    Some(conn)
 }
 
-fn list_opencode_sessions() -> Vec<String> {
+fn list_opencode_sessions() -> Vec<(String, i64)> {
     let Some(conn) = opencode_connection() else {
         return Vec::new();
     };
     let mut stmt = match conn
-        .prepare("SELECT id FROM session WHERE time_archived IS NULL ORDER BY time_updated DESC")
+        .prepare("SELECT id, time_updated FROM session WHERE time_archived IS NULL ORDER BY time_updated DESC")
     {
         Ok(s) => s,
-        Err(_) => match conn.prepare("SELECT id FROM session ORDER BY time_updated DESC") {
+        Err(_) => match conn.prepare("SELECT id, time_updated FROM session ORDER BY time_updated DESC") {
             Ok(s) => s,
             Err(_) => return Vec::new(),
         },
     };
-    let rows = stmt.query_map([], |row| row.get::<_, String>(0));
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, Option<i64>>(1)?.unwrap_or(0),
+        ))
+    });
     let Ok(rows) = rows else {
         return Vec::new();
     };
@@ -335,18 +436,26 @@ fn copilot_db_path() -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-fn list_copilot_sessions() -> Vec<String> {
+fn list_copilot_sessions() -> Vec<(String, String)> {
     let Some(path) = copilot_db_path() else {
         return Vec::new();
     };
     let Ok(conn) = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY) else {
         return Vec::new();
     };
-    let mut stmt = match conn.prepare("SELECT id FROM sessions ORDER BY updated_at DESC") {
+    let _ = conn.busy_timeout(Duration::from_millis(5000));
+    let mut stmt = match conn.prepare(
+        "SELECT id, COALESCE(updated_at, created_at) FROM sessions ORDER BY updated_at DESC",
+    ) {
         Ok(s) => s,
         Err(_) => return Vec::new(),
     };
-    let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(0)) else {
+    let Ok(rows) = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+        ))
+    }) else {
         return Vec::new();
     };
     rows.flatten().collect()
@@ -363,6 +472,7 @@ fn read_copilot_session(id: &str) -> Result<String, String> {
     let path = copilot_db_path().ok_or_else(|| "Copilot database not found".to_string())?;
     let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| format!("cannot open Copilot database: {e}"))?;
+    let _ = conn.busy_timeout(Duration::from_millis(5000));
     let (sid, cwd, branch, summary, created, updated) = conn
         .query_row(
             "SELECT id, cwd, branch, summary, created_at, updated_at
@@ -436,46 +546,73 @@ fn read_opencode_session(id: &str) -> Result<String, String> {
         )
         .map_err(|e| format!("cannot read OpenCode session {id}: {e}"))?;
 
-    let mut msg_stmt = conn
+    // One query for messages + their first 200 parts. The old implementation
+    // issued one part query per message (N+1), which dominated cold scans.
+    let mut stmt = conn
         .prepare(
-            "SELECT id, time_created, data FROM message
-             WHERE session_id = ?1 ORDER BY time_created, id LIMIT 2000",
+            "WITH msgs AS (
+               SELECT id, time_created, data FROM message
+               WHERE session_id = ?1 ORDER BY time_created, id LIMIT 2000
+             )
+             SELECT m.id, m.time_created, m.data, p.data
+             FROM msgs m
+             LEFT JOIN (
+               SELECT message_id, data, time_created, id,
+                      ROW_NUMBER() OVER (
+                        PARTITION BY message_id ORDER BY time_created, id
+                      ) AS rn
+               FROM part
+               WHERE message_id IN (SELECT id FROM msgs)
+             ) p ON p.message_id = m.id AND p.rn <= 200
+             ORDER BY m.time_created, m.id, p.rn",
         )
         .map_err(|e| e.to_string())?;
-    let msg_rows = msg_stmt
+    let rows = stmt
         .query_map(params![id], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, i64>(1)?,
                 row.get::<_, String>(2)?,
+                row.get::<_, Option<String>>(3)?,
             ))
         })
         .map_err(|e| e.to_string())?;
 
-    let mut messages: Vec<Value> = Vec::new();
-    for row in msg_rows.flatten() {
-        let (mid, time_created, data) = row;
-        let mut part_stmt = conn
-            .prepare(
-                "SELECT data FROM part WHERE message_id = ?1
-                 ORDER BY time_created, id LIMIT 200",
-            )
-            .map_err(|e| e.to_string())?;
-        let part_rows = part_stmt
-            .query_map(params![mid], |row| row.get::<_, String>(0))
-            .map_err(|e| e.to_string())?;
-        let parts: Vec<Value> = part_rows
-            .flatten()
-            .map(|p| serde_json::from_str(&p).unwrap_or(Value::Null))
-            .collect();
-        let message_data = serde_json::from_str(&data).unwrap_or(Value::Null);
-        messages.push(json!({
-            "id": mid,
-            "time_created": time_created,
-            "data": message_data,
-            "parts": parts,
-        }));
+    let mut by_id: Vec<(String, i64, Value, Vec<Value>)> = Vec::new();
+    let mut index: HashMap<String, usize> = HashMap::new();
+    for row in rows.flatten() {
+        let (mid, time_created, data, part) = row;
+        let slot = match index.get(&mid) {
+            Some(&i) => i,
+            None => {
+                let i = by_id.len();
+                by_id.push((
+                    mid.clone(),
+                    time_created,
+                    serde_json::from_str(&data).unwrap_or(Value::Null),
+                    Vec::new(),
+                ));
+                index.insert(mid, i);
+                i
+            }
+        };
+        if let Some(p) = part {
+            by_id[slot]
+                .3
+                .push(serde_json::from_str(&p).unwrap_or(Value::Null));
+        }
     }
+    let messages: Vec<Value> = by_id
+        .into_iter()
+        .map(|(mid, time_created, data, parts)| {
+            json!({
+                "id": mid,
+                "time_created": time_created,
+                "data": data,
+                "parts": parts,
+            })
+        })
+        .collect();
 
     let payload = json!({
         "session": {
@@ -490,18 +627,73 @@ fn read_opencode_session(id: &str) -> Result<String, String> {
     serde_json::to_string(&payload).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-fn list_log_files() -> Vec<LogFile> {
+fn now_millis() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn file_stamp(path: &Path) -> String {
+    match fs::metadata(path) {
+        Ok(meta) => {
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            format!("f:{mtime}:{}", meta.len())
+        }
+        Err(_) => "f:0:0".to_string(),
+    }
+}
+
+fn file_witness(path: &Path) -> Option<String> {
+    let meta = fs::metadata(path).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_millis();
+    Some(format!("{mtime}:{}", meta.len()))
+}
+
+fn file_log(agent: &str, path: PathBuf) -> LogFile {
+    LogFile {
+        agent: agent.to_string(),
+        path: path.to_string_lossy().to_string(),
+        stamp: file_stamp(&path),
+        witness: None,
+    }
+}
+
+fn list_log_files_blocking() -> Vec<LogFile> {
     let mut out: Vec<LogFile> = Vec::new();
     for (agent, root) in source_roots() {
         if !root.exists() {
             continue;
         }
-        for entry in WalkDir::new(&root)
+        let antigravity_tmp = (agent == "antigravity").then(|| root.join("tmp"));
+        let walker = WalkDir::new(&root)
             .follow_links(false)
             .into_iter()
-            .flatten()
-        {
+            .filter_entry(move |entry| {
+                if !entry.file_type().is_dir() {
+                    return true;
+                }
+                if is_skipped_walk_dir(entry.file_name()) {
+                    return false;
+                }
+                if let Some(tmp) = &antigravity_tmp {
+                    if entry.path() == tmp.as_path() {
+                        return false;
+                    }
+                }
+                true
+            });
+        for entry in walker.flatten() {
             let path = entry.path();
             if !entry.file_type().is_file() {
                 continue;
@@ -549,49 +741,46 @@ fn list_log_files() -> Vec<LogFile> {
                     continue;
                 }
             }
-            out.push(LogFile {
-                agent: agent.to_string(),
-                path: path.to_string_lossy().to_string(),
-            });
+            out.push(file_log(agent, path.to_path_buf()));
         }
     }
-    for id in list_opencode_sessions() {
+
+    let opencode_witness = opencode_db_path().as_deref().and_then(file_witness);
+    for (id, updated) in list_opencode_sessions() {
         out.push(LogFile {
             agent: "opencode".to_string(),
             path: format!("opencode://{id}"),
+            stamp: format!("v:{updated}"),
+            witness: opencode_witness.clone(),
         });
     }
     for path in list_dsh_files() {
-        out.push(LogFile {
-            agent: "dsh".to_string(),
-            path: path.to_string_lossy().to_string(),
-        });
+        out.push(file_log("dsh", path));
     }
     for path in list_gemini_files() {
-        out.push(LogFile {
-            agent: "gemini".to_string(),
-            path: path.to_string_lossy().to_string(),
-        });
+        out.push(file_log("gemini", path));
     }
-    for id in list_copilot_sessions() {
+    let copilot_witness = copilot_db_path().as_deref().and_then(file_witness);
+    for (id, updated) in list_copilot_sessions() {
         out.push(LogFile {
             agent: "copilot".to_string(),
             path: format!("copilot://{id}"),
+            stamp: format!("v:{updated}"),
+            witness: copilot_witness.clone(),
         });
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
     out
 }
 
-#[tauri::command]
-fn read_log_file(path: String) -> Result<String, String> {
+fn read_log_file_blocking(path: &str) -> Result<String, String> {
     if let Some(id) = path.strip_prefix("opencode://") {
         return read_opencode_session(id);
     }
     if let Some(id) = path.strip_prefix("copilot://") {
         return read_copilot_session(id);
     }
-    let p = PathBuf::from(&path);
+    let p = PathBuf::from(path);
     if !is_allowed_log(&p) {
         return Err(format!(
             "refusing to read file outside the known agent log locations: {path}"
@@ -601,7 +790,7 @@ fn read_log_file(path: String) -> Result<String, String> {
         return read_zstd_text(&p);
     }
     let meta = fs::metadata(&p).map_err(|e| format!("cannot stat {path}: {e}"))?;
-    if meta.len() > 50 * 1024 * 1024 {
+    if meta.len() > MAX_FILE_BYTES {
         return Err(format!("file over 50 MB, skipped: {path}"));
     }
     fs::read_to_string(&p).map_err(|e| format!("cannot read {path}: {e}"))
@@ -617,96 +806,540 @@ fn db_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 fn open_db(app: &tauri::AppHandle) -> Result<Connection, String> {
-    let path = db_path(app)?;
+    open_db_at(&db_path(app)?)
+}
+
+fn open_db_at(path: &Path) -> Result<Connection, String> {
     let conn = Connection::open(path).map_err(|e| e.to_string())?;
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS sessions (
-            id TEXT PRIMARY KEY, agent TEXT, title TEXT, project TEXT,
-            cwd TEXT, started_at TEXT, updated_at TEXT, file_path TEXT, text TEXT
-         );
-         CREATE VIRTUAL TABLE IF NOT EXISTS sessions_fts
-           USING fts5(id, title, text, tokenize='unicode61');
-         CREATE INDEX IF NOT EXISTS idx_sessions_updated ON sessions(updated_at);",
-    )
-    .map_err(|e| e.to_string())?;
+    conn.busy_timeout(Duration::from_millis(5000))
+        .map_err(|e| e.to_string())?;
+    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")
+        .map_err(|e| e.to_string())?;
+    migrate(&conn)?;
     Ok(conn)
 }
 
-#[tauri::command]
-fn index_sessions(app: tauri::AppHandle, sessions: Vec<SessionRow>) -> Result<usize, String> {
-    let mut conn = open_db(&app)?;
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
-    for s in &sessions {
-        tx.execute(
-            "INSERT INTO sessions (id, agent, title, project, cwd, started_at, updated_at, file_path, text)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-             ON CONFLICT(id) DO UPDATE SET
-               title=excluded.title, updated_at=excluded.updated_at, text=excluded.text",
-            params![s.id, s.agent, s.title, s.project, s.cwd, s.started_at, s.updated_at, s.file_path, s.text],
-        )
+fn migrate(conn: &Connection) -> Result<(), String> {
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
         .map_err(|e| e.to_string())?;
-        tx.execute(
-            "INSERT INTO sessions_fts (id, title, text) VALUES (?1, ?2, ?3)
-             ON CONFLICT(id) DO UPDATE SET title=excluded.title, text=excluded.text",
-            params![s.id, s.title, s.text],
-        )
-        .map_err(|e| e.to_string())?;
+    if version == DB_SCHEMA_VERSION {
+        return Ok(());
     }
-    tx.commit().map_err(|e| e.to_string())?;
-    Ok(sessions.len())
+    // The cache is disposable. Drop every derived table, including the old
+    // v0.1 cache, and rebuild from source logs in the background.
+    conn.execute_batch(
+        "DROP TABLE IF EXISTS messages_fts;
+         DROP TABLE IF EXISTS messages;
+         DROP TABLE IF EXISTS session_cache;
+         DROP TABLE IF EXISTS source_state;
+         DROP TABLE IF EXISTS sessions_fts;
+         DROP TABLE IF EXISTS sessions;",
+    )
+    .map_err(|e| e.to_string())?;
+    create_schema(conn)?;
+    conn.pragma_update(None, "user_version", DB_SCHEMA_VERSION)
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
-#[tauri::command]
-fn search_index(
-    app: tauri::AppHandle,
-    query: String,
-    limit: Option<i64>,
-) -> Result<Vec<SearchHit>, String> {
-    let conn = open_db(&app)?;
-    // FTS5 query: quote each term so user input cannot break the query.
-    let terms: Vec<String> = query
-        .split_whitespace()
-        .map(|t| format!("\"{}\"", t.replace('"', "")))
+fn create_schema(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS source_state (
+            source_key     TEXT PRIMARY KEY,
+            source_stamp   TEXT NOT NULL,
+            parser_version INTEGER NOT NULL,
+            ok             INTEGER NOT NULL,
+            skipped_lines  INTEGER NOT NULL DEFAULT 0,
+            updated_at     TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS session_cache (
+            source_key         TEXT PRIMARY KEY,
+            session_id         TEXT NOT NULL UNIQUE,
+            agent              TEXT NOT NULL,
+            title              TEXT NOT NULL,
+            project            TEXT NOT NULL,
+            cwd                TEXT NOT NULL,
+            started_at         TEXT NOT NULL,
+            updated_at         TEXT NOT NULL,
+            message_count      INTEGER NOT NULL,
+            user_message_count INTEGER NOT NULL,
+            code_block_count   INTEGER NOT NULL DEFAULT 0,
+            file_path          TEXT NOT NULL,
+            source_stamp       TEXT NOT NULL,
+            parser_version     INTEGER NOT NULL,
+            indexed_at         TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_session_cache_updated ON session_cache(updated_at DESC);
+         CREATE INDEX IF NOT EXISTS idx_session_cache_agent   ON session_cache(agent);
+         CREATE TABLE IF NOT EXISTS messages (
+            rowid         INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_key    TEXT NOT NULL,
+            session_id    TEXT NOT NULL,
+            message_id    TEXT NOT NULL,
+            message_index INTEGER NOT NULL,
+            role          TEXT NOT NULL,
+            text          TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_messages_source  ON messages(source_key);
+         CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id);
+         CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+            text,
+            content='messages',
+            content_rowid='rowid',
+            tokenize='unicode61 remove_diacritics 2'
+         );
+         CREATE TRIGGER IF NOT EXISTS messages_ai AFTER INSERT ON messages BEGIN
+            INSERT INTO messages_fts(rowid, text) VALUES (new.rowid, new.text);
+         END;
+         CREATE TRIGGER IF NOT EXISTS messages_ad AFTER DELETE ON messages BEGIN
+            INSERT INTO messages_fts(messages_fts, rowid, text)
+            VALUES ('delete', old.rowid, old.text);
+         END;
+         CREATE TRIGGER IF NOT EXISTS messages_au AFTER UPDATE ON messages BEGIN
+            INSERT INTO messages_fts(messages_fts, rowid, text)
+            VALUES ('delete', old.rowid, old.text);
+            INSERT INTO messages_fts(rowid, text) VALUES (new.rowid, new.text);
+         END;",
+    )
+    .map_err(|e| e.to_string())
+}
+
+fn load_snapshot_in(conn: &Connection) -> Result<CacheSnapshot, String> {
+    let mut summary_stmt = conn
+        .prepare(
+            "SELECT source_key, session_id, agent, title, project, cwd, started_at,
+                    updated_at, message_count, user_message_count, code_block_count,
+                    file_path, source_stamp, parser_version
+             FROM session_cache ORDER BY updated_at DESC",
+        )
+        .map_err(|e| e.to_string())?;
+    let summaries = summary_stmt
+        .query_map([], |row| {
+            Ok(SessionSummaryRow {
+                source_key: row.get(0)?,
+                session_id: row.get(1)?,
+                agent: row.get(2)?,
+                title: row.get(3)?,
+                project: row.get(4)?,
+                cwd: row.get(5)?,
+                started_at: row.get(6)?,
+                updated_at: row.get(7)?,
+                message_count: row.get(8)?,
+                user_message_count: row.get(9)?,
+                code_block_count: row.get(10)?,
+                file_path: row.get(11)?,
+                source_stamp: row.get(12)?,
+                parser_version: row.get(13)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .flatten()
         .collect();
-    if terms.is_empty() {
-        return Ok(Vec::new());
+
+    let mut source_stmt = conn
+        .prepare(
+            "SELECT source_key, source_stamp, parser_version, ok, skipped_lines, updated_at
+             FROM source_state",
+        )
+        .map_err(|e| e.to_string())?;
+    let sources = source_stmt
+        .query_map([], |row| {
+            Ok(SourceStateRow {
+                source_key: row.get(0)?,
+                source_stamp: row.get(1)?,
+                parser_version: row.get(2)?,
+                ok: row.get::<_, i64>(3)? != 0,
+                skipped_lines: row.get(4)?,
+                updated_at: row.get(5)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .flatten()
+        .collect();
+
+    Ok(CacheSnapshot { summaries, sources })
+}
+
+fn truncate_chars(value: &str, max: usize) -> String {
+    if value.chars().count() <= max {
+        value.to_string()
+    } else {
+        value.chars().take(max).collect()
     }
-    let fts_query = terms.join(" AND ");
+}
+
+fn cache_sessions_in(conn: &mut Connection, writes: &[CacheWrite]) -> Result<usize, String> {
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let now = now_millis().to_string();
+    let mut message_stmt = tx
+        .prepare(
+            "INSERT INTO messages
+               (source_key, session_id, message_id, message_index, role, text)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )
+        .map_err(|e| e.to_string())?;
+    let mut insert_count = 0usize;
+    for write in writes {
+        tx.execute(
+            "INSERT INTO source_state
+               (source_key, source_stamp, parser_version, ok, skipped_lines, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(source_key) DO UPDATE SET
+               source_stamp=excluded.source_stamp,
+               parser_version=excluded.parser_version,
+               ok=excluded.ok,
+               skipped_lines=excluded.skipped_lines,
+               updated_at=excluded.updated_at",
+            params![
+                write.source_key,
+                write.source_stamp,
+                write.parser_version,
+                write.ok,
+                write.skipped_lines,
+                now
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+
+        // External-content FTS5 cannot be UPDATEd/REPLACEd directly. Deleting
+        // the content rows fires the triggers that remove the old index rows.
+        tx.execute(
+            "DELETE FROM messages WHERE source_key = ?1",
+            params![write.source_key],
+        )
+        .map_err(|e| e.to_string())?;
+
+        let Some(session) = &write.session else {
+            tx.execute(
+                "DELETE FROM session_cache WHERE source_key = ?1",
+                params![write.source_key],
+            )
+            .map_err(|e| e.to_string())?;
+            continue;
+        };
+
+        // A session id belongs to exactly one source. If a variant root now
+        // owns it, drop the stale copy first instead of failing the UNIQUE
+        // constraint (and losing the whole batch).
+        tx.execute(
+            "DELETE FROM messages WHERE session_id = ?1 AND source_key <> ?2",
+            params![session.session_id, write.source_key],
+        )
+        .map_err(|e| e.to_string())?;
+        tx.execute(
+            "DELETE FROM session_cache WHERE session_id = ?1 AND source_key <> ?2",
+            params![session.session_id, write.source_key],
+        )
+        .map_err(|e| e.to_string())?;
+
+        let title = normalize_search_text(&truncate_chars(&session.title, 240));
+        if !title.trim().is_empty() {
+            message_stmt
+                .execute(params![
+                    write.source_key,
+                    session.session_id,
+                    "",
+                    -1_i64,
+                    "title",
+                    title
+                ])
+                .map_err(|e| e.to_string())?;
+            insert_count += 1;
+        }
+        for message in &write.messages {
+            let text = normalize_search_text(&truncate_chars(&message.text, MAX_MESSAGE_CHARS));
+            if text.trim().is_empty() {
+                continue;
+            }
+            message_stmt
+                .execute(params![
+                    write.source_key,
+                    session.session_id,
+                    message.message_id,
+                    message.message_index,
+                    message.role,
+                    text
+                ])
+                .map_err(|e| e.to_string())?;
+            insert_count += 1;
+        }
+
+        tx.execute(
+            "INSERT INTO session_cache
+               (source_key, session_id, agent, title, project, cwd, started_at,
+                updated_at, message_count, user_message_count, code_block_count,
+                file_path, source_stamp, parser_version, indexed_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+             ON CONFLICT(source_key) DO UPDATE SET
+               session_id=excluded.session_id,
+               agent=excluded.agent,
+               title=excluded.title,
+               project=excluded.project,
+               cwd=excluded.cwd,
+               started_at=excluded.started_at,
+               updated_at=excluded.updated_at,
+               message_count=excluded.message_count,
+               user_message_count=excluded.user_message_count,
+               code_block_count=excluded.code_block_count,
+               file_path=excluded.file_path,
+               source_stamp=excluded.source_stamp,
+               parser_version=excluded.parser_version,
+               indexed_at=excluded.indexed_at",
+            params![
+                write.source_key,
+                session.session_id,
+                session.agent,
+                session.title,
+                session.project,
+                session.cwd,
+                session.started_at,
+                session.updated_at,
+                session.message_count,
+                session.user_message_count,
+                session.code_block_count,
+                session.file_path,
+                write.source_stamp,
+                write.parser_version,
+                now
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    drop(message_stmt);
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(insert_count)
+}
+
+fn prune_cache_in(conn: &mut Connection, keep: &[String]) -> Result<usize, String> {
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    tx.execute_batch(
+        "CREATE TEMP TABLE IF NOT EXISTS keep_sources (source_key TEXT PRIMARY KEY);
+         DELETE FROM keep_sources;",
+    )
+    .map_err(|e| e.to_string())?;
+    {
+        let mut stmt = tx
+            .prepare("INSERT OR IGNORE INTO keep_sources (source_key) VALUES (?1)")
+            .map_err(|e| e.to_string())?;
+        for key in keep {
+            stmt.execute(params![key]).map_err(|e| e.to_string())?;
+        }
+    }
+    tx.execute(
+        "DELETE FROM messages WHERE source_key NOT IN (SELECT source_key FROM keep_sources)",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+    let removed = tx
+        .execute(
+            "DELETE FROM session_cache WHERE source_key NOT IN (SELECT source_key FROM keep_sources)",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    tx.execute(
+        "DELETE FROM source_state WHERE source_key NOT IN (SELECT source_key FROM keep_sources)",
+        [],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(removed)
+}
+
+fn is_cjk(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x3400..=0x4DBF
+            | 0x4E00..=0x9FFF
+            | 0xF900..=0xFAFF
+            | 0x3040..=0x30FF
+            | 0xAC00..=0xD7AF
+            | 0x20000..=0x2FA1F
+    )
+}
+
+/// Make CJK sequences and camelCase identifiers token-searchable with the
+/// unicode61 tokenizer by inserting zero-width spaces. The display path strips
+/// U+200B from snippets, so this only affects the index.
+fn normalize_search_text(value: &str) -> String {
+    let chars: Vec<char> = value.chars().collect();
+    let mut out = String::with_capacity(value.len() + value.len() / 4);
+    for (i, &c) in chars.iter().enumerate() {
+        if i > 0 {
+            let prev = chars[i - 1];
+            let break_cjk = is_cjk(prev) && is_cjk(c);
+            let break_camel = (prev.is_lowercase() || prev.is_ascii_digit()) && c.is_uppercase();
+            let break_acronym = prev.is_uppercase()
+                && c.is_uppercase()
+                && chars.get(i + 1).is_some_and(|next| next.is_lowercase());
+            if break_cjk || break_camel || break_acronym {
+                out.push('\u{200B}');
+            }
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Quote every user term and add a prefix wildcard. FTS5 treats the quoted
+/// text as literal, so operators or quotes in the query cannot break it.
+fn build_fts_query(query: &str) -> Option<String> {
+    let mut terms = Vec::new();
+    for raw in query.split_whitespace() {
+        let cleaned: String = raw
+            .chars()
+            .filter(|c| *c != '"' && !c.is_control())
+            .collect();
+        let normalized = normalize_search_text(cleaned.trim());
+        let trimmed = normalized.trim_matches('\u{200B}').trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        terms.push(format!("\"{trimmed}\"*"));
+    }
+    if terms.is_empty() {
+        None
+    } else {
+        Some(terms.join(" OR "))
+    }
+}
+
+fn render_snippet(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for c in raw.chars() {
+        match c {
+            '\u{200B}' => {}
+            '\u{1f}' => out.push_str("<mark>"),
+            '\u{1e}' => out.push_str("</mark>"),
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c if c.is_control() => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn search_messages_in(
+    conn: &Connection,
+    query: &str,
+    limit: Option<i64>,
+) -> Result<Vec<MessageHit>, String> {
+    let Some(fts_query) = build_fts_query(query) else {
+        return Ok(Vec::new());
+    };
+    let limit = limit.unwrap_or(100).clamp(1, 500);
     let mut stmt = conn
         .prepare(
-            "SELECT s.id, s.title, s.agent, snippet(sessions_fts, 2, '<mark>', '</mark>', '…', 32)
-             FROM sessions_fts
-             JOIN sessions s ON s.id = sessions_fts.id
-             WHERE sessions_fts MATCH ?1
-             ORDER BY rank LIMIT ?2",
+            "SELECT m.session_id, m.message_id, m.message_index,
+                    bm25(messages_fts) AS score,
+                    snippet(messages_fts, 0, ?2, ?3, '…', 48) AS snip,
+                    COALESCE(s.title, ''), COALESCE(s.agent, '')
+             FROM messages_fts
+             JOIN messages m ON m.rowid = messages_fts.rowid
+             LEFT JOIN session_cache s ON s.session_id = m.session_id
+             WHERE messages_fts MATCH ?1
+             ORDER BY bm25(messages_fts) + CASE m.role WHEN 'user' THEN -0.75 ELSE 0 END
+             LIMIT ?4",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
-        .query_map(params![fts_query, limit.unwrap_or(50)], |row| {
-            Ok(SearchHit {
+        .query_map(params![fts_query, "\u{1f}", "\u{1e}", limit], |row| {
+            Ok(MessageHit {
                 session_id: row.get(0)?,
-                title: row.get(1)?,
-                agent: row.get(2)?,
-                snippet: row.get(3)?,
+                message_id: row.get(1)?,
+                message_index: row.get(2)?,
+                score: row.get(3)?,
+                snippet: render_snippet(&row.get::<_, String>(4)?),
+                title: row.get(5)?,
+                agent: row.get(6)?,
             })
         })
         .map_err(|e| e.to_string())?;
     let mut out = Vec::new();
-    for r in rows {
-        out.push(r.map_err(|e| e.to_string())?);
+    for row in rows {
+        out.push(row.map_err(|e| e.to_string())?);
     }
     Ok(out)
 }
 
 #[tauri::command]
-fn write_export(dir: String, filename: String, content: String) -> Result<String, String> {
-    if filename.contains('/') || filename.contains('\\') || filename.contains("..") {
-        return Err("invalid filename".to_string());
-    }
-    let path = PathBuf::from(&dir).join(&filename);
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    fs::write(&path, content).map_err(|e| e.to_string())?;
-    Ok(path.to_string_lossy().to_string())
+async fn list_log_files() -> Vec<LogFile> {
+    tauri::async_runtime::spawn_blocking(list_log_files_blocking)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn read_log_file(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || read_log_file_blocking(&path))
+        .await
+        .map_err(|e| format!("read task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn load_cache_snapshot(app: tauri::AppHandle) -> Result<CacheSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = open_db(&app)?;
+        load_snapshot_in(&conn)
+    })
+    .await
+    .map_err(|e| format!("cache task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn cache_sessions(app: tauri::AppHandle, writes: Vec<CacheWrite>) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut conn = open_db(&app)?;
+        cache_sessions_in(&mut conn, &writes)
+    })
+    .await
+    .map_err(|e| format!("cache task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn prune_cache(
+    app: tauri::AppHandle,
+    keep_source_keys: Vec<String>,
+) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut conn = open_db(&app)?;
+        prune_cache_in(&mut conn, &keep_source_keys)
+    })
+    .await
+    .map_err(|e| format!("cache task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn search_messages(
+    app: tauri::AppHandle,
+    query: String,
+    limit: Option<i64>,
+) -> Result<Vec<MessageHit>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = open_db(&app)?;
+        search_messages_in(&conn, &query, limit)
+    })
+    .await
+    .map_err(|e| format!("search task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn write_export(dir: String, filename: String, content: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if filename.contains('/') || filename.contains('\\') || filename.contains("..") {
+            return Err("invalid filename".to_string());
+        }
+        let path = PathBuf::from(&dir).join(&filename);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        fs::write(&path, content).map_err(|e| e.to_string())?;
+        Ok(path.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| format!("export task failed: {e}"))?
 }
 
 fn main() {
@@ -717,8 +1350,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             list_log_files,
             read_log_file,
-            index_sessions,
-            search_index,
+            load_cache_snapshot,
+            cache_sessions,
+            prune_cache,
+            search_messages,
             write_export
         ])
         .run(tauri::generate_context!())
@@ -731,6 +1366,49 @@ mod tests {
 
     fn test_home() -> PathBuf {
         std::env::temp_dir().join("agent-archive-allow-list-test")
+    }
+
+    fn memory_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        create_schema(&conn).unwrap();
+        conn
+    }
+
+    fn write_for(
+        key: &str,
+        session_id: &str,
+        title: &str,
+        messages: &[(&str, i64, &str, &str)],
+    ) -> CacheWrite {
+        CacheWrite {
+            source_key: key.to_string(),
+            source_stamp: "f:1:1".to_string(),
+            parser_version: 1,
+            ok: true,
+            skipped_lines: 0,
+            session: Some(CacheSession {
+                session_id: session_id.to_string(),
+                agent: "claude-code".to_string(),
+                title: title.to_string(),
+                project: "demo".to_string(),
+                cwd: "/demo".to_string(),
+                started_at: "2026-01-01T00:00:00Z".to_string(),
+                updated_at: "2026-01-02T00:00:00Z".to_string(),
+                message_count: messages.len() as i64,
+                user_message_count: 1,
+                code_block_count: 0,
+                file_path: key.to_string(),
+            }),
+            messages: messages
+                .iter()
+                .map(|(id, index, role, text)| CachedMessage {
+                    message_id: (*id).to_string(),
+                    message_index: *index,
+                    role: (*role).to_string(),
+                    text: (*text).to_string(),
+                })
+                .collect(),
+        }
     }
 
     #[test]
@@ -792,5 +1470,144 @@ mod tests {
         }
         let outside = std::env::temp_dir().join("agent-archive-outside.jsonl");
         assert!(!is_allowed_log_in(&home, &outside));
+    }
+
+    #[test]
+    fn normalizes_cjk_and_camel_case_boundaries() {
+        let normalized = normalize_search_text("我的会话 openCode HTTPRequest");
+        assert!(normalized.contains("我\u{200B}的\u{200B}会\u{200B}话"));
+        assert!(normalized.contains("open\u{200B}Code"));
+        assert!(normalized.contains("HTTP\u{200B}Request"));
+    }
+
+    #[test]
+    fn builds_safe_prefix_queries() {
+        assert_eq!(
+            build_fts_query("openCode").as_deref(),
+            Some("\"open\u{200B}Code\"*")
+        );
+        assert_eq!(
+            build_fts_query("auth 我的").as_deref(),
+            Some("\"auth\"* OR \"我\u{200B}的\"*")
+        );
+        assert_eq!(build_fts_query("  \"  "), None);
+        // User OR/AND are treated as literal terms, not FTS operators.
+        assert_eq!(
+            build_fts_query("foo OR bar").as_deref(),
+            Some("\"foo\"* OR \"OR\"* OR \"bar\"*")
+        );
+    }
+
+    #[test]
+    fn fts_roundtrip_supports_prefix_cjk_and_title_hits() {
+        let mut conn = memory_db();
+        let write = write_for(
+            "s1",
+            "s1",
+            "我的会话",
+            &[
+                ("m1", 0, "user", "openCode authentication 我的项目"),
+                ("m2", 1, "assistant", "plain reply"),
+            ],
+        );
+        assert!(cache_sessions_in(&mut conn, &[write]).unwrap() >= 3);
+
+        for query in ["我的", "项目", "openCode", "open", "auth", "我的会话"] {
+            let hits = search_messages_in(&conn, query, None).unwrap();
+            assert!(!hits.is_empty(), "query {query} should match");
+        }
+        let title_hit = search_messages_in(&conn, "会话", None).unwrap();
+        assert!(title_hit.iter().any(|h| h.message_index == -1));
+        assert!(title_hit.iter().all(|h| !h.snippet.contains('\u{200B}')));
+    }
+
+    #[test]
+    fn reindex_replaces_old_messages() {
+        let mut conn = memory_db();
+        cache_sessions_in(
+            &mut conn,
+            &[write_for(
+                "s1",
+                "s1",
+                "first",
+                &[("m1", 0, "user", "zebra")],
+            )],
+        )
+        .unwrap();
+        assert!(!search_messages_in(&conn, "zebra", None).unwrap().is_empty());
+
+        cache_sessions_in(
+            &mut conn,
+            &[write_for("s1", "s1", "second", &[("m1", 0, "user", "yak")])],
+        )
+        .unwrap();
+        assert!(search_messages_in(&conn, "zebra", None).unwrap().is_empty());
+        assert!(!search_messages_in(&conn, "yak", None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn zero_session_source_is_recorded_and_pruned() {
+        let mut conn = memory_db();
+        let empty = CacheWrite {
+            source_key: "empty".to_string(),
+            source_stamp: "f:1:1".to_string(),
+            parser_version: 1,
+            ok: true,
+            skipped_lines: 3,
+            session: None,
+            messages: Vec::new(),
+        };
+        cache_sessions_in(&mut conn, &[empty]).unwrap();
+        let snapshot = load_snapshot_in(&conn).unwrap();
+        assert_eq!(snapshot.summaries.len(), 0);
+        assert_eq!(snapshot.sources.len(), 1);
+        assert_eq!(snapshot.sources[0].skipped_lines, 3);
+
+        cache_sessions_in(
+            &mut conn,
+            &[write_for(
+                "keep",
+                "keep",
+                "keep",
+                &[("m1", 0, "user", "hello")],
+            )],
+        )
+        .unwrap();
+        prune_cache_in(&mut conn, &["keep".to_string()]).unwrap();
+        let snapshot = load_snapshot_in(&conn).unwrap();
+        assert_eq!(snapshot.sources.len(), 1);
+        assert_eq!(snapshot.sources[0].source_key, "keep");
+        assert!(search_messages_in(&conn, "hello", None)
+            .unwrap()
+            .iter()
+            .all(|h| h.session_id == "keep"));
+    }
+
+    #[test]
+    fn snippets_escape_log_text() {
+        let mut conn = memory_db();
+        cache_sessions_in(
+            &mut conn,
+            &[write_for(
+                "s1",
+                "s1",
+                "danger",
+                &[("m1", 0, "user", "<img src=x onerror=alert(1)>")],
+            )],
+        )
+        .unwrap();
+        let hits = search_messages_in(&conn, "img", None).unwrap();
+        assert_eq!(hits.len(), 1);
+        // The match markers split the tag text, so assert on each part: the
+        // angle brackets are escaped and no raw markup survives.
+        assert!(hits[0].snippet.contains("&lt;"));
+        assert!(hits[0].snippet.contains("&gt;"));
+        assert!(hits[0].snippet.contains("<mark>img</mark>"));
+        assert!(!hits[0].snippet.contains("<img"));
+        // The payload outside the highlighted token is escaped too.
+        let plain = search_messages_in(&conn, "onerror", None).unwrap();
+        assert!(plain[0]
+            .snippet
+            .contains("<mark>onerror</mark>=alert(1)&gt;"));
     }
 }
