@@ -58,6 +58,11 @@ The version must match in three files:
     aliases and `latest.json`, re-reads the public manifest, and then rewrites
     the GitHub `latest.json` to R2 URLs. Confirm the workflow passed and run
     the checks in "R2 mirror verification" below.
+12. Release notes must describe the current update-check behavior: v0.1.1 and
+    v0.1.2 check only manually; v0.2.0 and later also make one silent
+    manifest request at launch, show a sidebar hint, and still require
+    **Download and install**. Mention that the browser demo and CLI stay
+    network-free.
 
 Mirror links use the form `.../agent-archive/latest/<file>?v=X.Y.Z`. The query
 string is a cache-buster: without it, a browser that downloaded the previous
@@ -77,6 +82,18 @@ release. Versioned R2 URLs and the updater manifest are unaffected.
 | `ubuntu-22.04` | x64 | AppImage, deb, rpm |
 | `ubuntu-22.04-arm` | arm64 | AppImage, deb, rpm |
 | `windows-latest` | x64 | NSIS installer and MSI |
+
+Desktop platform notes:
+
+- Windows builds use `src-tauri/tauri.windows.conf.json` to disable native
+  decorations and render the custom title bar. That file must mirror the base
+  window geometry; `scripts/platform-config.test.mjs` fails on drift.
+- The tray menu has English and Chinese labels from `set_tray_locale`; if tray
+  creation fails (for example a Linux desktop without an AppIndicator host),
+  closing the window exits normally instead of hiding.
+- The single-instance plugin is registered first so relaunching focuses the
+  existing window; check it does not conflict with updater `relaunch()` when a
+  real update is installed.
 
 `tauri-action` creates the draft release once and appends each job's assets.
 If one platform fails, keep the release as a draft, fix the failure and ship a
@@ -108,6 +125,15 @@ v0.1.0 users must install it once manually. Keep the signing key stable:
 changing the public key breaks updates for existing installations. If a key
 must be rotated, sign a bridge release with the old key that embeds the new
 public key, then switch.
+
+v0.2.0 and later builds add a silent update-manifest request at desktop launch and
+keep manual checks (ADR 0004). Before shipping a release with this behavior,
+verify the Windows desktop build launches, shows the custom title bar in light
+and dark themes, hides to the tray on close, restores from the tray, quits
+cleanly, refuses a second instance, and exports both one session and all
+sessions to a chosen folder. The in-app export writes files through Rust
+`write_export` into the folder picked in the system dialog; the browser demo
+is the only path that uses browser downloads.
 
 Back up the encrypted private key and its password outside the repository
 (for example, in a password manager). GitHub Actions secrets are not a
@@ -209,8 +235,12 @@ CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ZONE_ID=... \
 Or run **Download stats** in GitHub Actions (`workflow_dispatch`). The workflow
 uploads JSON/Markdown artifacts and appends the report to the job summary.
 Without Cloudflare secrets it reports GitHub only and prints a warning; missing
-secrets never fail the job. See
+secrets never fail the job. Cloudflare requests for
+`<prefix>/latest.json` are reported separately as **update manifest checks**
+(launch-time plus manual checks; approximate active installs, not unique users)
+and are excluded from asset download totals and unclassified requests. See
 [ADR 0003](https://github.com/OPBR/agent-archive/blob/main/docs/DECISIONS/0003-server-side-download-stats.md)
+and [ADR 0004](https://github.com/OPBR/agent-archive/blob/main/docs/DECISIONS/0004-startup-update-check-and-tray.md)
 for the definitions.
 Never paste tokens into a shell history you share; use environment variables or
 the Actions secrets UI.

@@ -22,8 +22,13 @@ Agent Archive 是一个 Tauri 2 应用：前端使用 React，后端是一层轻
 │    backend.ts      typed wrappers around Tauri commands                   │
 │    parsePool.ts    worker pool with synchronous fallback                  │
 │    search.ts       in-memory ranked search (sample / CLI)                 │
-│    export.ts       Markdown export + index                                │
+│    export.ts       Markdown export + unique batch names + index           │
 │    markdown.ts     sanitized Markdown rendering + highlighting            │
+│    updater.ts      update manifest check / install / relaunch             │
+│    updateFlow.ts   pure update hint + dialog state machine                │
+│    tray.ts / window.ts  tray locale + platform detection                  │
+│  Components (src/components)                                              │
+│    TitleBar.tsx    custom Windows title bar (frameless window)            │
 └───────────────┬───────────────────────────────────────────────┬───────────┘
                 │ Tauri invoke (desktop)                        │ Node APIs
                 ▼                                               ▼
@@ -36,6 +41,8 @@ Agent Archive 是一个 Tauri 2 应用：前端使用 React，后端是一层轻
 │   prune_cache         drop vanished sources          │
 │   search_messages     message-level FTS5 + snippets  │
 │   write_export        write Markdown into chosen folder│
+│   set_tray_locale     update tray menu labels         │
+│   tray / single-instance / close-to-tray lifecycle    │
 └───────────────────────────┬──────────────────────────┘
                             ▼
                  app_data_dir()/agent-archive.db
@@ -57,7 +64,15 @@ Agent Archive 是一个 Tauri 2 应用：前端使用 React，后端是一层轻
    文本，不持久化完整解析 JSON。
 6. 搜索调用 `search_messages`，查询消息级 FTS5 并返回安全片段。示例模式和
    CLI 仍使用内存搜索。
-7. 导出由 TypeScript 生成，再由 `write_export` 写入用户选择的目录。
+7. 导出由 TypeScript 生成，再由 `write_export` 写入用户选择的目录。批量导出会
+   预先计算唯一文件名（大小写不敏感地加数字后缀），保证 `index.md` 链接与
+   实际写出的文件一致，然后以受控并发写入 `index.md` 和会话文件；浏览器演示
+   回退到浏览器下载。
+8. 桌面端启动时会静默请求一次更新清单 `latest.json`，手动检查或安装时也会再次
+   请求；侧栏提示和弹窗由 `src/lib/updateFlow.ts` 中的纯状态 reducer 驱动。
+9. 关闭主窗口时，如果托盘创建成功则隐藏到托盘；再次启动由单实例插件聚焦已有
+   窗口。Windows 上窗口无边框（`tauri.windows.conf.json`）并渲染 `TitleBar`；
+   macOS 和 Linux 保留原生窗口装饰。
 
 CLI 完全绕过 Tauri：`discoverSessions()` 使用 Node API 遍历 `$HOME` 下基于
 文件的来源目录，直接解析、搜索并写出 Markdown。需要 SQLite 或 Zstandard
@@ -90,6 +105,8 @@ CLI 完全绕过 Tauri：`discoverSessions()` 使用 Node API 遍历 `$HOME` 下
 
 - `src/lib/types.ts` 中的 `AgentSession` 和 `AgentMessage` 是解析器、UI、
   搜索、导出与 FTS 行结构之间的边界。
+- 缓存快照 JSON 与前端 `SessionSummary` 结构一致：Rust 把 `session_id` 列
+  序列化为 `id`（有 Rust 测试覆盖）。
 - `ParseResult` 包含 `session | null`、警告和被跳过的行数。任何解析器都不
   允许在输入格式错误时抛出异常。
 - 时间戳在可解析时是 ISO-8601 字符串；无法解析的值会按原样保留，而不是凭空
@@ -104,14 +121,21 @@ CLI 完全绕过 Tauri：`discoverSessions()` 使用 Node API 遍历 `$HOME` 下
 - **导出路径无穿越。** `write_export` 拒绝包含 `/`、`\` 或 `..` 的文件名。
 - **Markdown 经过清理。** 渲染前运行 DOMPurify；日志中的原始 HTML 不被
   信任。
-- **默认没有对外网络。** v0.1.0 没有 HTTP 客户端。从 v0.1.1 起，只有当用户
-  主动检查更新时，Tauri updater 插件才发出一次明确的 HTTPS 请求；它不是
-  通用网络客户端。v0.1.1 从 GitHub Releases 读取 `latest.json`。之后的构建
-  优先尝试 `dl.opbr.xyz` 的 Cloudflare 镜像，并保留 GitHub 作为后备；Tauri
-  仅在非 2XX 响应时回退，网络超时不会触发回退。两种请求都不包含会话数据。
+- **默认没有对外网络。** v0.1.0 没有 HTTP 客户端。从 v0.1.1 起，Tauri
+  updater 插件只为更新清单发出 HTTPS 请求：v0.1.1/v0.1.2 仅手动检查时请求，
+  v0.2.0 起每次启动静默请求一次，并在手动检查/安装时再次请求
+  （ADR 0004）；它不是通用网络客户端，也不会定时轮询。v0.1.1 从 GitHub
+  Releases 读取 `latest.json`。之后的构建优先尝试 `dl.opbr.xyz` 的
+  Cloudflare 镜像，并保留 GitHub 作为后备；Tauri 仅在非 2XX 响应时回退，
+  网络超时不会触发回退。所有请求都不包含会话数据或持久安装 ID；浏览器演示
+  和 CLI 不发起网络请求。
 - **签名更新。** 安装前使用 Tauri 公钥校验更新包。
 - **CSP。** WebView 使用 `default-src 'self'`，并允许内联样式以支持主题
   变量。主题初始化是来自同源的外部脚本。
+- **桌面生命周期。** 单实例插件最先注册。只有在托盘创建成功时，关闭主窗口
+  才阻止关闭并隐藏窗口，否则仍正常退出。托盘菜单文字来自
+  `tray_labels(locale)` 的固定字符串，未知语言回退英文。Windows 专用的无边框
+  配置由测试与基础窗口几何参数绑定，防止漂移。
 
 ## 存储
 

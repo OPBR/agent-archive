@@ -1,8 +1,14 @@
 # ADR 0003: Server-side download statistics
 
-- **Status:** Accepted
+- **Status:** Accepted (update-check cadence and manifest classification updated by ADR 0004)
 - **Date:** 2026-12-14
 - **Deciders:** Agent Archive maintainers
+
+> **Update (2026-12-15):** ADR 0004 adds one update-manifest request at desktop
+> launch, so "update checks are manual" in the context below no longer
+> describes current builds. The report now lists `<prefix>/latest.json`
+> requests separately as update manifest checks instead of `unclassified`;
+> they are still excluded from asset download totals.
 
 ## Context
 

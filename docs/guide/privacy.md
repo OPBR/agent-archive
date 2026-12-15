@@ -54,14 +54,17 @@ Deleting the database is safe. It is rebuilt on the next scan.
   "repair" a log file.
 - **No telemetry.** Nothing is counted, sampled or reported. There are no
   accounts or API keys.
-- **No background network.** v0.1.0 makes no network requests. Starting with
-  v0.1.1, the app contacts an update host only when you choose **Check for
-  updates**. v0.1.1 reads its manifest from GitHub; later builds use the
-  Cloudflare mirror first and GitHub as fallback. The request fetches
+- **No telemetry; updates are the only network path.** v0.1.0 makes no network
+  requests. Starting with v0.1.1, the app contacts an update host when you
+  choose **Check for updates**; v0.1.1 reads its manifest from GitHub, and
+  later builds use the Cloudflare mirror first and GitHub as fallback. Starting
+  with v0.2.0, the desktop app also requests
+  the manifest once, silently, at every launch. Each request fetches
   `latest.json`; it does not include sessions, logs, prompts, machine
-  identifiers or account data. Cloudflare or GitHub may see your IP address
-  and standard HTTP metadata, as with any download. The browser demo and CLI
-  never check for updates.
+  identifiers, a persistent install ID, account data or query-string
+  fingerprints. Cloudflare or GitHub may see your IP address and standard HTTP
+  metadata, as with any download. The browser demo and CLI never check for
+  updates.
 - **No cloud sync.** Exports are written to a folder you choose.
 
 ## Download statistics
@@ -72,17 +75,22 @@ the `dl.opbr.xyz` mirror. A maintainer-only script fetches those aggregates
 outside the app; the app itself still reports nothing. The project does not
 collect session text, prompt content, IP-level logs or per-user identifiers
 for this purpose. Both signals are counts of downloads or requests, not unique
-users. See [ADR 0003](https://github.com/OPBR/agent-archive/blob/main/docs/DECISIONS/0003-server-side-download-stats.md)
+users. Requests for `latest.json` are reported separately as update manifest
+checks rather than package downloads. See
+[ADR 0003](https://github.com/OPBR/agent-archive/blob/main/docs/DECISIONS/0003-server-side-download-stats.md)
+and [ADR 0004](https://github.com/OPBR/agent-archive/blob/main/docs/DECISIONS/0004-startup-update-check-and-tray.md)
 for the exact methodology.
 
 ## Update checks
 
-Update checks are manual. The app does not poll in the background. When you
-choose **Check for updates**, it requests a small JSON manifest from the
-configured update host: GitHub in v0.1.1, the Cloudflare mirror with GitHub as
-fallback in later builds. It then downloads the signed package for your
-platform if a newer version exists. The package is verified before
-installation. No session data is included in the request.
+The desktop app requests a small JSON manifest from the configured update
+host at every launch (silently) and when you choose **Check for updates** or
+install an update. It does not poll on a timer and does not download or
+install anything without your action. v0.1.0 makes no request; v0.1.1 uses
+GitHub; later builds use the Cloudflare mirror with GitHub as fallback. If a
+newer version exists, the app downloads and verifies the signed package for
+your platform only after you confirm. No session data is included in the
+request.
 
 See [Updating Agent Archive](/guide/updates) for platform support and
 troubleshooting.

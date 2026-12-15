@@ -47,11 +47,13 @@ SQLite 数据库以只读方式打开。
 
 - **不写入源日志。** 不会编辑、删除或“修复”任何日志文件。
 - **不上报遥测。** 没有统计、采样或使用数据上报；不需要账号或 API Key。
-- **没有后台联网。** v0.1.0 不发起网络请求。从 v0.1.1 起，只有当你点击
-  **检查更新** 时，应用才会访问更新源。v0.1.1 从 GitHub 读取清单；之后的构建
-  优先访问 Cloudflare 镜像，失败时回退到 GitHub。请求只读取 `latest.json`，
-  不包含会话、日志、提问、机器标识或账号信息；Cloudflare 或 GitHub 会像普通
-  下载一样看到你的 IP 地址和常规 HTTP 信息。浏览器演示和 CLI 不会检查更新。
+- **没有遥测；更新是唯一的网络访问。** v0.1.0 不发起网络请求。从 v0.1.1
+  起，只有当你点击 **检查更新** 时，应用才会访问更新源；v0.1.1 从 GitHub
+  读取清单，之后的构建优先访问 Cloudflare 镜像，失败时回退到 GitHub。从
+  v0.2.0 开始，桌面应用每次启动还会静默请求一次更新清单。每次请求只读取 `latest.json`，不包含会话、日志、提问、机器标识、
+  持久安装 ID、账号信息，也不会添加查询参数指纹。Cloudflare 或 GitHub 会像
+  普通下载一样看到你的 IP 地址和常规 HTTP 信息。浏览器演示和 CLI 不会检查
+  更新。
 - **不同步云端。** 导出文件只会写入你选择的本地目录。
 
 ## 下载统计
@@ -60,14 +62,17 @@ SQLite 数据库以只读方式打开。
 Cloudflare 对 `dl.opbr.xyz` 镜像的聚合请求分析。这些聚合由应用之外的
 维护者脚本读取；应用本身仍然不上报任何数据。项目不会为此收集会话文本、
 提问内容、IP 级日志或个人标识。两路数据都是下载或请求次数，不是独立用户数。
-具体口径见 [ADR 0003（英文）](https://github.com/OPBR/agent-archive/blob/main/docs/DECISIONS/0003-server-side-download-stats.md)。
+`latest.json` 的请求会单列为更新清单检查，而不是安装包下载。具体口径见
+[ADR 0003（英文）](https://github.com/OPBR/agent-archive/blob/main/docs/DECISIONS/0003-server-side-download-stats.md)
+与 [ADR 0004（英文）](https://github.com/OPBR/agent-archive/blob/main/docs/DECISIONS/0004-startup-update-check-and-tray.md)。
 
 ## 更新检查
 
-更新检查是手动的，应用不会在后台轮询。点击 **检查更新** 时，应用会从配置的
-更新源读取一个很小的 JSON 清单：v0.1.1 使用 GitHub，之后的构建优先使用
-Cloudflare 镜像并以 GitHub 为后备。如果有新版本，再下载对应平台的签名更新包，
-并在安装前校验签名。请求不包含任何会话数据。
+桌面应用每次启动时会静默请求一次配置更新源的 JSON 清单，在你点击
+**检查更新** 或安装更新时也会再次请求。应用不会定时轮询，也不会在你没有操作
+的情况下下载或安装任何东西。v0.1.0 不发起请求；v0.1.1 使用 GitHub；之后的
+构建优先使用 Cloudflare 镜像并以 GitHub 为后备。只有在你确认后，应用才会下载
+对应平台的签名更新包并在安装前校验签名。请求不包含任何会话数据。
 
 平台支持与故障排查见[更新 Agent Archive](/zh/guide/updates)。
 

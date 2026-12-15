@@ -1,8 +1,13 @@
 # ADR 0001: In-app updates through the Tauri updater
 
-- **Status:** Accepted (hosting surface extended by ADR 0002)
+- **Status:** Accepted (hosting surface extended by ADR 0002; manual-only check policy superseded by ADR 0004)
 - **Date:** 2026-12-12
 - **Deciders:** Agent Archive maintainers
+
+> **Update (2026-12-15):** ADR 0004 adds one silent update-manifest check at
+> desktop launch while keeping manual checks and explicit install. The updater
+> plugin, signed packages, trust chain and hosting described here are unchanged.
+> The "manual-only, no polling" policy below is superseded by ADR 0004.
 
 ## Context
 

@@ -51,9 +51,14 @@ Keyboard shortcuts:
 
 ## Markdown export
 
-Export a single session or the whole archive from the app. Every export
-produces one Markdown file per session plus an `index.md`, with an option to
-include or omit tool calls.
+Export a single session or the whole archive from the app. On desktop, choose
+a destination folder in the system picker and the app writes the files there
+through the Rust backend; cancelling the picker writes nothing. The browser
+demo falls back to normal file downloads. Every export produces one Markdown
+file per session plus an `index.md`, with an option to include or omit tool
+calls. Sessions that share a title and date get unique numeric suffixes so
+files are never overwritten, and `index.md` links always point at the matching
+filename.
 
 ```bash
 pnpm cli export --out ./exports --include-tools
@@ -79,14 +84,33 @@ active.
 
 Starting with v0.1.1, the desktop app can check for a newer version. v0.1.1
 reads its manifest from GitHub Releases; builds after it use a Cloudflare mirror
-first and GitHub as fallback. Checks are manual and explicit: choose **Check
-for updates** in the sidebar, review the release notes, then download and
-restart. Update packages are signed and verified before installation. The app
-does not poll in the background, and the browser demo and CLI never check for
-updates. Linux `deb`/`rpm` packages are updated through the package manager or
-manually.
+first and GitHub as fallback. v0.2.0 and later check the
+manifest once, silently, at every launch and keep the manual **Check for
+updates** action. The sidebar always shows the current version; when a newer
+version exists, it shows a card with the current and latest versions and an
+**Update** button. The dialog shows both versions, release notes and
+progress, and installing still requires **Download and install**. Update
+packages are signed and verified before installation. The app does not poll
+on a timer, never downloads without consent, and the browser demo and CLI
+never check for updates. Linux `deb`/`rpm` packages are updated through the
+package manager or manually.
 
 See [Updating Agent Archive](/guide/updates).
+
+## Tray and window behavior
+
+On desktop, closing the main window hides it to the system tray when the tray
+is available. The tray icon restores the window on left click; its menu offers
+**Show window** and **Quit** in the app language, and **Quit** exits the
+process. Launching the app again focuses the existing window instead of
+opening a second copy. On macOS, reopening the app restores the hidden window.
+If the tray cannot be created (for example a Linux desktop without an
+AppIndicator host), closing the window exits as before.
+
+On Windows, the app draws its own title bar so the window controls match the
+light and dark themes. It supports dragging, double-click maximize, maximize
+and restore, and close-to-tray. macOS and Linux keep their native title bars
+and controls.
 
 ## Command line
 

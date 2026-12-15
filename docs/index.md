@@ -29,7 +29,7 @@ features:
     details: Full-text search across prompts, replies, tool names and tool inputs, with highlighted snippets and jump-to-message.
   - icon: 🔒
     title: Local by design
-    details: Read-only discovery, a local SQLite FTS5 cache, no accounts or telemetry. Update checks are manual — v0.1.1 uses GitHub, later builds prefer a Cloudflare mirror with GitHub fallback.
+    details: Read-only discovery, a local SQLite FTS5 cache, no accounts or telemetry. Later builds check once at launch and when you choose Check for updates — v0.1.1 uses GitHub, later builds prefer a Cloudflare mirror with GitHub fallback.
   - icon: 📖
     title: A view worth reading
     details: Sanitized Markdown, syntax highlighting, collapsible tool calls and thinking, dark and light themes, keyboard-first navigation.
@@ -49,8 +49,9 @@ features:
 
 - **Read-only, always.** Source logs are never written to, deleted or "repaired".
 - **No cloud, no telemetry.** There is no server that receives your sessions.
-  Update checks are manual: v0.1.1 contacts GitHub; later builds contact a
-  Cloudflare mirror first, with GitHub as fallback.
+  v0.1.1 contacts GitHub only when you check for updates; later builds also
+  check once silently at launch and prefer a Cloudflare mirror with GitHub as
+  fallback. The browser demo and CLI never make network requests.
 - **Yours to remove.** The cache is a single SQLite file; delete it and the app rebuilds it on the next scan.
 - **Installers for every desktop platform.** Windows, macOS (Apple Silicon and Intel) and Linux (x64 and arm64).
 

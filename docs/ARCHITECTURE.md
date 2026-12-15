@@ -23,8 +23,13 @@ desktop app and the standalone CLI.
 │    backend.ts      typed wrappers around Tauri commands                   │
 │    parsePool.ts    worker pool with synchronous fallback                  │
 │    search.ts       in-memory ranked search (sample / CLI)                 │
-│    export.ts       Markdown export + index                                │
+│    export.ts       Markdown export + unique batch names + index           │
 │    markdown.ts     sanitized Markdown rendering + highlighting            │
+│    updater.ts      update manifest check / install / relaunch             │
+│    updateFlow.ts   pure update hint + dialog state machine                │
+│    tray.ts / window.ts  tray locale + platform detection                  │
+│  Components (src/components)                                              │
+│    TitleBar.tsx    custom Windows title bar (frameless window)            │
 └───────────────┬───────────────────────────────────────────────┬───────────┘
                 │ Tauri invoke (desktop)                        │ Node APIs
                 ▼                                               ▼
@@ -37,6 +42,8 @@ desktop app and the standalone CLI.
 │   prune_cache         drop vanished sources          │
 │   search_messages     message-level FTS5 + snippets  │
 │   write_export        write Markdown into chosen folder│
+│   set_tray_locale     update tray menu labels         │
+│   tray / single-instance / close-to-tray lifecycle    │
 └───────────────────────────┬──────────────────────────┘
                             ▼
                  app_data_dir()/agent-archive.db
@@ -64,7 +71,17 @@ desktop app and the standalone CLI.
 6. Search calls `search_messages`, which queries message-level FTS5 and
    returns a safe snippet. Sample mode and the CLI keep the in-memory search.
 7. Export is generated in TypeScript and written by `write_export` into a
-   directory the user chooses.
+   directory the user chooses. Batch export precomputes unique filenames (with
+   case-insensitive numeric suffixes) so `index.md` links match the files
+   written, then writes `index.md` and the session files with bounded
+   concurrency. The browser demo falls back to browser downloads.
+8. On desktop launch, the updater requests `latest.json` once (silently) as
+   well as on explicit check/install; the sidebar hint and dialog are driven
+   by the pure reducer in `src/lib/updateFlow.ts`.
+9. Closing the main window hides it to the tray when tray creation succeeded;
+   the single-instance plugin focuses the existing window on a second launch.
+   On Windows the window is frameless (`tauri.windows.conf.json`) and draws
+   `TitleBar`; macOS and Linux keep native window chrome.
 
 The CLI skips Tauri entirely: `discoverSessions()` walks the file-based source
 roots under `$HOME` with Node APIs, parses, searches and writes Markdown
@@ -101,6 +118,8 @@ rendered in Rust: HTML is escaped first, then sentinels become `<mark>`.
 
 - `AgentSession` and `AgentMessage` in `src/lib/types.ts` are the boundary
   between parsers, UI, search, export and the FTS row shape.
+- The cache snapshot JSON mirrors the frontend `SessionSummary` shape: Rust
+  serializes the `session_id` column as `id` (covered by a Rust test).
 - `ParseResult` carries `session | null`, warnings and a skipped-line count.
   No parser is allowed to throw on malformed input.
 - Timestamps are ISO-8601 strings when parseable; unparseable values are
@@ -118,16 +137,23 @@ rendered in Rust: HTML is escaped first, then sentinels become `<mark>`.
 - **Markdown is sanitized.** DOMPurify runs before rendering; raw HTML from
   logs is not trusted.
 - **No outbound network by default.** v0.1.0 has no HTTP client. Starting
-  with v0.1.1, the Tauri updater plugin makes an explicit HTTPS request only
-  when the user checks for updates; it is not a general network client. v0.1.1
-  reads `latest.json` from GitHub Releases. Builds after it try the Cloudflare
-  mirror at `dl.opbr.xyz` first and keep GitHub as fallback; Tauri falls back
-  only on a non-2XX response, not on a network timeout. No session data is
-  included in either request.
+  with v0.1.1, the Tauri updater plugin makes HTTPS requests only for the
+  update manifest: manually in v0.1.1/v0.1.2, and starting with v0.2.0 once silently at each launch plus manual check/install (ADR 0004).
+  It is not a general network client and never polls on a timer. v0.1.1 reads
+  `latest.json` from GitHub Releases. Builds after it try the Cloudflare mirror
+  at `dl.opbr.xyz` first and keep GitHub as fallback; Tauri falls back only on
+  a non-2XX response, not on a network timeout. No session data or persistent
+  ID is included in any request. The browser demo and CLI make no network
+  requests.
 - **Signed updates.** Update packages are verified with the Tauri public key
   before installation.
 - **CSP.** The webview uses `default-src 'self'`, with inline styles allowed
   for theme variables. The theme bootstrap is an external same-origin script.
+- **Desktop lifecycle.** The single-instance plugin is registered first.
+  Closing the main window prevents close and hides it only when the tray was
+  created; otherwise it exits normally. Tray menu labels are fixed strings
+  from `tray_labels(locale)` with an English fallback. The Windows-only
+  frameless config is pinned to the base window geometry by a test.
 
 ## Storage
 

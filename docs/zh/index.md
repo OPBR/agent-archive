@@ -29,7 +29,7 @@ features:
     details: 覆盖提问、回复、工具名称与工具入参，支持高亮片段和跳转到对应消息。
   - icon: 🔒
     title: 本地优先
-    details: 只读扫描、本地 SQLite FTS5 缓存，没有账号或遥测；检查更新是手动的：v0.1.1 使用 GitHub，之后的构建优先使用 Cloudflare 镜像（GitHub 备用）。
+    details: 只读扫描、本地 SQLite FTS5 缓存，没有账号或遥测；之后的版本每次启动检查一次并保留手动检查：v0.1.1 使用 GitHub，之后的构建优先使用 Cloudflare 镜像（GitHub 备用）。
   - icon: 📖
     title: 好读的会话视图
     details: 安全的 Markdown 渲染、代码高亮、可折叠的工具调用与思考过程、明暗主题和键盘操作。
@@ -48,9 +48,9 @@ features:
 ## 为本地工作流而设计
 
 - **始终只读。** 不会写入、删除或“修复”任何源日志。
-- **不上传、不遥测。** 没有服务器接收你的会话；检查更新是手动的：v0.1.1
-  访问 GitHub，之后的构建优先访问 Cloudflare 镜像，失败时回退到 GitHub
-  Releases。
+- **不上传、不遥测。** 没有服务器接收你的会话；v0.1.1 只在你检查更新时访问
+  GitHub，之后的构建每次启动静默检查一次，并优先访问 Cloudflare 镜像，失败时
+  回退到 GitHub Releases。浏览器演示和 CLI 不发起任何网络请求。
 - **随时可清理。** 索引是一个本地 SQLite 文件，删除后下次扫描会重新生成。
 - **全平台安装包。** 支持 Windows、macOS（Apple Silicon 与 Intel）和 Linux（x64 与 arm64）。
 

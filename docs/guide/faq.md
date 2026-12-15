@@ -34,10 +34,12 @@ The index is a single SQLite file in the app data directory:
 
 No. Agent Archive does not upload sessions, logs, prompts or usage data, and
 there is no telemetry or account system. v0.1.0 makes no network requests.
-Starting with v0.1.1, the app contacts an update host only when you choose
-**Check for updates**: GitHub in v0.1.1, the Cloudflare mirror with GitHub
-fallback in later builds. See [Privacy and data](/guide/privacy) and
-[Updating Agent Archive](/guide/updates).
+Starting with v0.1.1, the app contacts an update host only to check for or
+install updates: v0.1.1 reads the manifest from GitHub; later builds use the
+Cloudflare mirror with GitHub fallback. Starting with v0.2.0, the desktop app requests the manifest once, silently, at
+every launch and when you choose **Check for updates** or install. The request
+contains no session data or persistent ID. See [Privacy and data](/guide/privacy)
+and [Updating Agent Archive](/guide/updates).
 
 ## How do I update Agent Archive?
 
@@ -47,11 +49,39 @@ installer from the [download page](/download) or
 it over your current version.
 
 Starting with v0.1.1, choose **Check for updates** in the sidebar, review the
-release notes, then download and restart. Checks are manual; the app does not
-check in the background. The Cloudflare mirror is the preferred download path
-where available, with GitHub as fallback. Linux `.deb`/`.rpm` users should
-update with their package manager or download the new package manually. See
-[Updating Agent Archive](/guide/updates).
+release notes, then download and restart. v0.2.0 and later also check once
+silently at launch and show a sidebar hint when a newer version exists, but
+installing still requires your confirmation. The app does not poll on a timer
+and does not download automatically. The Cloudflare mirror is the preferred
+download path where available, with GitHub as fallback. Linux `.deb`/`.rpm`
+users should update with their package manager or download the new package
+manually. See [Updating Agent Archive](/guide/updates).
+
+## What happens when I close the window?
+
+When the system tray is available, closing the main window hides it to the
+tray and the app keeps running. Left-click the tray icon to restore the
+window, or use the tray menu to show it or quit the app. Launching Agent
+Archive again focuses the existing window instead of starting a second copy.
+If the tray cannot be created (for example on a Linux desktop without an
+AppIndicator host), closing the window exits as before. See
+[Features](/guide/features#tray-and-window-behavior).
+
+## Why does the Windows title bar look different?
+
+On Windows the app draws its own title bar so it follows the app's light and
+dark themes instead of the system title bar. It still supports dragging the
+window, double-click to maximize, maximize/restore and close-to-tray. macOS
+and Linux keep the native title bar.
+
+## Where do exports go?
+
+On desktop, choose **Export** and pick a destination folder in the system
+folder picker. The app writes one Markdown file per session plus `index.md` to
+that folder. Cancelling the picker writes nothing. In the browser demo, files
+are downloaded through the browser instead. Existing files with the same name
+are never silently overwritten by a batch: colliding session names get a
+numeric suffix and the index links to the actual filenames.
 
 ## Does it modify my logs?
 

@@ -8,6 +8,69 @@ description: Dated checks for the desktop app, CLI, tooling, docs site and relea
 This file records what was actually run and observed, so claims in the README
 stay honest. Dates are local to the maintainer's machine.
 
+## 2026-12-15 — update prompt, export fix, tray, title bar and v0.2 checks
+
+Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build
+Tools, WebView2. Real test histories were used only for manual checks; no log
+content, personal paths or screenshots are recorded here.
+
+| Area | Command / check | Result |
+|---|---|---|
+| Quality gate | `pnpm check` | pass; 133/133 Vitest tests in 13 files, plus oxlint, oxfmt, tsc and `versions:check` (`0.1.2`) |
+| Web build | `pnpm build` | pass; main JS 508.39 KB (161.90 KB gzip), CSS 16.56 KB, parser worker 21.73 KB |
+| Docs | `pnpm docs:build` | pass with dead-link checking; new ADR 0004 and updated EN/ZH pages build |
+| Rust format | `cargo fmt --all -- --check` | pass |
+| Rust lint | `cargo clippy --all-targets -- -D warnings` | pass |
+| Rust tests | `cargo test` | 12/12 pass (existing 9 plus tray labels, cache snapshot JSON shape, export writing/traversal rejection) |
+| Desktop compile | `pnpm exec tauri build --no-bundle` | pass; release executable produced. Full bundled build with updater signing was not run locally (private key is not on this machine; CI secrets hold it) |
+
+New automated coverage:
+
+- `src/App.test.tsx`: component tests for search/clear/Esc, sample and real
+  mode switch, agent chips, conversation and tool-call toggles, language and
+  theme switches, rescan states, desktop/browser export paths (success,
+  cancel, failure, progress/notice), update sidebar/dialog states and actions
+  including dismiss/Esc/install/error/version change, title bar buttons and
+  non-Windows/non-desktop rendering, keyboard shortcuts, and progressive
+  rendering sentinel.
+- `src/lib/updateFlow.test.ts`: launch/manual results, silent failures, hint
+  retention/clearing, stale request IDs, closed dialog behavior and install
+  version changes.
+- `src/lib/version.test.ts`: app version matches `package.json`.
+- `scripts/platform-config.test.mjs`: Windows config mirrors base window
+  geometry and disables decorations only on Windows.
+- `scripts/download-stats.test.mjs`: `latest.json` manifest requests are
+  classified separately, excluded from totals and `unclassified`, and shown in
+  Markdown.
+- `src/lib/parsers.test.ts`: batch filename collision suffixes and index links,
+  punctuation-heavy titles and Markdown link escaping.
+- Rust tests: tray label mapping/fallback, `write_export` file write and
+  unsafe-name rejection, and cache snapshot JSON `id` shape.
+
+Real release-build desktop checks (WebView2 remote debugging, Win32 window and
+message inspection, and native folder-dialog automation; the machine's screen
+was locked, so checks were state/DOM-based):
+
+| Area | Check | Observed |
+|---|---|---|
+| Launch | Start release build, reload, inspect sidebar | zh/dark preferences restored; 376 cached sessions rendered from SQLite after the snapshot JSON fix; startup update check made its manifest request silently with no dialog/banner |
+| Manual update | Sidebar **检查更新**, then Esc | Dialog showed `当前版本 v0.1.2 → 最新版本 v0.1.2`, “已是最新版本。” and 关闭; Esc closed it; sidebar showed version `v0.1.2` and the check button |
+| Export cancel | Export current session, cancel folder picker | No file written and no notice; buttons re-enabled |
+| Export single | Pick a temporary folder | Markdown file written and content verified; success notice showed file and folder |
+| Export sample | One session with tools; export all sample | Tool content included when checked; export-all wrote `index.md` plus four files with resolving links |
+| Export all real | 376 real sessions to a temporary folder | 377 files = 376 unique `.md` plus `index.md`; 376 index entries and 376 unique links, 0 missing; 64 sessions needed collision suffixes (the earlier overwrite bug is fixed); success notice; buttons re-enabled |
+| UI controls | Mode switch, search `httpOnly`, hit click, agent chip, All agents, include tools, language, theme, rescan | Sample/real switch works; hit opens session and clears search; Claude chip sets `aria-pressed` and All agents resets; tool checkbox toggles tool display; language updates `lang` and tray labels; theme persists; rescan parses progressively to 376 sessions |
+| Title bar | Minimize, restore, maximize/restore, close | Minimize set `IsIconic`; maximize set `IsZoomed` and label changed to Restore; second click restored it; close hid the window (`IsWindowVisible=false`) while the process stayed alive; second launch exited and focused the existing window from hidden and minimized states |
+| Tray | Left click, right-click menu, language change, Quit | Left click restored the hidden window; right-click menu showed `Show window` / `Quit` (ids 1000/1001); after switching to 中文 the labels became `显示窗口` / `退出`; Show restored the hidden window; selecting Quit with keyboard in the real popup ended the process |
+
+The cache debug also confirmed the pre-existing snapshot bug: read-only cache
+inspection showed 376 cached sessions, but the frontend received 376 summaries
+with a single unique `id`, collapsing them in the sidebar. The Rust struct now
+serializes `session_id` as `id`, and a Rust test locks the contract.
+
+Temp export folders created for these checks were deleted afterwards (they
+contained real logs) and the app's language/theme preferences were restored.
+
 ## 2026-12-14 — v0.2 cache, search and UI
 
 Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build
@@ -226,11 +289,23 @@ redirects only English pages that have a Chinese counterpart.
 
 ## Not yet verified
 
+- Real update-available/download/install/relaunch against a newer signed
+  release, including whether updater `relaunch()` conflicts with the
+  single-instance plugin. Only the no-update (up-to-date) manual check was
+  observed; no newer signed release or local signing key was available.
+- Local full `pnpm tauri:build` bundle and updater signing; the release
+  executable was built with `--no-bundle` and signing runs in CI with the
+  configured secrets.
+- Physical mouse drag, double-click maximize, Windows 11 snap layouts and a
+  visual screenshot of the custom title bar in light/dark themes. The locked
+  screen session checked window state and DOM labels instead.
+- Browser demo (`pnpm dev`) zero-network behavior in a real browser; component
+  tests assert the desktop guard suppresses update checks in browser mode.
+- Linux tray, single-instance and close-to-tray behavior on physical Linux
+  desktops, including the no-AppIndicator fallback.
+- macOS `RunEvent::Reopen` restoring a hidden window on physical macOS.
 - Visual checks of the language switcher at desktop, tablet and mobile widths.
   The built HTML was checked; a browser run is still pending.
-- End-to-end in-app update: v0.1.0 has no updater, so the first real update
-  path is v0.1.1 to a later release. The download/install flow still needs a
-  v0.1.2 release or a dedicated test build.
 - Signed Windows/macOS installers.
 - macOS and Linux desktop builds on physical hardware (CI-built bundles are
   tested by installation only where hardware is available).
