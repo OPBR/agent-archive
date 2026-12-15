@@ -9,18 +9,18 @@ Agent Archive 支持 Windows、macOS 和 Linux。Cloudflare 镜像提供的文�
 GitHub Release 资产完全一致；镜像用于提升下载速度和稳定性，GitHub Releases
 仍然是备用入口。
 
-当前版本为 **v0.1.2**。安装包尚未签名，Windows SmartScreen 和 macOS
+当前版本为 **v0.2.0**。安装包尚未签名，Windows SmartScreen 和 macOS
 Gatekeeper 会在首次启动时提示。
 
 ## 安装包
 
 | 平台 | Cloudflare 镜像 | GitHub 备用 |
 |---|---|---|
-| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.1.2) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.1.2) | [v0.1.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
-| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.1.2) | [v0.1.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
-| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.1.2) | [v0.1.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
-| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.1.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.1.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.1.2) | [v0.1.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
-| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.1.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.1.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.1.2) | [v0.1.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.1.2) |
+| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.2.0) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.2.0) | [v0.2.0 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.0) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.2.0) | [v0.2.0 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.0) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.2.0) | [v0.2.0 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.0) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.2.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.2.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.2.0) | [v0.2.0 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.0) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.2.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.2.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.2.0) | [v0.2.0 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.0) |
 
 `/agent-archive/latest/` 链接始终指向最新正式版本。链接中的 `?v=` 后缀用于
 绕过缓存，避免浏览器继续复用发布前缓存的旧安装包；如需安装旧版本，请使用
@@ -38,9 +38,11 @@ Linux 的 `.deb` 和 `.rpm` 不会被应用内更新器替换，请使用包管�
 
 ## 更新
 
-应用内更新只会在你主动点击 **检查更新** 时执行。v0.1.2 及之后的版本优先访问
-Cloudflare 镜像，失败时回退到 GitHub；v0.1.1 从 GitHub 读取清单。无论哪种
-情况，更新包本身都可能从镜像下载。详见[更新应用](/zh/guide/updates)。
+v0.2.0 及之后的版本每次启动会静默检查一次更新清单，也可以随时点击
+**检查更新**；安装始终需要你确认，应用不会定时轮询或自动下载。v0.1.2 及之后
+的版本优先访问 Cloudflare 镜像，失败时回退到 GitHub；v0.1.1 从 GitHub 读取
+清单。无论哪种情况，更新包本身都可能从镜像下载。详见
+[更新应用](/zh/guide/updates)。
 
 ## 镜像不可用时
 

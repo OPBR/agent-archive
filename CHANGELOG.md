@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-15
 
 ### Added
 
@@ -23,6 +23,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mirror analytics, plus ADR 0003.
 - FAQ entries explaining where session titles come from and why they are not
   translated, and a translated display label for unknown projects.
+- Desktop update checks once at launch (silently) plus the manual **Check for
+  updates** action, with a sidebar hint showing the current and latest
+  versions, a redesigned dialog showing both versions and release notes, and
+  an explicit **Download and install** step. No periodic polling, no
+  automatic download, no client telemetry. See ADR 0004.
+- Desktop tray residency: closing the window hides it to the tray when
+  available; the bilingual tray menu restores or quits the app. A second
+  launch focuses the existing window (single instance).
+- Custom Windows title bar with drag, minimize, maximize/restore and
+  close-to-tray controls that follow the app's light and dark themes; macOS
+  and Linux keep native window chrome.
+- Desktop export now opens a system folder picker and writes Markdown files
+  through the Rust `write_export` command (including `index.md` for batch
+  export); the browser demo keeps browser downloads.
+- Maintainer download statistics now report `latest.json` requests separately
+  as update manifest checks instead of unclassified requests.
 
 ### Changed
 
@@ -40,6 +56,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cache snapshots now serialize `session_cache.session_id` as `id`, matching
+  the frontend `SessionSummary` contract. Previously every cached summary had
+  `id === undefined`, collapsing the sidebar to one session per agent until
+  re-parsed.
+- Batch export gives sessions with colliding title/date pairs unique,
+  case-insensitive `-2`/`-3` filenames and uses the same names in `index.md`,
+  and strips characters such as parentheses, `#`, `%` and brackets from
+  filenames while escaping Markdown link text, so links never break and files
+  are never overwritten.
 - Search snippets escape log text before adding `<mark>`, preventing
   `<img onerror>` and similar log content from injecting HTML.
 - OpenCode session reads use one query with window functions instead of an
@@ -167,7 +192,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/OPBR/agent-archive/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/OPBR/agent-archive/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/OPBR/agent-archive/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/OPBR/agent-archive/releases/tag/v0.1.0

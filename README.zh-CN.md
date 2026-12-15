@@ -25,11 +25,11 @@ Agent Archive 在本地读取这些记录，按项目分组，并让它们可以
 
 | 平台 | 安装包 |
 |---|---|
-| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.1.2) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.1.2) |
-| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.1.2) |
-| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.1.2) |
-| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.1.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.1.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.1.2) |
-| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.1.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.1.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.1.2) |
+| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.2.0) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.2.0) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.2.0) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.2.0) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.2.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.2.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.2.0) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.2.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.2.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.2.0) |
 
 `dl.opbr.xyz` 由多个 OPBR 项目共用，Agent Archive 位于 `/agent-archive/`
 路径下；GitHub Releases 仍然是备用入口。
@@ -43,10 +43,11 @@ Agent Archive 在本地读取这些记录，按项目分组，并让它们可以
 v0.1.0 没有内置更新器。如果你还在 v0.1.0，请先从
 [下载页](https://archive.opbr.xyz/zh/download)或
 [GitHub Releases](https://github.com/OPBR/agent-archive/releases) 手动安装
-一次 v0.1.1；从 v0.1.1 起，可以在侧边栏使用 **检查更新**。检查是手动的，
-不会在后台轮询。v0.1.1 从 GitHub 读取更新清单；之后的构建优先访问 Cloudflare
-镜像，失败时回退到 GitHub。无论哪种情况，更新包本身都可能从镜像下载。Linux
-`.deb`/`.rpm` 用户请使用包管理器，或手动下载新安装包。详见
+一次 v0.1.1；从 v0.1.1 起，可以在侧边栏使用 **检查更新**。v0.2.0 及之后的版本每次启动还会静默检查一次，发现新版本时在侧边栏显示提示，但仍需
+点击 **下载并安装** 才会安装；应用不会定时轮询，也不会自动下载。v0.1.1 从
+GitHub 读取更新清单；之后的构建优先访问 Cloudflare 镜像，失败时回退到 GitHub。
+无论哪种情况，更新包本身都可能从镜像下载。Linux `.deb`/`.rpm` 用户请使用包
+管理器，或手动下载新安装包。详见
 [更新指南](https://archive.opbr.xyz/zh/guide/updates)。
 
 ## 功能
@@ -58,12 +59,16 @@ v0.1.0 没有内置更新器。如果你还在 v0.1.0，请先从
   对应消息。
 - **好用的会话视图。** Markdown 渲染、代码高亮、可折叠的工具调用与思考过程、
   明暗主题，以及键盘操作（`/` 搜索、`j`/`k` 切换、`e` 导出、`Esc` 清除）。
-- **Markdown 导出。** 可导出单个会话或整个归档，并选择是否包含工具调用。
+- **Markdown 导出。** 桌面端可选择目标文件夹导出单个会话或整个归档，并选择是否
+  包含工具调用。
 - **中英双语界面。** 英文与简体中文均完整实现。
 - **本地 SQLite FTS5 缓存。** 海量历史依然流畅，未变更的文件不会重复解析。
 - **内置示例数据。** 安装后立刻可以体验；真实扫描需要手动触发并会明确标注。
-- **应用内更新（v0.1.1+）。** 手动检查更新，更新包经过签名校验；通过
-  Cloudflare 镜像提供，GitHub 作为后备；没有后台轮询或遥测。
+- **托盘常驻与单实例。** 关闭窗口会隐藏到系统托盘，再次启动会聚焦已有窗口；
+  Windows 上自绘标题栏会跟随应用的浅色/深色主题。
+- **应用内更新（v0.1.1+）。** 更新包经过签名校验，通过 Cloudflare 镜像提供，
+  GitHub 作为后备；v0.2.0 及之后的版本每次启动静默检查一次并保留手动检查，
+  发现新版本时在侧边栏显示当前版本与最新版本；没有定时轮询或遥测。
 
 ## 隐私
 
@@ -71,9 +76,10 @@ v0.1.0 没有内置更新器。如果你还在 v0.1.0，请先从
   数据库中，不会上传到任何地方。
 - **只读。** 应用不会写入、删除或修改任何源日志。
 - **无遥测、无账号、无 API Key。** 不会上传会话数据。v0.1.0 不发起网络
-  请求；从 v0.1.1 起，只有你主动点击 **检查更新** 时才会访问更新源：
-  v0.1.1 使用 GitHub，之后的构建优先使用 Cloudflare 镜像、失败时回退到
-  GitHub。
+  请求；从 v0.1.1 起，应用只会为了检查或安装更新而访问更新源：v0.1.1 使用
+  GitHub，之后的构建优先使用 Cloudflare 镜像、失败时回退到 GitHub。v0.2.0
+  及之后的版本每次启动还会静默请求一次更新清单；请求不包含会话数据或持久安装
+  ID，浏览器演示和 CLI 不发起任何网络请求。
 - **导出文件请自行检查。** 日志和导出内容可能包含密钥或私有代码，分享前请
   先审阅。
 

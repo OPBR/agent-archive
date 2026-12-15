@@ -28,11 +28,11 @@ Cloudflare mirror serves the same files:
 
 | Platform | Installer |
 |---|---|
-| Windows x64 | [Setup `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.1.2) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.1.2) |
-| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.1.2) |
-| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.1.2) |
-| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.1.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.1.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.1.2) |
-| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.1.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.1.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.1.2) |
+| Windows x64 | [Setup `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.2.0) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.2.0) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.2.0) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.2.0) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.2.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.2.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.2.0) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.2.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.2.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.2.0) |
 
 `dl.opbr.xyz` is shared by several OPBR projects; Agent Archive lives under
 `/agent-archive/`. GitHub Releases remains the fallback.
@@ -46,11 +46,13 @@ right-click **Open** on macOS. Signing and notarization are planned.
 v0.1.0 has no built-in updater. If you are on v0.1.0, install v0.1.1 once
 manually from the [download page](https://archive.opbr.xyz/download) or
 [GitHub Releases](https://github.com/OPBR/agent-archive/releases). From v0.1.1
-onward, use **Check for updates** in the sidebar. Checks are manual and
-explicit. v0.1.1 reads its manifest from GitHub; later builds try the
-Cloudflare mirror first and fall back to GitHub. In both cases the package
-itself may come from the mirror. Linux `.deb`/`.rpm` users should update
-through their package manager or download the new package manually. See the
+onward, use **Check for updates** in the sidebar. v0.2.0 and later also check once silently at launch and show a sidebar hint when a
+newer version exists; installing still requires **Download and install**.
+The app never polls on a timer or downloads automatically. v0.1.1 reads its
+manifest from GitHub; later builds try the Cloudflare mirror first and fall
+back to GitHub. In both cases the package itself may come from the mirror.
+Linux `.deb`/`.rpm` users should update through their package manager or
+download the new package manually. See the
 [updating guide](https://archive.opbr.xyz/guide/updates).
 
 ## Features
@@ -64,16 +66,20 @@ through their package manager or download the new package manually. See the
 - **A conversation view worth opening.** Markdown, syntax-highlighted code,
   collapsible tool calls and thinking, dark/light themes, keyboard-first
   navigation (`/` search, `j`/`k` navigate, `e` export, `Esc` clear).
-- **Markdown export.** One session or the whole archive, with an option to
-  include or exclude tool calls.
+- **Markdown export.** One session or the whole archive into a folder you
+  choose on desktop, with an option to include or exclude tool calls.
 - **Bilingual UI.** Complete English and Simplified Chinese interfaces.
 - **Local SQLite FTS5 cache.** Large histories stay fast; unchanged files
   are not re-parsed.
 - **Sample data built in.** The app is demoable immediately; real discovery
   is opt-in and clearly labelled.
-- **In-app updates (v0.1.1+).** Manual update checks with signed packages,
-  served through a Cloudflare mirror with GitHub fallback; no background
-  polling or telemetry.
+- **Tray residency and single instance.** Closing the window hides to the
+  system tray; launching again focuses the existing window. On Windows, the
+  custom title bar follows the app's light and dark themes.
+- **In-app updates (v0.1.1+).** Signed packages served through a Cloudflare
+  mirror with GitHub fallback. v0.2.0 and later check once at launch
+  (silently) and support manual checks, with a sidebar hint showing current
+  and latest versions; no periodic polling or telemetry.
 
 ## Privacy
 
@@ -82,8 +88,10 @@ through their package manager or download the new package manually. See the
 - **Read-only.** The app never writes to, deletes, or modifies a source log.
 - **No telemetry, accounts, or API keys.** Session data is never uploaded.
   v0.1.0 makes no network requests; from v0.1.1, the app contacts an update
-  host only when you choose **Check for updates**: GitHub in v0.1.1, the
-  Cloudflare mirror with GitHub fallback in later builds.
+  host to check for or install updates: GitHub in v0.1.1, the Cloudflare
+  mirror with GitHub fallback in later builds. v0.2.0 and later also make
+  one silent manifest request at launch. No session data or persistent ID is
+  sent; the browser demo and CLI make no network requests.
 - **Exports are yours to check.** Logs and exports can contain secrets or
   private code. Review files before sharing them.
 

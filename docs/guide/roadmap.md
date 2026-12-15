@@ -11,10 +11,14 @@ contributor interest point elsewhere.
 ## v0.1.1
 
 - Manual in-app update checks on Windows, macOS and Linux AppImage, with
-  signed update packages and no background polling.
+  signed update packages and no background polling. (Shipped; the check
+  policy is extended in v0.2.0 by ADR 0004.)
 
 ## v0.2
 
+- System tray residency, single-instance launch, a silent launch-time update
+  check with a sidebar hint, and a custom Windows title bar (ADR 0004).
+  (Shipped in v0.2.0.)
 - Read-only Cursor `state.vscdb` support, using a copy-on-read strategy.
 - A code-block library across every agent and project.
 - An MCP server so a running agent can query its own past sessions.

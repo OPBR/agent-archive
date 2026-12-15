@@ -12,7 +12,7 @@ logs that your coding agents keep on your machine.
 
 Download the latest installer from the [download page](/download). It links to
 the Cloudflare mirror and to GitHub Releases as a fallback. The
-[v0.1.2 release notes](/releases/v0.1.2) list the exact assets.
+[v0.2.0 release notes](/releases/v0.2.0) list the exact assets.
 
 | Platform | Packages |
 |---|---|
@@ -38,9 +38,10 @@ v0.1.0 has no built-in updater. If you are on v0.1.0, download v0.1.1 from the
 it over the current version. Your local database is kept.
 
 From v0.1.1 onward, choose **Check for updates** in the sidebar, review the
-release notes, then download and restart. Checks are manual; the app does not
-check in the background. See [Updating Agent Archive](/guide/updates) for
-platform support and privacy details.
+release notes, then download and restart. v0.2.0 and later also check once silently at launch and show a sidebar hint when a newer
+version exists; the app never polls on a timer and installing still requires
+your confirmation. See [Updating Agent Archive](/guide/updates) for platform
+support and privacy details.
 
 ## First launch
 
@@ -50,6 +51,9 @@ platform support and privacy details.
    *Sample data* to the number of sessions found.
 3. Pick a project or session from the timeline, then search with `/` or open
    the conversation view.
+4. Closing the window hides the app to the system tray when the tray is
+   available; use the tray menu to restore or quit. On Windows, the custom
+   title bar follows the app's light and dark themes.
 
 The app only reads allow-listed agent logs: JSONL transcripts, Gemini chat
 files, DeepSeek Harness generations and read-only OpenCode/Copilot SQLite
