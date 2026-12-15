@@ -22,7 +22,7 @@ desktop app and the standalone CLI.
 │    cache.ts        parser version, reconcile, searchable text             │
 │    backend.ts      typed wrappers around Tauri commands                   │
 │    parsePool.ts    worker pool with synchronous fallback                  │
-│    search.ts       in-memory ranked search (sample / CLI)                 │
+│    search.ts       in-memory ranked search (CLI)                          │
 │    export.ts       Markdown export + unique batch names + index           │
 │    markdown.ts     sanitized Markdown rendering + highlighting            │
 │    updater.ts      update manifest check / install / relaunch             │
@@ -69,12 +69,13 @@ desktop app and the standalone CLI.
    conversations); the cache holds summaries plus searchable text, not the
    complete parsed JSON.
 6. Search calls `search_messages`, which queries message-level FTS5 and
-   returns a safe snippet. Sample mode and the CLI keep the in-memory search.
+   returns a safe snippet. The CLI keeps the in-memory search.
 7. Export is generated in TypeScript and written by `write_export` into a
    directory the user chooses. Batch export precomputes unique filenames (with
    case-insensitive numeric suffixes) so `index.md` links match the files
    written, then writes `index.md` and the session files with bounded
-   concurrency. The browser demo falls back to browser downloads.
+   concurrency. The browser demo cannot scan local files and shows an empty
+   state.
 8. On desktop launch, the updater requests `latest.json` once (silently) as
    well as on explicit check/install; the sidebar hint and dialog are driven
    by the pure reducer in `src/lib/updateFlow.ts`.

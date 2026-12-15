@@ -13,7 +13,7 @@ this page is the short version.
 
 ```bash
 pnpm install          # also installs the lefthook Git hooks
-pnpm dev              # browser demo with sample data
+pnpm dev              # offline browser demo (empty state, no local files)
 pnpm tauri:dev        # desktop app against real local logs
 ```
 

@@ -37,7 +37,7 @@ is local-first, read-only toward source logs, and MIT licensed.
 
 ```bash
 pnpm install        # installs hooks too
-pnpm dev            # browser demo, sample data
+pnpm dev            # offline browser demo (empty state, no local files)
 pnpm tauri:dev      # desktop app
 pnpm check          # lint + format check + types + tests + version sync
 pnpm lint:fix       # autofix lint
@@ -63,10 +63,9 @@ Rust: `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`,
 - `src/lib/cache.ts` — parser version, reconcile, searchable-text extraction
 - `src/lib/backend.ts` — typed wrappers for the Tauri cache/search commands
 - `src/lib/parsePool.ts` — parser worker pool with a synchronous fallback
-- `src/lib/search.ts` — in-memory ranked search (sample mode and CLI)
+- `src/lib/search.ts` — in-memory ranked search (CLI)
 - `src/lib/export.ts` — Markdown export, including unique batch filenames and
   safe index links
-- `src/sample/` — synthetic demo sessions; safe to read and edit
 - `src-tauri/src/main.rs` — Tauri commands: list/read logs, FTS cache,
   export writing, tray lifecycle and single instance
 - `docs/` — VitePress site (English guide + Chinese entry), architecture,

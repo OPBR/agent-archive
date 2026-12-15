@@ -43,7 +43,7 @@ features:
 
 ## 界面预览
 
-![Agent Archive 示例数据界面](../assets/screenshot.png)
+![Agent Archive 界面预览](../assets/screenshot.png)
 
 ## 为本地工作流而设计
 

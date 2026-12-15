@@ -8,6 +8,43 @@ description: Dated checks for the desktop app, CLI, tooling, docs site and relea
 This file records what was actually run and observed, so claims in the README
 stay honest. Dates are local to the maintainer's machine.
 
+## 2026-12-15 — v0.2.2 sample data removal
+
+Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build
+Tools. No log content, personal paths or secrets are recorded here.
+
+| Area | Command / check | Result |
+|---|---|---|
+| Quality gate | `pnpm check` after the version bump | pass; 133/133 Vitest tests in 13 files, lint, format, types and `versions:check` (`0.2.2`) |
+| Web build | `pnpm build` | pass; main JS 498.21 KB (158.25 KB gzip), CSS 17.08 KB (4.48 KB gzip), parser worker 21.73 KB |
+| Docs | `pnpm docs:build` | pass with dead-link checking; EN/ZH v0.2.2 release pages and the redirect map build |
+| Rust | `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | pass; 12/12 tests |
+
+Changed automated coverage:
+
+- `src/sample/` and the built-in sample data export are deleted. `src/App.test.tsx`
+  now uses test-only local session fixtures for real-scan, export, update,
+  title-bar, search and progressive-rendering tests.
+- Browser demo tests assert the empty state and notice, no sample titles, no
+  **Load sample data** / **Back to real data** controls, disabled desktop-only
+  actions and no update or log-file requests.
+- A desktop test with zero discovered log files asserts the empty state,
+  guidance notice, disabled **Export all** and enabled **Rescan**.
+- `src/lib/parsers.test.ts` keeps search and export coverage with a local
+  `TEST_SESSIONS` fixture instead of importing the removed sample module.
+- `src/lib/agentFilters.test.ts` covers chip visibility from detection only,
+  including keeping an active undetected filter pinned.
+
+Not yet verified for v0.2.2:
+
+- Manual Windows desktop launch with zero local logs to confirm the empty state
+  and **Rescan** visually in the packaged app (covered by automated tests only).
+- Manual desktop export (single session and export-all) after the sample
+  removal, including the folder picker and written files.
+- Actual v0.2.1 → v0.2.2 in-app update download, install and relaunch.
+- Live release workflow, draft manifest, R2 mirror, aliases, headers, GitHub
+  manifest rewrite and deployed docs pages (recorded after publishing).
+
 ## 2026-12-15 — v0.2.1 export fixes and Gemini icon
 
 Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build

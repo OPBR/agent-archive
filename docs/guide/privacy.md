@@ -98,8 +98,8 @@ troubleshooting.
 ## Browser demo
 
 `pnpm dev` runs the UI without Tauri. In that mode local file access is
-unavailable, so only the built-in sample data is displayed. It does not touch
-your real logs.
+unavailable and no sample data is bundled, so the app shows an empty state. It
+does not touch your real logs.
 
 ## Exports are still sensitive
 

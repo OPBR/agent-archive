@@ -21,7 +21,7 @@ Agent Archive 是一个 Tauri 2 应用：前端使用 React，后端是一层轻
 │    cache.ts        parser version, reconcile, searchable text             │
 │    backend.ts      typed wrappers around Tauri commands                   │
 │    parsePool.ts    worker pool with synchronous fallback                  │
-│    search.ts       in-memory ranked search (sample / CLI)                 │
+│    search.ts       in-memory ranked search (CLI)                          │
 │    export.ts       Markdown export + unique batch names + index           │
 │    markdown.ts     sanitized Markdown rendering + highlighting            │
 │    updater.ts      update manifest check / install / relaunch             │
@@ -62,12 +62,12 @@ Agent Archive 是一个 Tauri 2 应用：前端使用 React，后端是一层轻
    返回后，用 `prune_cache` 删除已消失的来源。
 5. 选中会话时才按需加载完整消息（LRU 保留 8 个会话）；缓存保存摘要和可搜索
    文本，不持久化完整解析 JSON。
-6. 搜索调用 `search_messages`，查询消息级 FTS5 并返回安全片段。示例模式和
-   CLI 仍使用内存搜索。
+6. 搜索调用 `search_messages`，查询消息级 FTS5 并返回安全片段。CLI 仍使用
+   内存搜索。
 7. 导出由 TypeScript 生成，再由 `write_export` 写入用户选择的目录。批量导出会
    预先计算唯一文件名（大小写不敏感地加数字后缀），保证 `index.md` 链接与
    实际写出的文件一致，然后以受控并发写入 `index.md` 和会话文件；浏览器演示
-   回退到浏览器下载。
+   无法扫描本地文件，只显示空状态。
 8. 桌面端启动时会静默请求一次更新清单 `latest.json`，手动检查或安装时也会再次
    请求；侧栏提示和弹窗由 `src/lib/updateFlow.ts` 中的纯状态 reducer 驱动。
 9. 关闭主窗口时，如果托盘创建成功则隐藏到托盘；再次启动由单实例插件聚焦已有

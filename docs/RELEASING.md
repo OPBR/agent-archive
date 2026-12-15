@@ -131,9 +131,9 @@ keep manual checks (ADR 0004). Before shipping a release with this behavior,
 verify the Windows desktop build launches, shows the custom title bar in light
 and dark themes, hides to the tray on close, restores from the tray, quits
 cleanly, refuses a second instance, and exports both one session and all
-sessions to a chosen folder. The in-app export writes files through Rust
-`write_export` into the folder picked in the system dialog; the browser demo
-is the only path that uses browser downloads.
+sessions to a chosen folder. Export writes files through Rust `write_export`
+into the folder picked in the system dialog; the browser demo cannot scan
+local logs, so it shows an empty state.
 
 Back up the encrypted private key and its password outside the repository
 (for example, in a password manager). GitHub Actions secrets are not a

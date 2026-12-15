@@ -43,7 +43,7 @@ features:
 
 ## See it in action
 
-![Agent Archive showing sample sessions](./assets/screenshot.png)
+![Agent Archive interface preview](./assets/screenshot.png)
 
 ## Built for local-first work
 

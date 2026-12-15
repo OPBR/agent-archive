@@ -1,16 +1,16 @@
 ---
 title: FAQ
-description: Common questions about sample data, missing sessions, file limits, unsigned installers, updates and data removal.
+description: Common questions about empty state, missing sessions, file limits, unsigned installers, updates and data removal.
 ---
 
 # FAQ
 
-## Why do I see the same demo conversations every time?
+## Why is the app empty on first launch?
 
-That is the built-in sample data. It exists so the app is usable before a real
-scan, and it is also used by the browser demo where local file access is not
-available. Choose **Scan my machine** in the desktop app to replace it with
-your own sessions. The header always says which mode is active.
+Agent Archive ships no sample conversations. On desktop, the first launch scans
+your local agent logs automatically; if none are found yet, the empty state
+explains how to start a conversation in a supported agent and click **Rescan**.
+The browser demo cannot read local files, so it always shows the empty state.
 
 ## The app found no sessions
 
@@ -78,9 +78,8 @@ and Linux keep the native title bar.
 
 On desktop, choose **Export** and pick a destination folder in the system
 folder picker. The app writes one Markdown file per session plus `index.md` to
-that folder. Cancelling the picker writes nothing. In the browser demo, files
-are downloaded through the browser instead. Existing files with the same name
-are never silently overwritten by a batch: colliding session names get a
+that folder. Cancelling the picker writes nothing. Existing files with the
+same name are never silently overwritten by a batch: colliding session names get a
 numeric suffix and the index links to the actual filenames.
 
 ## Does it modify my logs?

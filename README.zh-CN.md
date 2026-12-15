@@ -15,7 +15,7 @@ Agent Archive 在本地读取这些记录，按项目分组，并让它们可以
 [![License](https://img.shields.io/github/license/OPBR/agent-archive)](LICENSE)
 ![平台](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
-![Agent Archive 示例数据界面](docs/assets/screenshot.png)
+![Agent Archive 界面预览](docs/assets/screenshot.png)
 
 ## 安装
 
@@ -25,11 +25,11 @@ Agent Archive 在本地读取这些记录，按项目分组，并让它们可以
 
 | 平台 | 安装包 |
 |---|---|
-| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.2.1) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.2.1) |
-| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.2.1) |
-| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.2.1) |
-| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.2.1) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.2.1) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.2.1) |
-| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.2.1) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.2.1) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.2.1) |
+| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.2.2) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.2.2) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.2.2) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.2.2) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.2.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.2.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.2.2) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.2.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.2.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.2.2) |
 
 `dl.opbr.xyz` 由多个 OPBR 项目共用，Agent Archive 位于 `/agent-archive/`
 路径下；GitHub Releases 仍然是备用入口。
@@ -63,7 +63,7 @@ GitHub 读取更新清单；之后的构建优先访问 Cloudflare 镜像，失�
   包含工具调用。
 - **中英双语界面。** 英文与简体中文均完整实现。
 - **本地 SQLite FTS5 缓存。** 海量历史依然流畅，未变更的文件不会重复解析。
-- **内置示例数据。** 安装后立刻可以体验；真实扫描需要手动触发并会明确标注。
+- **不内置示例数据。** 应用从空状态启动，只展示从本机智能体日志中找到的会话。
 - **托盘常驻与单实例。** 关闭窗口会隐藏到系统托盘，再次启动会聚焦已有窗口；
   Windows 上自绘标题栏会跟随应用的浅色/深色主题。
 - **应用内更新（v0.1.1+）。** 更新包经过签名校验，通过 Cloudflare 镜像提供，
@@ -93,7 +93,7 @@ GitHub 读取更新清单；之后的构建优先访问 Cloudflare 镜像，失�
 ```bash
 pnpm install
 
-# 浏览器演示（仅示例数据，不读取本地文件）
+# 浏览器演示（离线界面预览，不读取本地文件）
 pnpm dev                 # http://localhost:1420
 
 # 桌面应用（读取本机真实日志）

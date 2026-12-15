@@ -1,6 +1,6 @@
 ---
 title: Getting started
-description: Install or update Agent Archive, run your first local scan, and understand the difference between sample data and your real sessions.
+description: Install or update Agent Archive, run your first local scan, and understand the empty state.
 ---
 
 # Getting started
@@ -12,7 +12,7 @@ logs that your coding agents keep on your machine.
 
 Download the latest installer from the [download page](/download). It links to
 the Cloudflare mirror and to GitHub Releases as a fallback. The
-[v0.2.1 release notes](/releases/v0.2.1) list the exact assets.
+[v0.2.2 release notes](/releases/v0.2.2) list the exact assets.
 
 | Platform | Packages |
 |---|---|
@@ -45,10 +45,11 @@ support and privacy details.
 
 ## First launch
 
-1. Open Agent Archive. It starts with built-in **sample data** so every screen
-   is usable immediately.
-2. Choose **Scan my machine** to discover real logs. The header changes from
-   *Sample data* to the number of sessions found.
+1. Open Agent Archive. The first launch scans your local agent logs
+   automatically (read-only).
+2. If no logs exist yet, the app shows an empty state; start a conversation in
+   a supported agent and choose **Rescan**. The status line reports how many
+   sessions were found.
 3. Pick a project or session from the timeline, then search with `/` or open
    the conversation view.
 4. Closing the window hides the app to the system tray when the tray is
@@ -72,7 +73,7 @@ Requirements:
 ```bash
 pnpm install
 
-# Browser demo: sample data only, no local files are read
+# Browser demo: offline UI preview, no local files are read
 pnpm dev
 
 # Desktop app: reads your real local logs, read-only

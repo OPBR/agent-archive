@@ -53,9 +53,10 @@ Keyboard shortcuts:
 
 Export a single session or the whole archive from the app. On desktop, choose
 a destination folder in the system picker and the app writes the files there
-through the Rust backend; cancelling the picker writes nothing. The browser
-demo falls back to normal file downloads. Every export produces one Markdown
-file per session plus an `index.md`, with an option to include or omit tool
+through the Rust backend; cancelling the picker writes nothing. Export is
+available in the desktop app; the browser demo has no local sessions to
+export. Every export produces one Markdown file per session plus an
+`index.md`, with an option to include or omit tool
 calls. Sessions that share a title and date get unique numeric suffixes so
 files are never overwritten, and `index.md` links always point at the matching
 filename.
@@ -73,12 +74,13 @@ The app ships with complete English and Simplified Chinese interfaces. The
 choice is persisted, and the TypeScript dictionary type fails the build if a
 key is missing from either language.
 
-## Sample data and real scans
+## Local scans and empty state
 
-Sample data is selected automatically when the app starts without a real
-scan, or in the browser build where local file access is unavailable. Real
-discovery is always an explicit action, and the UI labels which mode is
-active.
+Agent Archive ships no sample conversations. Desktop scans run automatically
+at launch and on **Rescan**, showing only sessions found in local agent logs.
+When no logs exist yet, the app shows an empty state with guidance instead of
+placeholder data. The browser demo cannot read local files and always shows
+that empty state.
 
 ## In-app updates (v0.1.1+)
 
