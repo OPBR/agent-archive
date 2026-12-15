@@ -97,8 +97,9 @@ jobs:
             completes. GitHub remains the fallback.
           releaseDraft: true
           prerelease: false
-          uploadUpdaterJson: true
-          updaterJsonPreferNsis: true
+          # Build jobs run in parallel; generating latest.json here would race
+          # and drop platforms. mirror-assets builds it once after all builds.
+          uploadUpdaterJson: false
           args: ${{ matrix.args }}
 
   mirror-assets:
@@ -134,6 +135,12 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Generate and upload updater manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: node scripts/updater-manifest.mjs --tag "$TAG"
 
       - name: Upload versioned assets to R2
         env:
