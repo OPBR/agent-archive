@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-15
+
+### Fixed
+
+- **Export all** now exports every session in the active data set even when an
+  agent filter chip is selected, and reports the number of sessions actually
+  written. Unreadable sessions are counted as skipped instead of inflating the
+  success total.
+- Batch export no longer updates the loaded-session cache for every file or
+  pushes progress through top-level app state, so exporting hundreds of
+  sessions no longer re-renders the conversation list and flickers.
+- Export success notices auto-dismiss after eight seconds and both success and
+  error notices have a close button.
+
+### Changed
+
+- The Gemini filter chip uses the Gemini sparkle brand mark instead of the
+  Gemini CLI terminal-window glyph, matching the symbol users recognise.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added
@@ -192,7 +211,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/OPBR/agent-archive/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/OPBR/agent-archive/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/OPBR/agent-archive/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/OPBR/agent-archive/compare/v0.1.0...v0.1.1

@@ -8,6 +8,31 @@ description: Dated checks for the desktop app, CLI, tooling, docs site and relea
 This file records what was actually run and observed, so claims in the README
 stay honest. Dates are local to the maintainer's machine.
 
+## 2026-12-15 — v0.2.1 export fixes and Gemini icon
+
+Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build
+Tools. No log content, personal paths or secrets are recorded here.
+
+| Area | Command / check | Result |
+|---|---|---|
+| Quality gate | `pnpm check` after the version bump | pass; 135/135 Vitest tests in 13 files, lint, format, types and `versions:check` (`0.2.1`) |
+| Web build | `pnpm build` | pass; main JS 509.69 KB (162.38 KB gzip), CSS 17.11 KB, parser worker 21.73 KB |
+| Docs | `pnpm docs:build` | pass with dead-link checking; EN/ZH v0.2.1 release pages and redirect pairs build |
+| Rust | `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | pass; 12/12 tests |
+
+New automated coverage:
+
+- `src/App.test.tsx` asserts **Export all** still writes `index.md` and all four
+  sample sessions while the Codex agent filter is active, and that the export
+  success notice's close button removes it.
+- Existing export tests confirm cancel, single-session, index-first failure,
+  per-session failure and shortcut paths still pass after moving export
+  progress out of top-level app state and stopping batch export from mutating
+  the loaded-session cache.
+- `src/lib/agentIcons.test.ts` continues to cover all agents with local,
+  offline icon data; the Gemini path was replaced with the upstream
+  `gemini.svg` sparkle mark.
+
 ## 2026-12-15 — v0.2.0 release
 
 Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build
@@ -311,10 +336,15 @@ redirects only English pages that have a Chinese counterpart.
 ## Not yet verified
 
 - Real update-available/download/install/relaunch from an installed older
-  build to v0.2.0, including whether updater `relaunch()` conflicts with the
-  single-instance plugin. The signed v0.2.0 release and assets are published
-  and verified, but the update has not been installed from v0.1.2 on this
-  machine.
+  build to v0.2.0 or v0.2.1, including whether updater `relaunch()` conflicts
+  with the single-instance plugin. The signed releases and assets are
+  published and verified, but the update has not been installed from v0.1.2
+  on this machine.
+- A real desktop re-test of exporting a 376-session archive after installing
+  v0.2.1 (final count, absence of flicker, notice auto-dismiss and close
+  button on the installed build). The fix is covered by component tests and
+  build checks; the v0.2.0 repro on a real archive was reported before this
+  patch.
 - Local full `pnpm tauri:build` bundle and updater signing; the release
   executable was built with `--no-bundle` and signing runs in CI with the
   configured secrets.

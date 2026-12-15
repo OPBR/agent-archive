@@ -12,7 +12,7 @@ Agent Archive 是一个桌面应用，用来检索和导出各种 AI 编程智�
 
 从[下载页](/zh/download)获取最新安装包；页面同时提供 Cloudflare 镜像和
 GitHub Releases 备用链接。具体资产见
-[v0.2.0 发布说明](/zh/releases/v0.2.0)。
+[v0.2.1 发布说明](/zh/releases/v0.2.1)。
 
 | 平台 | 安装包 |
 |---|---|
