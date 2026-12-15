@@ -87,6 +87,17 @@ basename。应用刻意不翻译会话标题：搜索、复制和导出都应与
 行为。签名与公证已在计划中，见
 [发布流程](https://github.com/OPBR/agent-archive/blob/main/docs/RELEASING.md)。
 
+macOS 上，从互联网下载的未签名应用还会带有隔离属性，因此 Gatekeeper 可能
+直接提示 **“Agent Archive”已损坏，无法打开**，而不是显示“仍要打开”。这是
+隔离与签名提示，不代表安装包损坏。请把应用移到 `/Applications`，执行下面的
+命令后再次打开：
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"
+```
+
+请只清除从官方发布链接下载的应用的隔离属性。
+
 ## 支持 Cursor 的 state.vscdb 吗？
 
 v0.1 不支持。安全读取那个正在使用的数据库需要“先复制再读取”的方案和稳定

@@ -26,8 +26,16 @@ Current builds are not code-signed. Windows SmartScreen and macOS Gatekeeper
 will warn on first launch. This is expected until signing is configured.
 
 - **Windows:** choose **More info → Run anyway**.
-- **macOS:** right-click the app and choose **Open**, or use
-  **System Settings → Privacy & Security → Open Anyway**.
+- **macOS:** if prompted, right-click the app and choose **Open**, or use
+  **System Settings → Privacy & Security → Open Anyway**. If macOS instead says
+  **“Agent Archive” is damaged and can’t be opened**, move the app to
+  `/Applications` and clear its quarantine flag, then open it again:
+
+  ```bash
+  xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"
+  ```
+
+  Only run this for the app you downloaded from the official release links.
 :::
 
 ## Updating

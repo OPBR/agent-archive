@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import path from 'node:path'
+
 // Platform keys and updater artifact suffixes emitted in latest.json. The
 // app's updater reads the plain platform keys; the `-app`, `-appimage`, `-deb`,
 // `-rpm`, `-nsis` and `-msi` variants let users pick a specific package.
@@ -32,12 +35,47 @@ function assetUrl(asset) {
   return url
 }
 
+function releaseNotesFile(rootDir, tag, lang) {
+  const file =
+    lang === 'zh'
+      ? path.join(rootDir, 'docs', 'zh', 'releases', `${tag}.md`)
+      : path.join(rootDir, 'docs', 'releases', `${tag}.md`)
+  if (!fs.existsSync(file)) {
+    throw new Error(`missing ${lang} release notes for ${tag}: ${path.relative(rootDir, file)}`)
+  }
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').trim()
+  if (!text) {
+    throw new Error(`empty ${lang} release notes for ${tag}: ${path.relative(rootDir, file)}`)
+  }
+  const heading = `# Agent Archive ${tag}`
+  if (!text.startsWith(`${heading}\n`) && text !== heading) {
+    throw new Error(`${lang} release notes for ${tag} must start with "${heading}"`)
+  }
+  return text
+}
+
+/**
+ * Load the version-specific English and Chinese release notes used as the
+ * update dialog content. Every release must have both pages so the manifest
+ * never falls back to generic workflow text.
+ */
+export function readReleaseNotes(tag, rootDir = process.cwd()) {
+  if (typeof tag !== 'string' || !/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(tag.trim())) {
+    throw new Error(`invalid release tag: ${tag}`)
+  }
+  const cleanTag = tag.trim()
+  return {
+    en: releaseNotesFile(rootDir, cleanTag, 'en'),
+    zh: releaseNotesFile(rootDir, cleanTag, 'zh'),
+  }
+}
+
 /**
  * Assemble the Tauri updater manifest once all build jobs have uploaded their
  * artifacts. Building it in one job avoids the concurrent latest.json merge
  * race between parallel tauri-action builds.
  */
-export function buildUpdaterManifest({ tag, notes = '', pubDate, assets, signatures }) {
+export function buildUpdaterManifest({ tag, notes = '', notesI18n, pubDate, assets, signatures }) {
   if (typeof tag !== 'string' || !tag.trim()) throw new Error('tag is required')
   if (!Array.isArray(assets) || assets.length === 0) throw new Error('release assets are required')
   if (!(signatures instanceof Map)) throw new Error('signatures must be a Map')
@@ -54,5 +92,17 @@ export function buildUpdaterManifest({ tag, notes = '', pubDate, assets, signatu
     const entry = { signature: signature.trim(), url: assetUrl(asset) }
     for (const key of keys) platforms[key] = { ...entry }
   }
-  return { version, notes, pub_date: pubDate, platforms }
+  const manifest = { version, notes, pub_date: pubDate, platforms }
+  if (notesI18n !== undefined) {
+    const localized = {}
+    for (const lang of ['en', 'zh']) {
+      const value = notesI18n?.[lang]
+      if (typeof value !== 'string' || !value.trim()) {
+        throw new Error(`missing ${lang} localized update notes`)
+      }
+      localized[lang] = value.trim()
+    }
+    manifest.notes_i18n = localized
+  }
+  return manifest
 }

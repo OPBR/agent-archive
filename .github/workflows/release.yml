@@ -84,17 +84,9 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: 'Agent Archive ${{ github.ref_name }}'
           releaseBody: |
-            Local-first, open-source archive for AI coding-agent conversations.
-
-            Download the installer for your platform below. These builds are
-            **unsigned**, so Windows SmartScreen and macOS Gatekeeper will warn
-            on first launch. The updater artifacts are signed separately with
-            the Tauri updater key; see the full release notes on the
-            documentation site and the CHANGELOG for details.
-
-            Installers are also mirrored at
-            https://dl.opbr.xyz/agent-archive/latest/ after the mirror workflow
-            completes. GitHub remains the fallback.
+            Release notes are filled in from
+            `docs/releases/${{ github.ref_name }}.md` by the mirror-assets job
+            before publishing, together with the localized updater manifest.
           releaseDraft: true
           prerelease: false
           # Build jobs run in parallel; generating latest.json here would race
@@ -136,7 +128,7 @@ jobs:
             fi
           done
 
-      - name: Generate and upload updater manifest
+      - name: Publish release notes and updater manifest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}

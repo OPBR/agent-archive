@@ -11,7 +11,10 @@ mirror is provided for faster and more reliable access; GitHub Releases remains
 the fallback.
 
 The current release is **v0.2.2**. Builds are unsigned, so Windows SmartScreen
-and macOS Gatekeeper will warn on first launch.
+and macOS Gatekeeper will warn on first launch. If macOS reports that Agent
+Archive is damaged, move the app to `/Applications` and clear its quarantine
+flag with `xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"`;
+see [Getting started](/guide/getting-started#install-a-release) for details.
 
 ## Installers
 

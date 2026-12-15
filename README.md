@@ -39,7 +39,10 @@ Cloudflare mirror serves the same files:
 
 Current builds are unsigned, so Windows SmartScreen and macOS Gatekeeper
 will warn on first launch. Use **More info → Run anyway** on Windows, or
-right-click **Open** on macOS. Signing and notarization are planned.
+right-click **Open** on macOS. If macOS says the app is damaged, clear the
+quarantine flag with `xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"`;
+see the [install guide](https://archive.opbr.xyz/guide/getting-started). Signing
+and notarization are planned.
 
 ## Updating
 

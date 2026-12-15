@@ -553,6 +553,45 @@ describe('update checks, sidebar hint and dialog', () => {
     expect(document.activeElement).toBe(dialog)
   })
 
+  it('shows localized release notes and follows manual language changes', async () => {
+    const localized: UpdateSummary = {
+      version: '9.9.9',
+      date: '2026-01-02T00:00:00Z',
+      body: 'English fallback',
+      notes: {
+        en: '# English notes\n\n- English detail',
+        zh: '# 中文更新说明\n\n- 中文细节',
+      },
+    }
+    await renderDesktop(localized)
+    await screen.findByText('New version v9.9.9')
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    const dialog = screen.getByRole('dialog')
+
+    expect(within(dialog).getByRole('heading', { name: 'English notes' })).toBeTruthy()
+    expect(within(dialog).getByText('English detail')).toBeTruthy()
+    expect(within(dialog).queryByText('中文细节')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch language' }))
+    expect(within(dialog).getByRole('heading', { name: '中文更新说明' })).toBeTruthy()
+    expect(within(dialog).getByText('中文细节')).toBeTruthy()
+    expect(within(dialog).queryByText('English detail')).toBeNull()
+    expect(within(dialog).getByText('更新说明')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '切换语言' }))
+    expect(within(dialog).getByRole('heading', { name: 'English notes' })).toBeTruthy()
+  })
+
+  it('falls back to the manifest notes when localized notes are absent', async () => {
+    await renderDesktop(V1)
+    await screen.findByText('New version v9.9.9')
+    fireEvent.click(screen.getByRole('button', { name: 'Switch language' }))
+    fireEvent.click(screen.getByRole('button', { name: '更新' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('Important fixes and improvements.')).toBeTruthy()
+    expect(within(dialog).getByText('更新说明')).toBeTruthy()
+  })
+
   it('stays quiet when the launch check fails and supports manual checks', async () => {
     mocks.isDesktop.mockReturnValue(true)
     mocks.checkForUpdate.mockRejectedValueOnce(new Error('offline'))

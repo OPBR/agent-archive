@@ -32,7 +32,10 @@ can be installed from inside the app.
    sidebar always shows the current version. If a newer version exists, the
    sidebar shows a **new version** card with the current and latest versions;
    choose **Update** to open the update dialog. The dialog shows the current
-   version, latest version, release date and release notes.
+   version, latest version, release date and release notes. Release notes come
+   from the manifest's per-version release notes and are shown in the app's
+   active language (English or Chinese); switching the language in the app
+   updates the notes immediately.
 3. Choose **Download and install**. The app downloads the package for your
    platform and verifies the Tauri update signature. The package URL comes from
    `latest.json`, so mirrored manifests download from the mirror.
@@ -117,6 +120,21 @@ see the error.
 The update signature may not match, the download may be incomplete, or the
 package type may not support in-app updates. Download the installer manually
 and install it over the current version.
+
+### macOS says the app is damaged after manual installation
+
+Unsigned macOS apps downloaded from the internet carry a quarantine flag, and
+Gatekeeper may report **“Agent Archive” is damaged and can’t be opened** until
+the flag is removed. Move the app to `/Applications` and run:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"
+```
+
+Then open the app again. Only do this for the app downloaded from the official
+release links. This is separate from the Tauri update signature; permanent
+removal of Gatekeeper warnings requires Apple Developer ID signing and
+notarization, which are planned.
 
 ### I use a `.deb` or `.rpm`
 

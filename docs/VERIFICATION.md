@@ -8,6 +8,44 @@ description: Dated checks for the desktop app, CLI, tooling, docs site and relea
 This file records what was actually run and observed, so claims in the README
 stay honest. Dates are local to the maintainer's machine.
 
+## 2026-12-15 — localized per-release update notes and macOS quarantine docs
+
+Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build
+Tools. No log content, personal paths or secrets are recorded here.
+
+| Area | Command / check | Result |
+|---|---|---|
+| Quality gate | `pnpm check` | pass; 145/145 Vitest tests in 16 files, lint, format, types and `versions:check` (`0.2.2`) |
+| Web build | `pnpm build` | pass; main JS 498.62 KB (158.44 KB gzip), CSS 17.84 KB (4.59 KB gzip), parser worker 21.73 KB |
+| Docs | `pnpm docs:build` | pass with dead-link checking; updated EN/ZH update, getting-started, FAQ, download and release-process pages build |
+| Rust | `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | pass; 12/12 tests |
+| Manifest dry run | `node scripts/updater-manifest.mjs --tag v0.2.2 --dry-run` | pass; version `0.2.2`, 15 platforms, 10 unique assets, `notes` equals `notes_i18n.en`, both notes fields start with the `docs/releases/v0.2.2.md` / `docs/zh/releases/v0.2.2.md` headings |
+
+Changed automated coverage:
+
+- `scripts/updater-manifest.test.mjs` asserts `notes_i18n` is emitted with both
+  languages, rejects incomplete localized notes, and reads both versioned
+  release-notes files while rejecting missing, mis-headed and invalid tags.
+- `src/lib/updateNotes.test.ts` covers raw-manifest `notes_i18n` parsing,
+  malformed/empty fields, active-language selection and English/body fallbacks.
+- `src/lib/updater.test.ts` asserts `checkForUpdate` keeps `notes_i18n` from
+  `rawJson`, closes the handle, and stays offline in the browser demo.
+- `src/App.test.tsx` asserts the update dialog renders localized Markdown notes,
+  switches notes immediately when the language toggle changes, and falls back
+  to the manifest `notes` field when localized notes are absent.
+- `scripts/mirror-release.test.mjs` asserts manifest rewriting preserves
+  `notes_i18n`.
+
+Not yet verified for this change:
+
+- A real in-app update prompt from a published v0.2.3 manifest showing Chinese
+  and English notes on the installed build; v0.2.2 is already published and its
+  manifest was not rewritten in this change.
+- Running the documented macOS `xattr` quarantine workaround on a physical Mac.
+  The user reported the **damaged** dialog for the unsigned v0.2.2 DMG; the
+  workaround and Apple Developer ID signing/notarization limitation are
+  documented but not executed on the maintainer's Windows machine.
+
 ## 2026-12-15 — v0.2.2 sample data removal
 
 Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build

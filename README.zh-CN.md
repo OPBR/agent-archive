@@ -35,8 +35,11 @@ Agent Archive 在本地读取这些记录，按项目分组，并让它们可以
 路径下；GitHub Releases 仍然是备用入口。
 
 当前安装包尚未签名，Windows SmartScreen 和 macOS Gatekeeper 会在首次启动时
-提示。Windows 选择 **更多信息 → 仍要运行**；macOS 右键选择 **打开**。代码签名
-与公证已在计划中。
+提示。Windows 选择 **更多信息 → 仍要运行**；macOS 右键选择 **打开**。如果
+macOS 提示应用已损坏，请执行
+`xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"` 清除隔离
+属性；详见[安装指南](https://archive.opbr.xyz/zh/guide/getting-started)。代码
+签名与公证已在计划中。
 
 ## 更新
 

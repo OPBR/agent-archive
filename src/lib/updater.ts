@@ -1,10 +1,12 @@
 import { check, type Update } from '@tauri-apps/plugin-updater'
 import { relaunch } from '@tauri-apps/plugin-process'
+import { localizedNotesFromManifest, type UpdateNotes } from './updateNotes'
 
 export type UpdateSummary = {
   version: string
   date?: string
   body?: string
+  notes?: UpdateNotes
 }
 
 export type UpdateProgress = {
@@ -23,7 +25,13 @@ export function isDesktop(): boolean {
 }
 
 function summarize(update: Update): UpdateSummary {
-  return { version: update.version, date: update.date, body: update.body }
+  const notes = localizedNotesFromManifest(update.rawJson)
+  return {
+    version: update.version,
+    date: update.date,
+    body: update.body,
+    ...(notes ? { notes } : {}),
+  }
 }
 
 async function closeQuietly(update: Update): Promise<void> {

@@ -123,6 +123,7 @@ function fixtureManifest() {
   return {
     version: '0.1.1',
     notes: 'release notes',
+    notes_i18n: { en: 'release notes', zh: '版本说明' },
     pub_date: '2026-12-12T12:00:00Z',
     platforms,
   }
@@ -176,6 +177,7 @@ describe('mirror-release helpers', () => {
     expect(Object.keys(rewritten.platforms)).toHaveLength(15)
     expect(rewritten.version).toBe(original.version)
     expect(rewritten.notes).toBe(original.notes)
+    expect(rewritten.notes_i18n).toEqual(original.notes_i18n)
     expect(rewritten.pub_date).toBe(original.pub_date)
     for (const [platform, entry] of Object.entries(rewritten.platforms)) {
       const originalEntry = original.platforms[platform]

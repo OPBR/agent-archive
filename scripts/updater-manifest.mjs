@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { buildUpdaterManifest, UPDATER_ARTIFACTS } from './lib/updater-manifest.mjs'
+import { buildUpdaterManifest, readReleaseNotes, UPDATER_ARTIFACTS } from './lib/updater-manifest.mjs'
 
 const REPO = process.env.GITHUB_REPOSITORY || 'OPBR/agent-archive'
 
@@ -28,7 +28,7 @@ function parseArgs(argv) {
 }
 
 function releaseInfo(tag) {
-  const raw = runGh(['release', 'view', tag, '--json', 'tagName,body,isDraft,assets'])
+  const raw = runGh(['release', 'view', tag, '--json', 'tagName,isDraft,assets'])
   const data = JSON.parse(raw)
   const assets = (data.assets || []).map((asset) => ({ ...asset, apiUrl: asset.apiUrl || asset.url }))
   return { ...data, assets }
@@ -52,9 +52,11 @@ function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-archive-manifest-'))
   try {
     const signatures = downloadSignatures(args.tag, dir)
+    const releaseNotes = readReleaseNotes(args.tag)
     const manifest = buildUpdaterManifest({
       tag: args.tag,
-      notes: release.body || '',
+      notes: releaseNotes.en,
+      notesI18n: releaseNotes,
       pubDate: new Date().toISOString(),
       assets: release.assets,
       signatures,
@@ -70,6 +72,8 @@ function main() {
       console.log(`# ${platformCount} platforms, ${uniqueUrls} unique updater assets (dry run)`)
       return
     }
+    const notesFile = path.join(process.cwd(), 'docs', 'releases', `${args.tag}.md`)
+    runGh(['release', 'edit', args.tag, '--notes-file', notesFile], { inherit: true })
     const file = path.join(dir, 'latest.json')
     fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`)
     runGh(['release', 'upload', args.tag, `${file}#latest.json`, '--clobber'], { inherit: true })
@@ -81,12 +85,16 @@ function main() {
     const uploaded = JSON.parse(fs.readFileSync(path.join(verifyDir, 'latest.json'), 'utf8'))
     if (
       uploaded.version !== manifest.version ||
+      uploaded.notes !== manifest.notes ||
+      JSON.stringify(uploaded.notes_i18n) !== JSON.stringify(manifest.notes_i18n) ||
       Object.keys(uploaded.platforms || {}).length !== platformCount ||
       new Set(Object.values(uploaded.platforms || {}).map((entry) => entry.url)).size !== uniqueUrls
     ) {
       throw new Error('uploaded latest.json does not match the generated manifest')
     }
-    console.log(`Uploaded ${REPO} ${args.tag} latest.json: ${platformCount} platforms, ${uniqueUrls} unique assets`)
+    console.log(
+      `Uploaded ${REPO} ${args.tag} latest.json: ${platformCount} platforms, ${uniqueUrls} unique assets, notes en/zh`,
+    )
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }

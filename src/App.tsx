@@ -21,6 +21,7 @@ import { renderMarkdown } from './lib/markdown'
 import { createT, detectLang, localeFor, persistLang, type Lang, type TFunc } from './lib/i18n'
 import { checkForUpdate, installUpdate, isDesktop, type UpdateSummary } from './lib/updater'
 import { canDismissUpdate, initialUpdateFlow, isUpdateBusy, updateFlowReducer } from './lib/updateFlow'
+import { selectUpdateNotes } from './lib/updateNotes'
 import { APP_VERSION } from './lib/version'
 import { setTrayLocale } from './lib/tray'
 import { isWindowsDesktop } from './lib/window'
@@ -984,6 +985,7 @@ export default function App() {
         : undefined
   const latestVersion =
     dialogSummary?.version ?? (updateFlow.dialog.kind === 'up-to-date' ? APP_VERSION : updateFlow.hint?.version)
+  const dialogNotes = selectUpdateNotes(dialogSummary, lang)
 
   const renderUpdateBody = () => {
     switch (updateFlow.dialog.kind) {
@@ -1016,10 +1018,14 @@ export default function App() {
                 {t('updatePublished', { date: formatDate(updateFlow.dialog.summary.date, locale) })}
               </p>
             )}
-            {updateFlow.dialog.summary.body && (
+            {dialogNotes && (
               <>
                 <p className="update-meta update-notes-label">{t('updateNotes')}</p>
-                <div className="update-notes">{updateFlow.dialog.summary.body}</div>
+                <div
+                  className="update-notes"
+                  // Release notes are Markdown from latest.json; sanitize before injecting.
+                  dangerouslySetInnerHTML={{ __html: renderMarkdown(dialogNotes) }}
+                />
               </>
             )}
             <div className="update-actions">

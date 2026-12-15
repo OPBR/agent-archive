@@ -10,7 +10,10 @@ GitHub Release 资产完全一致；镜像用于提升下载速度和稳定性�
 仍然是备用入口。
 
 当前版本为 **v0.2.2**。安装包尚未签名，Windows SmartScreen 和 macOS
-Gatekeeper 会在首次启动时提示。
+Gatekeeper 会在首次启动时提示。如果 macOS 提示 Agent Archive 已损坏，请把
+应用移到 `/Applications`，并用
+`xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"` 清除隔离
+属性；详见[快速开始](/zh/guide/getting-started#安装)。
 
 ## 安装包
 

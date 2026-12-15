@@ -103,6 +103,18 @@ Current builds are unsigned, so SmartScreen and Gatekeeper do not recognize the
 publisher yet. The warning is expected. Signing and notarization are planned;
 see [Releasing](https://github.com/OPBR/agent-archive/blob/main/docs/RELEASING.md).
 
+On macOS, unsigned apps downloaded from the internet also carry a quarantine
+flag, which can make Gatekeeper report **“Agent Archive” is damaged and can’t be
+opened** instead of offering **Open Anyway**. This is a quarantine/signing
+warning, not a corrupted download. Move the app to `/Applications`, run the
+command below, and open it again:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"
+```
+
+Only clear the flag for the app you downloaded from the official release links.
+
 ## Is Cursor's state.vscdb supported?
 
 Not in v0.1. Reading that live database safely requires a copy-on-read

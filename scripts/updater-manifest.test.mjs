@@ -1,5 +1,8 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { buildUpdaterManifest, UPDATER_ARTIFACTS } from './lib/updater-manifest.mjs'
+import { buildUpdaterManifest, readReleaseNotes, UPDATER_ARTIFACTS } from './lib/updater-manifest.mjs'
 
 const TAG = 'v0.2.2'
 
@@ -37,6 +40,7 @@ describe('updater manifest', () => {
     const manifest = buildUpdaterManifest({
       tag: TAG,
       notes: 'Release notes',
+      notesI18n: { en: 'English notes\n', zh: '中文更新说明\n' },
       pubDate: '2026-12-15T00:00:00.000Z',
       assets,
       signatures,
@@ -44,6 +48,7 @@ describe('updater manifest', () => {
     const expectedPlatforms = UPDATER_ARTIFACTS.reduce((count, item) => count + item.platforms.length, 0)
     expect(manifest.version).toBe('0.2.2')
     expect(manifest.notes).toBe('Release notes')
+    expect(manifest.notes_i18n).toEqual({ en: 'English notes', zh: '中文更新说明' })
     expect(manifest.pub_date).toBe('2026-12-15T00:00:00.000Z')
     expect(Object.keys(manifest.platforms)).toHaveLength(expectedPlatforms)
     expect(new Set(Object.values(manifest.platforms).map((entry) => entry.url)).size).toBe(ARTIFACT_NAMES.length)
@@ -78,6 +83,40 @@ describe('updater manifest', () => {
         signatures: new Map(),
       }),
     ).toThrow(/missing signature/)
+  })
+
+  it('rejects incomplete localized notes', () => {
+    const { assets, signatures } = fixture()
+    expect(() =>
+      buildUpdaterManifest({
+        tag: TAG,
+        notes: 'Release notes',
+        notesI18n: { en: 'English only' },
+        pubDate: '2026-12-15T00:00:00.000Z',
+        assets,
+        signatures,
+      }),
+    ).toThrow(/missing zh localized update notes/)
+  })
+
+  it('reads version-specific English and Chinese release notes', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-archive-notes-'))
+    try {
+      fs.mkdirSync(path.join(root, 'docs', 'releases'), { recursive: true })
+      fs.mkdirSync(path.join(root, 'docs', 'zh', 'releases'), { recursive: true })
+      fs.writeFileSync(path.join(root, 'docs', 'releases', 'v9.9.9.md'), '# Agent Archive v9.9.9\n\nEnglish body\n')
+      fs.writeFileSync(path.join(root, 'docs', 'zh', 'releases', 'v9.9.9.md'), '# Agent Archive v9.9.9\n\n中文内容\n')
+      expect(readReleaseNotes('v9.9.9', root)).toEqual({
+        en: '# Agent Archive v9.9.9\n\nEnglish body',
+        zh: '# Agent Archive v9.9.9\n\n中文内容',
+      })
+      expect(() => readReleaseNotes('v9.9.10', root)).toThrow(/missing en release notes/)
+      fs.writeFileSync(path.join(root, 'docs', 'zh', 'releases', 'v9.9.9.md'), '# Wrong heading\n\n中文内容\n')
+      expect(() => readReleaseNotes('v9.9.9', root)).toThrow(/must start with "# Agent Archive v9.9.9"/)
+      expect(() => readReleaseNotes('latest', root)).toThrow(/invalid release tag/)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('rejects duplicate artifacts and non-API asset URLs', () => {

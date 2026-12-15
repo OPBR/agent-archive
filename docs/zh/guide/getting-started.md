@@ -26,8 +26,16 @@ GitHub Releases 备用链接。具体资产见
 提示风险。
 
 - **Windows**：选择 **更多信息 → 仍要运行**。
-- **macOS**：右键点击应用并选择 **打开**，或在 **系统设置 → 隐私与安全性**
-  中选择 **仍要打开**。
+- **macOS**：如果需要，右键点击应用并选择 **打开**，或在
+  **系统设置 → 隐私与安全性** 中选择 **仍要打开**。如果系统提示
+  **“Agent Archive”已损坏，无法打开**，请先把应用移到 `/Applications`，
+  清除隔离属性后再打开：
+
+  ```bash
+  xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"
+  ```
+
+  请只对从官方发布链接下载的安装包执行该命令。
 :::
 
 ## 更新

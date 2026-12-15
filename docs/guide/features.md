@@ -90,8 +90,9 @@ first and GitHub as fallback. v0.2.0 and later check the
 manifest once, silently, at every launch and keep the manual **Check for
 updates** action. The sidebar always shows the current version; when a newer
 version exists, it shows a card with the current and latest versions and an
-**Update** button. The dialog shows both versions, release notes and
-progress, and installing still requires **Download and install**. Update
+**Update** button. The dialog shows both versions, version-specific release
+notes in the active UI language and progress, and installing still requires
+**Download and install**. Update
 packages are signed and verified before installation. The app does not poll
 on a timer, never downloads without consent, and the browser demo and CLI
 never check for updates. Linux `deb`/`rpm` packages are updated through the

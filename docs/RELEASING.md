@@ -18,8 +18,11 @@ The version must match in three files:
 
 1. Update `CHANGELOG.md` under `## [Unreleased]`; move entries into a new
    `## [x.y.z] - YYYY-MM-DD` section and add the compare/release links.
-2. Write `docs/releases/vX.Y.Z.md`. This file is both the public release-notes
-   page and the body used for the GitHub Release, so keep it free of
+2. Write `docs/releases/vX.Y.Z.md` and the matching
+   `docs/zh/releases/vX.Y.Z.md`. Both pages start with
+   `# Agent Archive vX.Y.Z`; the English page becomes the GitHub Release body
+   and `latest.json` `notes` fallback, while both pages are embedded as
+   `latest.json` `notes_i18n` for the in-app update dialog. Keep them free of
    VitePress-only containers and use absolute links. Add the Chinese page,
    both sidebars and a pair in `docs/.vitepress/i18n-routes.ts`; that map
    drives both the language switcher and the browser-language auto-redirect.
@@ -39,15 +42,22 @@ The version must match in three files:
 7. Push the commit and tag. `.github/workflows/release.yml` builds the
    installers, uploads them to a **draft** GitHub Release, and uses the app
    version for the release name. It also signs and uploads the updater
-   packages, their `.sig` files and `latest.json`. The job fails early if the
-   signing secrets are missing.
-8. Confirm the `mirror-assets` job succeeded. It uploads versioned assets to
-   R2 and HEAD-verifies them, but does not publish the root manifest or the
+   packages and their `.sig` files, but leaves `latest.json` to the
+   `mirror-assets` job so parallel builds cannot race. The job fails early if
+   the signing secrets are missing.
+8. Confirm the `mirror-assets` job succeeded. It runs
+   `scripts/updater-manifest.mjs --tag "$TAG"`, which replaces the draft
+   release body with `docs/releases/vX.Y.Z.md`, builds one verified
+   `latest.json` with `notes` and `notes_i18n` from both release-notes pages,
+   uploads it, and checks the uploaded copy. It also uploads versioned assets
+   to R2 and HEAD-verifies them, but does not publish the root manifest or the
    stable aliases while the release is a draft.
 9. Download and inspect the assets, including `latest.json` and every
-   signature. Apply the final notes:
+   signature. Confirm the draft release body contains the version-specific
+   notes and that `latest.json` has `notes_i18n.en` and `notes_i18n.zh`; if
+   the notes need a manual fix, update both docs pages and regenerate with:
    ```bash
-   gh release edit vX.Y.Z --notes-file docs/releases/vX.Y.Z.md
+   node scripts/updater-manifest.mjs --tag vX.Y.Z
    ```
 10. Only after the notes and assets are correct:
     ```bash
@@ -108,16 +118,26 @@ key and its password are GitHub Actions secrets:
 - `TAURI_SIGNING_PRIVATE_KEY`
 - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
 
-`release.yml` passes both to `tauri-action` and enables
-`uploadUpdaterJson: true` with `updaterJsonPreferNsis: true`. The action
-uploads the platform update packages, their `.sig` files, and `latest.json`.
+`release.yml` passes both to `tauri-action` and sets
+`uploadUpdaterJson: false` so parallel build jobs do not race while rewriting
+`latest.json`. Each job uploads its signed update packages and `.sig` files;
+the single `mirror-assets` job then runs
+`node scripts/updater-manifest.mjs --tag "$TAG"`. That script requires both
+`docs/releases/vX.Y.Z.md` and `docs/zh/releases/vX.Y.Z.md`, updates the GitHub
+Release body from the English page, builds `latest.json` with 15 platform
+entries, `notes` (English fallback), and `notes_i18n` (`en` and `zh`), uploads
+it, and verifies the uploaded manifest. The app reads `notes_i18n` from the raw
+update metadata and displays the notes in the active UI language.
 
 Before publishing a release:
 
-1. Confirm `latest.json` exists in the draft release assets.
-2. Confirm every supported platform has an entry and a non-empty signature.
-3. Confirm each `url` downloads successfully.
-4. Do not publish a release with a missing platform entry; `latest.json`
+1. Confirm the draft release body is the version's English release notes.
+2. Confirm `latest.json` exists in the draft release assets.
+3. Confirm every supported platform has an entry and a non-empty signature.
+4. Confirm `notes_i18n.en`, `notes_i18n.zh`, and `notes` are version-specific
+   and not empty.
+5. Confirm each `url` downloads successfully.
+6. Do not publish a release with a missing platform entry; `latest.json`
    validation can fail for every user.
 
 v0.1.0 has no updater. v0.1.1 is the first version that can update itself;
@@ -214,7 +234,8 @@ curl -fsSI -H 'Accept: application/octet-stream' \
 curl -fsSI 'https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe'
 ```
 
-- The manifest version matches the tag and every URL starts with
+- The manifest version matches the tag, `notes_i18n.en` and `notes_i18n.zh`
+  are the current release's notes, and every URL starts with
   `https://dl.opbr.xyz/agent-archive/releases/<tag>/`.
 - Every unique manifest URL returns 200/206 with the expected size.
 - All ten stable aliases exist; `.sig` files have non-empty signatures.
