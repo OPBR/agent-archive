@@ -1,14 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { AGENTS, type AgentId, type AgentSession, type SessionSummary, type SourceFile } from './lib/types'
-import {
-  PARSER_VERSION,
-  SAMPLE_SUMMARIES,
-  mergeSummaries,
-  reconcile,
-  searchableText,
-  sessionToSummary,
-} from './lib/cache'
+import { PARSER_VERSION, mergeSummaries, reconcile, searchableText, sessionToSummary } from './lib/cache'
 import {
   cacheSessions,
   listLogFiles,
@@ -23,10 +16,8 @@ import {
 } from './lib/backend'
 import { createParsePool, type ParsePool } from './lib/parsePool'
 import { chipAgents } from './lib/agentFilters'
-import { searchSessions } from './lib/search'
 import { exportFileName, exportFileNames, indexMarkdown, sessionToMarkdown } from './lib/export'
 import { renderMarkdown } from './lib/markdown'
-import { SAMPLE_SESSIONS } from './sample'
 import { createT, detectLang, localeFor, persistLang, type Lang, type TFunc } from './lib/i18n'
 import { checkForUpdate, installUpdate, isDesktop, type UpdateSummary } from './lib/updater'
 import { canDismissUpdate, initialUpdateFlow, isUpdateBusy, updateFlowReducer } from './lib/updateFlow'
@@ -38,15 +29,11 @@ import { AgentIcon } from './components/AgentIcon'
 import { TitleBar } from './components/TitleBar'
 import './styles.css'
 
-type Mode = 'sample' | 'real'
-
 type ScanStatus =
   | { kind: 'scanning'; done: number; total: number }
   | { kind: 'done'; sessions: number; files: number; skipped: number }
   | { kind: 'error'; error: string }
   | null
-
-type ExportTarget = { kind: 'download' } | { kind: 'dir'; dir: string }
 
 interface ResultView {
   key: string
@@ -58,22 +45,11 @@ interface ResultView {
   agent: AgentId
 }
 
-const SAMPLE_BY_ID = new Map(SAMPLE_SESSIONS.map((s) => [s.id, s]))
 const MAX_LOADED_SESSIONS = 8
 const AGENT_IDS = Object.keys(AGENTS) as AgentId[]
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-async function downloadText(filename: string, text: string) {
-  const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
 }
 
 const DATE_FORMATTERS = new Map<string, Intl.DateTimeFormat>()
@@ -294,7 +270,6 @@ function ExportProgressNotice({ store, t }: { store: ExportProgressStore; t: TFu
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(detectLang)
-  const [mode, setMode] = useState<Mode>('sample')
   /** Cached session summaries: the sidebar renders from these, never from full messages. */
   const [summaries, setSummaries] = useState<SessionSummary[]>([])
   /** Full conversations loaded on demand, most recent last (LRU). */
@@ -304,8 +279,7 @@ export default function App() {
   // Agents whose log files exist on this machine. `null` means "not scanned
   // yet", which is different from "scanned and found nothing" (empty set).
   const [detectedAgents, setDetectedAgents] = useState<Set<AgentId> | null>(null)
-  const [sampleSelectedId] = useState<string | null>(SAMPLE_SESSIONS[0]?.id ?? null)
-  const [selectedId, setSelectedId] = useState<string | null>(sampleSelectedId)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [remoteHits, setRemoteHits] = useState<MessageHit[]>([])
   const [searching, setSearching] = useState(false)
@@ -369,33 +343,23 @@ export default function App() {
     [],
   )
 
-  const summaryList = useMemo(() => (mode === 'real' ? summaries : SAMPLE_SUMMARIES), [mode, summaries])
+  const selectedSummary = useMemo(() => summaries.find((s) => s.id === selectedId) ?? null, [summaries, selectedId])
 
-  const selectedSummary = useMemo(() => summaryList.find((s) => s.id === selectedId) ?? null, [summaryList, selectedId])
+  const selectedSession = useMemo(
+    () => (selectedId ? (loadedSessions.get(selectedId) ?? null) : null),
+    [selectedId, loadedSessions],
+  )
 
-  const selectedSession = useMemo(() => {
-    if (!selectedId) return null
-    if (mode === 'real') return loadedSessions.get(selectedId) ?? null
-    return SAMPLE_BY_ID.get(selectedId) ?? null
-  }, [mode, selectedId, loadedSessions])
-
-  // In sample mode, treat the agents represented in the demo as "present" so
-  // the chips stay explorable in the web demo. Real mode uses what the scan
-  // actually found; agents with no local logs are dimmed.
+  // Union of discovered files and cached summaries: sources with zero
+  // sessions still count as detected, and cached rows keep their chip
+  // visible until a background re-parse finishes.
   const availableAgents = useMemo(() => {
-    if (mode === 'sample') return new Set<AgentId>(SAMPLE_SESSIONS.map((s) => s.agent))
-    // Union of discovered files and cached summaries: sources with zero
-    // sessions still count as detected, and cached rows keep their chip
-    // visible until a background re-parse finishes.
     const agents = new Set<AgentId>(detectedAgents ?? [])
     for (const summary of summaries) agents.add(summary.agent)
     return agents
-  }, [mode, detectedAgents, summaries])
+  }, [detectedAgents, summaries])
 
-  const chipIds = useMemo(
-    () => chipAgents(mode, detectedAgents, agentFilter, AGENT_IDS),
-    [mode, detectedAgents, agentFilter],
-  )
+  const chipIds = useMemo(() => chipAgents(detectedAgents, agentFilter, AGENT_IDS), [detectedAgents, agentFilter])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -439,8 +403,8 @@ export default function App() {
   // Export all always means every session in the active data set, even when
   // an agent chip is narrowing the sidebar list.
   const orderedSessions = useMemo(
-    () => [...summaryList].toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    [summaryList],
+    () => [...summaries].toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [summaries],
   )
 
   const filtered = useMemo(() => {
@@ -462,7 +426,7 @@ export default function App() {
   // typing never blocks the UI or shows results for an older query.
   useEffect(() => {
     const q = query.trim()
-    if (mode !== 'real' || !q || !isDesktop()) return
+    if (!q || !isDesktop()) return
     let cancelled = false
     const timer = window.setTimeout(() => {
       setSearching(true)
@@ -483,16 +447,11 @@ export default function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [query, mode])
+  }, [query])
 
-  const sampleHits = useMemo(
-    () => (mode === 'sample' && query.trim() ? searchSessions(SAMPLE_SESSIONS, query.trim()) : []),
-    [mode, query],
-  )
-
-  const results = useMemo<ResultView[]>(() => {
-    if (mode === 'real') {
-      return remoteHits.map((h) => ({
+  const results = useMemo<ResultView[]>(
+    () =>
+      remoteHits.map((h) => ({
         key: `${h.sessionId}:${h.messageId}:${h.messageIndex}`,
         sessionId: h.sessionId,
         messageId: h.messageId,
@@ -500,21 +459,9 @@ export default function App() {
         snippet: h.snippet,
         title: h.title,
         agent: h.agent,
-      }))
-    }
-    return sampleHits.map((h) => {
-      const session = SAMPLE_BY_ID.get(h.sessionId)
-      return {
-        key: `${h.sessionId}:${h.messageId}:${h.messageIndex}`,
-        sessionId: h.sessionId,
-        messageId: h.messageId,
-        messageIndex: h.messageIndex,
-        snippet: h.snippet,
-        title: session?.title ?? '',
-        agent: session?.agent ?? 'claude-code',
-      }
-    })
-  }, [mode, remoteHits, sampleHits])
+      })),
+    [remoteHits],
+  )
 
   /**
    * Load summaries from the SQLite cache, then re-parse only changed sources.
@@ -539,13 +486,12 @@ export default function App() {
 
         if (files.length === 0) {
           setSummaries([])
-          setMode('sample')
-          setSelectedId(sampleSelectedId)
+          setLoadedSessions(new Map())
+          setSelectedId(null)
           setScanStatus(null)
           return
         }
 
-        setMode('real')
         const reconciled = reconcile(files, snapshot.summaries, snapshot.sources)
         const initial = reconciled.visible
         const dirty = force ? files : reconciled.dirty
@@ -695,7 +641,7 @@ export default function App() {
         setScanStatus({ kind: 'error', error: e instanceof Error ? e.message : String(e) })
       }
     },
-    [getPool, sampleSelectedId],
+    [getPool],
   )
 
   // Real data first: load the cache, then re-parse only changed sources.
@@ -708,7 +654,7 @@ export default function App() {
   // Load a conversation only when it is selected. Requests are tokenized so a
   // fast selection change cannot overwrite the current session.
   useEffect(() => {
-    if (mode !== 'real' || !selectedId || !selectedSummary) return
+    if (!selectedId || !selectedSummary) return
     if (loadedSessions.has(selectedId)) return
     if (loadingRef.current === selectedId) return
     loadingRef.current = selectedId
@@ -738,11 +684,10 @@ export default function App() {
         }
       }
     })()
-  }, [mode, selectedId, selectedSummary, loadedSessions, getPool])
+  }, [selectedId, selectedSummary, loadedSessions, getPool])
 
   const ensureSession = useCallback(
     async (summary: SessionSummary, opts?: { remember?: boolean }): Promise<AgentSession | null> => {
-      if (mode === 'sample') return SAMPLE_BY_ID.get(summary.id) ?? null
       const cached = loadedRef.current.get(summary.id)
       if (cached) return cached
       const text = await readLogFile(summary.filePath)
@@ -760,7 +705,7 @@ export default function App() {
       }
       return result.session
     },
-    [mode, getPool],
+    [getPool],
   )
 
   const beginExport = useCallback(() => {
@@ -781,13 +726,12 @@ export default function App() {
   }, [t])
 
   const exportSession = useCallback(
-    async (summary: SessionSummary, target: ExportTarget, fileName?: string): Promise<string | null> => {
+    async (summary: SessionSummary, dir: string, fileName?: string): Promise<string | null> => {
       const session = await ensureSession(summary, { remember: false })
       if (!session) return null
       const file = fileName ?? exportFileName(session)
       const markdown = sessionToMarkdown(session, { includeToolCalls: includeTools, includeThinking: false })
-      if (target.kind === 'dir') await writeExport(target.dir, file, markdown)
-      else downloadText(file, markdown)
+      await writeExport(dir, file, markdown)
       return file
     },
     [ensureSession, includeTools],
@@ -795,18 +739,14 @@ export default function App() {
 
   const exportOne = useCallback(
     async (summary: SessionSummary) => {
-      if (!beginExport()) return
+      if (!isDesktop() || !beginExport()) return
       setExportError(null)
       setExportNotice(null)
       try {
-        if (isDesktop()) {
-          const dir = await pickExportDir()
-          if (!dir) return
-          const file = await exportSession(summary, { kind: 'dir', dir })
-          if (file) setExportNotice(t('exportOneDone', { file, dir }))
-        } else {
-          await exportSession(summary, { kind: 'download' })
-        }
+        const dir = await pickExportDir()
+        if (!dir) return
+        const file = await exportSession(summary, dir)
+        if (file) setExportNotice(t('exportOneDone', { file, dir }))
       } catch (e) {
         setExportError(errorMessage(e))
       } finally {
@@ -817,26 +757,19 @@ export default function App() {
   )
 
   const exportAll = useCallback(async () => {
-    if (orderedSessions.length === 0 || !beginExport()) return
+    if (!isDesktop() || orderedSessions.length === 0 || !beginExport()) return
     setExportError(null)
     setExportNotice(null)
     const total = orderedSessions.length
     const files = exportFileNames(orderedSessions)
     try {
-      let target: ExportTarget
-      if (isDesktop()) {
-        const dir = await pickExportDir()
-        if (!dir) return
-        try {
-          await writeExport(dir, 'index.md', indexMarkdown(orderedSessions, files))
-        } catch (e) {
-          setExportError(errorMessage(e))
-          return
-        }
-        target = { kind: 'dir', dir }
-      } else {
-        downloadText('index.md', indexMarkdown(orderedSessions, files))
-        target = { kind: 'download' }
+      const dir = await pickExportDir()
+      if (!dir) return
+      try {
+        await writeExport(dir, 'index.md', indexMarkdown(orderedSessions, files))
+      } catch (e) {
+        setExportError(errorMessage(e))
+        return
       }
       progressStore.set({ done: 0, total })
       let done = 0
@@ -858,7 +791,7 @@ export default function App() {
           const summary = orderedSessions[index]
           if (!summary) continue
           try {
-            const file = await exportSession(summary, target, files[index])
+            const file = await exportSession(summary, dir, files[index])
             if (file) exported++
             else skipped++
           } catch (e) {
@@ -876,25 +809,14 @@ export default function App() {
         const problem = failed ?? (skipped > 0 ? t('exportSkipped', { n: skipped }) : null)
         if (problem) {
           setExportError((current) => current ?? problem)
-        } else if (exported > 0 && target.kind === 'dir') {
-          setExportNotice(t('exportAllDone', { n: exported, dir: target.dir }))
+        } else if (exported > 0) {
+          setExportNotice(t('exportAllDone', { n: exported, dir }))
         }
       }
     } finally {
       endExport()
     }
   }, [beginExport, endExport, exportSession, orderedSessions, pickExportDir, progressStore, t])
-
-  const showSamples = () => {
-    setMode('sample')
-    setSelectedId(sampleSelectedId)
-    setJumpTo(null)
-  }
-  const showReal = () => {
-    setMode('real')
-    setSelectedId(summaries[0]?.id ?? null)
-    setJumpTo(null)
-  }
 
   const selectSession = useCallback((id: string) => {
     setSelectedId(id)
@@ -1026,8 +948,8 @@ export default function App() {
     setLoadError(null)
   }
 
-  const totalMessages = summaryList.reduce((n, s) => n + s.messageCount, 0)
-  const codeBlocks = summaryList.reduce((n, s) => n + s.codeBlockCount, 0)
+  const totalMessages = summaries.reduce((n, s) => n + s.messageCount, 0)
+  const codeBlocks = summaries.reduce((n, s) => n + s.codeBlockCount, 0)
   const scanning = scanStatus?.kind === 'scanning'
 
   const statusNotice = (() => {
@@ -1238,7 +1160,6 @@ export default function App() {
                           {AGENTS[s.agent].short}
                         </span>
                         {formatDate(s.updatedAt, locale)} · {t('msgs', { n: s.messageCount })}
-                        {mode === 'sample' && <span className="badge badge-sample">{t('sampleBadge')}</span>}
                       </span>
                     </button>
                   ))}
@@ -1248,16 +1169,6 @@ export default function App() {
             {filtered.length === 0 && !query.trim() && <p className="list-note">{t('noSessions')}</p>}
           </div>
           <div className="sidebar-footer">
-            {mode === 'real' && (
-              <button className="linklike" onClick={showSamples}>
-                {t('loadSample')}
-              </button>
-            )}
-            {mode === 'sample' && summaries.length > 0 && (
-              <button className="linklike" onClick={showReal}>
-                {t('backToReal')}
-              </button>
-            )}
             <div className="sidebar-meta">
               <span className="version-label">v{APP_VERSION}</span>
               <button
@@ -1321,7 +1232,7 @@ export default function App() {
               disabled={scanning || !isDesktop()}
               title={isDesktop() ? undefined : t('webDemo')}
             >
-              {mode === 'real' ? t('rescan') : t('scan')}
+              {detectedAgents === null ? t('scan') : t('rescan')}
             </button>
             <button
               className="btn"
@@ -1339,12 +1250,9 @@ export default function App() {
             </button>
           </div>
 
-          {mode === 'sample' && (
-            <div className="notice">
-              <strong>{t('sampleNoticeStrong')}</strong> {t('sampleNotice')}{' '}
-              {isDesktop() ? t('sampleHint') : t('webDemo')}
-              <span className="kbd-hint"> · {t('shortcuts')}</span>
-            </div>
+          {!isDesktop() && <div className="notice">{t('webDemo')}</div>}
+          {isDesktop() && detectedAgents !== null && detectedAgents.size === 0 && summaries.length === 0 && (
+            <div className="notice real">{t('noRealFound')}</div>
           )}
           {statusNotice}
           <ExportProgressNotice store={progressStore} t={t} />
@@ -1388,7 +1296,7 @@ export default function App() {
                 <p>{t('emptyBody')}</p>
                 <div className="stats">
                   <div className="stat">
-                    <b>{summaryList.length}</b>
+                    <b>{summaries.length}</b>
                     <span>{t('statsSessions')}</span>
                   </div>
                   <div className="stat">
@@ -1400,13 +1308,10 @@ export default function App() {
                     <span>{t('statsCodeBlocks')}</span>
                   </div>
                   <div className="stat">
-                    <b>{new Set(summaryList.map((s) => s.project)).size}</b>
+                    <b>{new Set(summaries.map((s) => s.project)).size}</b>
                     <span>{t('statsProjects')}</span>
                   </div>
                 </div>
-                <button className="btn primary" onClick={() => void scanReal(true)} disabled={scanning || !isDesktop()}>
-                  {t('scan')}
-                </button>
               </div>
             ) : (
               <div className="conversation">

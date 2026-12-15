@@ -123,6 +123,83 @@ function setupRealFile(session: AgentSession) {
   mockParseSession(session)
 }
 
+function setupRealFiles(sessions: AgentSession[]) {
+  mocks.listLogFiles.mockResolvedValue(
+    sessions.map((session, index) => ({
+      agent: session.agent,
+      path: session.filePath,
+      stamp: `f:${index + 1}:2`,
+    })),
+  )
+  mocks.loadCacheSnapshot.mockResolvedValue({ summaries: [], sources: [] })
+  mocks.readLogFile.mockImplementation(async (path: string) => path)
+  mocks.parse.mockImplementation(async (task: unknown) => {
+    const filePath = (task as { filePath?: string }).filePath
+    const session = sessions.find((candidate) => candidate.filePath === filePath) ?? null
+    return { session, warnings: [], skippedLines: 0 }
+  })
+}
+
+function makeFixtureSession(
+  id: string,
+  agent: AgentSession['agent'],
+  title: string,
+  project: string,
+  updatedAt: string,
+): AgentSession {
+  return {
+    ...makeSession(id, 2, title),
+    agent,
+    project,
+    cwd: `/work/${project}`,
+    startedAt: updatedAt,
+    updatedAt,
+    filePath: `/logs/${id}.jsonl`,
+  }
+}
+
+function makeFixtureSessions(): AgentSession[] {
+  const claude = makeFixtureSession(
+    'claude-auth',
+    'claude-code',
+    'Refactor auth middleware to use httpOnly cookies',
+    'shop-api',
+    '2026-12-08T10:41:00.000Z',
+  )
+  claude.messages = [
+    { id: 'claude-auth-m1', role: 'user', text: 'Move the JWT into httpOnly cookies.', codeBlocks: [] },
+    { id: 'claude-auth-m2', role: 'assistant', text: 'Updated the login handler.', codeBlocks: [] },
+    {
+      id: 'claude-auth-m3',
+      role: 'tool',
+      text: '',
+      toolName: 'Read',
+      toolInput: '{"file_path":"src/auth/login.ts"}',
+      codeBlocks: [],
+    },
+  ]
+  claude.messageCount = 3
+  claude.userMessageCount = 1
+  return [
+    claude,
+    makeFixtureSession(
+      'codex-429',
+      'codex',
+      'Fix 429s from the payment API under load',
+      'shop-api',
+      '2026-12-07T15:20:00.000Z',
+    ),
+    makeFixtureSession(
+      'cursor-pricing',
+      'cursor',
+      'Build the pricing page for the new checkout flow',
+      'shop-web',
+      '2026-12-06T12:00:00.000Z',
+    ),
+    makeFixtureSession('antigravity-docs', 'antigravity', 'Generate API docs', 'docs', '2026-12-05T09:00:00.000Z'),
+  ]
+}
+
 async function renderApp() {
   const utils = render(<App />)
   await act(async () => {
@@ -138,6 +215,16 @@ async function renderDesktop(initial: UpdateSummary | null = null) {
   const utils = await renderApp()
   await waitFor(() => expect(mocks.checkForUpdate).toHaveBeenCalledTimes(1))
   await waitFor(() => expect(mocks.listLogFiles).toHaveBeenCalled())
+  return utils
+}
+
+async function renderDesktopWithSessions(sessions: AgentSession[]) {
+  setupRealFiles(sessions)
+  const utils = await renderDesktop(null)
+  await waitFor(() => expect(document.querySelectorAll('.session-item').length).toBe(sessions.length))
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Export this session' }) as HTMLButtonElement).disabled).toBe(false),
+  )
   return utils
 }
 
@@ -188,60 +275,36 @@ afterEach(() => {
 })
 
 describe('App in browser demo mode', () => {
-  it('renders samples, exposes the version and disables desktop-only actions', async () => {
+  it('shows an empty state without sample data and disables desktop-only actions', async () => {
     await renderApp()
-    expect(screen.getAllByText('Refactor auth middleware to use httpOnly cookies').length).toBeGreaterThan(0)
+    expect(screen.getByText('Your agent history, in one place.')).toBeTruthy()
+    expect(screen.getByText(/Web demo: browsers cannot read/)).toBeTruthy()
+    expect(screen.getByText('No sessions yet.')).toBeTruthy()
+    expect(screen.queryByText('Refactor auth middleware to use httpOnly cookies')).toBeNull()
+    expect(screen.queryByText(/Load sample data|Back to real data/)).toBeNull()
     expect(screen.getByText(`v${APP_VERSION}`)).toBeTruthy()
     const updateButton = screen.getByRole('button', { name: 'Check for updates' })
     expect((updateButton as HTMLButtonElement).disabled).toBe(true)
     expect(updateButton.getAttribute('title')).toBe('Updates are available in the desktop app.')
-    const scanButton = screen.getByRole('button', { name: 'Scan my machine' })
-    expect((scanButton as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Scan my machine' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Export all (.md)' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Export this session' }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.queryByRole('button', { name: 'Minimize' })).toBeNull()
     expect(mocks.checkForUpdate).not.toHaveBeenCalled()
+    expect(mocks.listLogFiles).not.toHaveBeenCalled()
     expect(mocks.setTrayLocale).toHaveBeenCalledWith('en')
   })
 
-  it('filters by search, opens hits, and clears with Escape', async () => {
+  it('reports no matches and clears search with Escape', async () => {
     await renderApp()
     const search = screen.getByRole('textbox', { name: 'Search sessions' })
-    fireEvent.change(search, { target: { value: 'exponential backoff' } })
-    expect(screen.getByText(/for “exponential backoff”/)).toBeTruthy()
-    const hit = screen
-      .getAllByRole('button')
-      .find((button) => button.classList.contains('session-item') && button.textContent?.includes('429s'))
-    expect(hit).toBeTruthy()
-    fireEvent.click(hit!)
-    expect(screen.getByRole('heading', { level: 2, name: 'Fix 429s from the payment API under load' })).toBeTruthy()
-    expect((search as HTMLInputElement).value).toBe('')
-
-    fireEvent.change(search, { target: { value: 'no-such-phrase-xyz' } })
+    fireEvent.change(search, { target: { value: 'httpOnly cookies' } })
+    expect(screen.getByText(/for “httpOnly cookies”/)).toBeTruthy()
     expect(screen.getByText(/No matches/)).toBeTruthy()
     fireEvent.keyDown(search, { key: 'Escape' })
-    expect((search as HTMLInputElement).value).toBe('no-such-phrase-xyz')
+    expect((search as HTMLInputElement).value).toBe('httpOnly cookies')
     fireEvent.keyDown(window, { key: 'Escape' })
     expect((search as HTMLInputElement).value).toBe('')
-  })
-
-  it('filters sessions with agent chips and selects sessions', async () => {
-    await renderApp()
-    const group = screen.getByRole('group', { name: 'Filter by agent' })
-    const allChip = within(group).getByRole('button', { name: 'All agents' })
-    const codexChip = within(group).getByRole('button', { name: /^Codex$/ })
-    expect(allChip.getAttribute('aria-pressed')).toBe('true')
-
-    fireEvent.click(codexChip)
-    expect(codexChip.getAttribute('aria-pressed')).toBe('true')
-    expect(allChip.getAttribute('aria-pressed')).toBe('false')
-    expect(screen.getByText('Fix 429s from the payment API under load')).toBeTruthy()
-    expect(screen.queryByText('Build the pricing page for the new checkout flow')).toBeNull()
-
-    fireEvent.click(allChip)
-    expect(screen.getByText('Build the pricing page for the new checkout flow')).toBeTruthy()
-    fireEvent.click(screen.getByText('Build the pricing page for the new checkout flow').closest('button')!)
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Build the pricing page for the new checkout flow' }),
-    ).toBeTruthy()
   })
 
   it('toggles include-tools, language and theme controls', async () => {
@@ -263,39 +326,15 @@ describe('App in browser demo mode', () => {
     expect(document.documentElement.lang).toBe('zh-CN')
   })
 
-  it('downloads one session and all sessions in the browser', async () => {
-    await renderApp()
-    fireEvent.click(screen.getByRole('button', { name: 'Export this session' }))
-    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1))
-    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1)
-    const firstBlob = (URL.createObjectURL as ReturnType<typeof vi.fn>).mock.calls[0][0] as Blob
-    expect(await firstBlob.text()).toContain('# Refactor auth middleware')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Export all (.md)' }))
-    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(6))
-    await waitFor(() =>
-      expect((screen.getByRole('button', { name: 'Export all (.md)' }) as HTMLButtonElement).disabled).toBe(false),
-    )
-  })
-
-  it('supports keyboard shortcuts for search, navigation and export', async () => {
+  it('supports keyboard shortcuts for search focus in the browser demo', async () => {
     await renderApp()
     const search = screen.getByRole('textbox', { name: 'Search sessions' })
     fireEvent.keyDown(window, { key: '/' })
     expect(document.activeElement).toBe(search)
-    search.blur()
-
-    fireEvent.keyDown(window, { key: 'j' })
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Build the pricing page for the new checkout flow' }),
-    ).toBeTruthy()
-    fireEvent.keyDown(window, { key: 'k' })
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Refactor auth middleware to use httpOnly cookies' }),
-    ).toBeTruthy()
-
-    fireEvent.keyDown(window, { key: 'e' })
-    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1))
+    fireEvent.change(search, { target: { value: 'anything' } })
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect((search as HTMLInputElement).value).toBe('')
+    expect(mocks.writeExport).not.toHaveBeenCalled()
   })
 })
 
@@ -356,7 +395,7 @@ describe('desktop export', () => {
   it('writes the selected session to the chosen folder and reports success', async () => {
     const dir = 'D:\\exports'
     mocks.dialogOpen.mockResolvedValue(dir)
-    await renderDesktop(null)
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
     fireEvent.click(screen.getByRole('button', { name: 'Export this session' }))
 
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain(`Exported `))
@@ -383,7 +422,7 @@ describe('desktop export', () => {
   it('does not write anything when the folder picker is cancelled and blocks double exports', async () => {
     const picker = deferred<string | null>()
     mocks.dialogOpen.mockReturnValue(picker.promise)
-    await renderDesktop(null)
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
 
     const one = screen.getByRole('button', { name: 'Export this session' }) as HTMLButtonElement
     const all = screen.getByRole('button', { name: 'Export all (.md)' }) as HTMLButtonElement
@@ -406,7 +445,7 @@ describe('desktop export', () => {
   it('surfaces write failures for one session', async () => {
     mocks.dialogOpen.mockResolvedValue('D:\\exports')
     mocks.writeExport.mockRejectedValue(new Error('disk full'))
-    await renderDesktop(null)
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
     fireEvent.click(screen.getByRole('button', { name: 'Export this session' }))
     await waitFor(() => expect(screen.getByText('Export failed: disk full')).toBeTruthy())
   })
@@ -414,7 +453,7 @@ describe('desktop export', () => {
   it('exports all sessions and index.md into the folder', async () => {
     const dir = 'D:\\exports'
     mocks.dialogOpen.mockResolvedValue(dir)
-    await renderDesktop(null)
+    await renderDesktopWithSessions(makeFixtureSessions())
     fireEvent.click(screen.getByRole('button', { name: 'Export all (.md)' }))
 
     await waitFor(() => expect(mocks.writeExport).toHaveBeenCalledTimes(5))
@@ -436,7 +475,7 @@ describe('desktop export', () => {
   it('exports every session even when an agent filter is active', async () => {
     const dir = 'D:\\exports'
     mocks.dialogOpen.mockResolvedValue(dir)
-    await renderDesktop(null)
+    await renderDesktopWithSessions(makeFixtureSessions())
     const group = screen.getByRole('group', { name: 'Filter by agent' })
     fireEvent.click(within(group).getByRole('button', { name: /^Codex$/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Export all (.md)' }))
@@ -450,7 +489,7 @@ describe('desktop export', () => {
 
   it('dismisses the export success notice', async () => {
     mocks.dialogOpen.mockResolvedValue('D:\\exports')
-    await renderDesktop(null)
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
     fireEvent.click(screen.getByRole('button', { name: 'Export this session' }))
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Exported '))
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }))
@@ -460,7 +499,7 @@ describe('desktop export', () => {
   it('stops before writing sessions when index.md fails', async () => {
     mocks.dialogOpen.mockResolvedValue('D:\\exports')
     mocks.writeExport.mockRejectedValue(new Error('read-only folder'))
-    await renderDesktop(null)
+    await renderDesktopWithSessions(makeFixtureSessions())
     fireEvent.click(screen.getByRole('button', { name: 'Export all (.md)' }))
     await waitFor(() => expect(screen.getByText('Export failed: read-only folder')).toBeTruthy())
     expect(mocks.writeExport).toHaveBeenCalledTimes(1)
@@ -475,7 +514,7 @@ describe('desktop export', () => {
       if (filename !== 'index.md') throw new Error('disk full')
       return filename
     })
-    await renderDesktop(null)
+    await renderDesktopWithSessions(makeFixtureSessions())
     fireEvent.click(screen.getByRole('button', { name: 'Export all (.md)' }))
     await waitFor(() => expect(screen.getByText('Export failed: disk full')).toBeTruthy())
     await waitFor(() =>
@@ -487,7 +526,7 @@ describe('desktop export', () => {
 
   it('exports the selected session with the e shortcut', async () => {
     mocks.dialogOpen.mockResolvedValue('D:\\exports')
-    await renderDesktop(null)
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
     fireEvent.keyDown(window, { key: 'e' })
     await waitFor(() => expect(mocks.writeExport).toHaveBeenCalledTimes(1))
   })
@@ -696,7 +735,7 @@ describe('update checks, sidebar hint and dialog', () => {
 })
 
 describe('real-data scanning', () => {
-  it('shows scan progress, loads and selects a real session, and switches modes', async () => {
+  it('shows scan progress, loads and selects a real session, and rescans', async () => {
     const scan = deferred<{ agent: 'codex'; path: string; stamp: string }[]>()
     mocks.isDesktop.mockReturnValue(true)
     mocks.checkForUpdate.mockResolvedValue(null)
@@ -718,17 +757,25 @@ describe('real-data scanning', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Real session title' })).toBeTruthy())
     await waitFor(() => expect(screen.getByText(/Found 1 session/)).toBeTruthy())
     expect(mocks.cacheSessions).toHaveBeenCalled()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Load sample data' }))
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Refactor auth middleware to use httpOnly cookies' }),
-    ).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Back to real data' }))
-    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Real session title' })).toBeTruthy())
+    expect(screen.queryByRole('button', { name: 'Load sample data' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Back to real data' })).toBeNull()
 
     mocks.listLogFiles.mockResolvedValueOnce([{ agent: 'codex', path: session.filePath, stamp: 'f:2:3' }])
     fireEvent.click(screen.getByRole('button', { name: 'Rescan' }))
     await waitFor(() => expect(mocks.listLogFiles).toHaveBeenCalledTimes(2))
+  })
+
+  it('shows an empty state instead of sample data when no local logs exist', async () => {
+    mocks.isDesktop.mockReturnValue(true)
+    mocks.checkForUpdate.mockResolvedValue(null)
+    mocks.listLogFiles.mockResolvedValue([])
+    await renderApp()
+    await waitFor(() => expect(mocks.listLogFiles).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(screen.getByText(/No local agent logs found/)).toBeTruthy())
+    expect(screen.getByText('Your agent history, in one place.')).toBeTruthy()
+    expect(screen.queryByText('Refactor auth middleware to use httpOnly cookies')).toBeNull()
+    expect((screen.getByRole('button', { name: 'Export all (.md)' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Rescan' }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('reports scan failures and lets the user rescan', async () => {

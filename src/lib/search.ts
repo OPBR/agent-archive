@@ -78,9 +78,9 @@ function snippetFor(text: string, terms: string[], radius = 60): string {
 }
 
 /**
- * In-memory full-text search for the web demo and the CLI. The desktop app
- * uses the same ranking idea in SQLite FTS5 (src-tauri/src/main.rs); this
- * implementation additionally matches arbitrary substrings. Searches prompts,
+ * In-memory full-text search for the CLI. The desktop app uses the same
+ * ranking idea in SQLite FTS5 (src-tauri/src/main.rs); this implementation
+ * additionally matches arbitrary substrings. Searches prompts,
  * assistant replies, tool names, tool inputs and thinking text.
  */
 export function searchSessions(sessions: AgentSession[], query: string, limit = 100): SearchHit[] {

@@ -474,9 +474,6 @@ mark {
   background: var(--surface-2);
   color: var(--text);
 }
-.badge-sample {
-  background: #d1d5db;
-}
 .main {
   flex: 1;
   display: flex;

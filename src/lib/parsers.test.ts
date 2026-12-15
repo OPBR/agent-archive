@@ -12,7 +12,54 @@ import { parseGemini } from './parsers/gemini'
 import { parseCopilot } from './parsers/copilot'
 import { searchSessions } from './search'
 import { exportFileName, exportFileNames, indexMarkdown, sessionToMarkdown } from './export'
-import { SAMPLE_SESSIONS } from '../sample'
+import type { AgentSession } from './types'
+
+const TEST_SESSIONS: AgentSession[] = [
+  {
+    id: 'test:claude-code:auth-refactor',
+    agent: 'claude-code',
+    title: 'Refactor auth middleware to use httpOnly cookies',
+    project: 'shop-api',
+    cwd: '/tmp/shop-api',
+    startedAt: '2026-12-08T09:12:00.000Z',
+    updatedAt: '2026-12-08T10:41:00.000Z',
+    messageCount: 4,
+    userMessageCount: 2,
+    filePath: '/tmp/.claude/projects/shop-api/session-1.jsonl',
+    messages: [
+      {
+        id: 'm1',
+        role: 'user',
+        text: 'Move the JWT from localStorage to httpOnly cookies.',
+        timestamp: '2026-12-08T09:12:00.000Z',
+        codeBlocks: [],
+      },
+      {
+        id: 'm2',
+        role: 'assistant',
+        text: 'Here is the plan for httpOnly cookies.',
+        timestamp: '2026-12-08T09:14:00.000Z',
+        codeBlocks: [],
+      },
+      {
+        id: 'm3',
+        role: 'tool',
+        text: '',
+        timestamp: '2026-12-08T09:14:30.000Z',
+        toolName: 'Read',
+        toolInput: '{"file_path":"src/auth/login.ts"}',
+        codeBlocks: [],
+      },
+      {
+        id: 'm4',
+        role: 'assistant',
+        text: 'Updated the login handler.',
+        timestamp: '2026-12-08T09:31:00.000Z',
+        codeBlocks: [],
+      },
+    ],
+  },
+]
 
 describe('Claude Code parser', () => {
   it('parses user/assistant text, tool_use and tool_result, skips malformed lines', () => {
@@ -118,16 +165,16 @@ describe('Antigravity parser', () => {
 
 describe('search', () => {
   it('finds prompts, replies and tool inputs, and ranks user prompts up', () => {
-    const hits = searchSessions(SAMPLE_SESSIONS, 'httpOnly cookies')
+    const hits = searchSessions(TEST_SESSIONS, 'httpOnly cookies')
     expect(hits.length).toBeGreaterThan(0)
     expect(hits[0]?.sessionId).toContain('claude-code')
-    expect(searchSessions(SAMPLE_SESSIONS, 'zzzz-no-such-term')).toEqual([])
+    expect(searchSessions(TEST_SESSIONS, 'zzzz-no-such-term')).toEqual([])
   })
 })
 
 describe('export', () => {
   it('produces clean Markdown with an index, and excludes tool calls by default', () => {
-    const s = SAMPLE_SESSIONS[0]!
+    const s = TEST_SESSIONS[0]!
     const md = sessionToMarkdown(s, { includeToolCalls: false, includeThinking: false })
     expect(md).toContain('# Refactor auth middleware')
     expect(md).toContain('httpOnly')
@@ -135,12 +182,12 @@ describe('export', () => {
     const withTools = sessionToMarkdown(s, { includeToolCalls: true, includeThinking: false })
     expect(withTools).toContain('Tool: Read')
     expect(exportFileName(s)).toMatch(/\.md$/)
-    expect(indexMarkdown(SAMPLE_SESSIONS)).toContain('Agent Archive — Index')
+    expect(indexMarkdown(TEST_SESSIONS)).toContain('Agent Archive — Index')
   })
 
   it('gives colliding sessions unique filenames and matching index links', () => {
     const base = {
-      ...SAMPLE_SESSIONS[0]!,
+      ...TEST_SESSIONS[0]!,
       updatedAt: '2026-12-01T10:00:00Z',
       agent: 'claude-code' as const,
       title: 'Same Title',
@@ -164,7 +211,7 @@ describe('export', () => {
 
   it('keeps exported filenames and Markdown links valid for punctuation-heavy titles', () => {
     const entry = {
-      ...SAMPLE_SESSIONS[0]!,
+      ...TEST_SESSIONS[0]!,
       id: 'p',
       title: 'Fix bug (urgent #1 100%) [now]',
       updatedAt: '2026-12-02T00:00:00Z',

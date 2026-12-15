@@ -1,5 +1,4 @@
 import type { AgentMessage, AgentSession, SessionSummary, SourceFile } from './types'
-import { SAMPLE_SESSIONS } from '../sample'
 
 /**
  * Bump whenever parser output, message ids/order, title derivation, text
@@ -131,9 +130,6 @@ export function reconcile(
     keepSourceKeys: files.map((file) => file.path),
   }
 }
-
-/** Summaries for the built-in demo data, so the browser demo matches real mode. */
-export const SAMPLE_SUMMARIES: SessionSummary[] = SAMPLE_SESSIONS.map((session) => sessionToSummary(session))
 
 /** Replace summaries with the same id, then sort newest first. */
 export function mergeSummaries(existing: SessionSummary[], incoming: SessionSummary[]): SessionSummary[] {
