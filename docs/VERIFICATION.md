@@ -8,6 +8,27 @@ description: Dated checks for the desktop app, CLI, tooling, docs site and relea
 This file records what was actually run and observed, so claims in the README
 stay honest. Dates are local to the maintainer's machine.
 
+## 2026-12-15 — v0.2.0 release
+
+Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build
+Tools. The release workflow ran in GitHub Actions; no log content, personal
+paths or secrets are recorded here.
+
+| Area | Command / check | Result |
+|---|---|---|
+| Quality gate | `pnpm check` after the version bump | pass; 133/133 Vitest tests in 13 files, lint, format, types and `versions:check` (`0.2.0`) |
+| Web build | `pnpm build` | pass; main JS 508.39 KB (161.90 KB gzip), CSS 16.56 KB, parser worker 21.73 KB |
+| Docs | `pnpm docs:build` | pass with dead-link checking; EN/ZH v0.2.0 release pages and the redirect map build |
+| Rust | `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | pass; 12/12 tests |
+| Release workflow | Actions run `49473745931` | all five platform builds and `mirror-assets` succeeded; 23 assets in the draft release |
+| Manifest (draft) | Download `latest.json` | version `0.2.0`; 15 platform entries including AppImage/deb/rpm/NSIS/MSI variants; all signatures non-empty; all 10 unique asset URLs returned 200 |
+| Publish | `gh release edit v0.2.0 --draft=false` | published as the latest release |
+| Mirror | Actions run `49475447438` | pass; public `latest.json` is version `0.2.0`, every URL is under `releases/v0.2.0/` and all unique assets returned 200 |
+| Stable aliases | HEAD all ten `latest/<file>` links | all 200; Windows setup aliases match the versioned asset size |
+| Cache headers | Public mirror | `latest.json` `no-cache, max-age=60`; versioned asset `max-age=31536000, immutable`; alias `max-age=300` |
+| GitHub manifest | `releases/latest/download/latest.json` | version `0.2.0`; every URL rewritten to `dl.opbr.xyz` |
+| Docs deployment | Live EN/ZH download and release pages | all 200 and show v0.2.0; `main` CI run passed |
+
 ## 2026-12-15 — update prompt, export fix, tray, title bar and v0.2 checks
 
 Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build
@@ -289,10 +310,11 @@ redirects only English pages that have a Chinese counterpart.
 
 ## Not yet verified
 
-- Real update-available/download/install/relaunch against a newer signed
-  release, including whether updater `relaunch()` conflicts with the
-  single-instance plugin. Only the no-update (up-to-date) manual check was
-  observed; no newer signed release or local signing key was available.
+- Real update-available/download/install/relaunch from an installed older
+  build to v0.2.0, including whether updater `relaunch()` conflicts with the
+  single-instance plugin. The signed v0.2.0 release and assets are published
+  and verified, but the update has not been installed from v0.1.2 on this
+  machine.
 - Local full `pnpm tauri:build` bundle and updater signing; the release
   executable was built with `--no-bundle` and signing runs in CI with the
   configured secrets.
