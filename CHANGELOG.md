@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Summary-first SQLite cache (`source_state`, `session_cache`, `messages`,
+  `messages_fts`) with change stamps, batched writes, pruning and a
+  disposable schema version. Startup paints cached summaries before scanning.
+- Message-level FTS5 search with token/prefix matching, CJK and camelCase
+  splitting, title hits and Rust-rendered safe snippets.
+- Background parser worker pool with a synchronous fallback, on-demand
+  conversation loading with an eight-entry LRU, and batched cache writes.
+- Brand agent icons vendored from the MIT-licensed LobeHub icon set, with
+  `THIRD_PARTY_NOTICES.md` and licence/trademark notes in the agent guide.
+- Maintainer-only download statistics (`pnpm stats:downloads` and the manual
+  `download-stats` workflow) aggregating GitHub release assets and Cloudflare
+  mirror analytics, plus ADR 0003.
+- FAQ entries explaining where session titles come from and why they are not
+  translated, and a translated display label for unknown projects.
+
+### Changed
+
+- Search in desktop mode is debounced and served by the Rust index; hits jump
+  to the matching message after the conversation loads. Sample mode and the
+  CLI keep in-memory substring search.
+- Filter chips wrap instead of hiding overflow, and real mode shows only the
+  agents detected on this machine, so OpenCode is always reachable.
+- Operation buttons, chips, session rows and other controls are no longer
+  text-selectable; message text, code, paths and inputs remain selectable.
+- Markdown highlighting uses `highlight.js/lib/core` with sixteen common
+  languages instead of the full bundle.
+- Documentation now describes the cache, search semantics, change stamps,
+  icons and download statistics accurately.
+
+### Fixed
+
+- Search snippets escape log text before adding `<mark>`, preventing
+  `<img onerror>` and similar log content from injecting HTML.
+- OpenCode session reads use one query with window functions instead of an
+  N+1 part lookup; Copilot and OpenCode use a single read-only connection with
+  a busy timeout.
+- Discovery skips `node_modules`, `.git`, `target`, `dist` and `build`, and
+  OpenCode's macOS data directory is recognised.
+
+### Performance
+
+- Long conversations render 80 messages first and append 200 at a time;
+  messages and session rows use `content-visibility: auto`, and message
+  components are memoized.
+- Re-scans parse only changed sources; unchanged and zero-session sources are
+  not retried on every launch.
+
 ## [0.1.2] - 2026-12-14
 
 ### Added

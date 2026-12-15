@@ -17,9 +17,12 @@ desktop app and the standalone CLI.
 │    timeline · search · conversation · export · theme · i18n               │
 │                                                                           │
 │  TypeScript core (src/lib)                                                │
-│    types.ts        Session / Message contract, shared helpers             │
-│    parsers/        claude · codex · cursor · antigravity · generic        │
-│    search.ts       in-memory ranked full-text search                      │
+│    types.ts        Session / Message / summary contract                   │
+│    parsers/        claude · codex · cursor · antigravity · generic …      │
+│    cache.ts        parser version, reconcile, searchable text             │
+│    backend.ts      typed wrappers around Tauri commands                   │
+│    parsePool.ts    worker pool with synchronous fallback                  │
+│    search.ts       in-memory ranked search (sample / CLI)                 │
 │    export.ts       Markdown export + index                                │
 │    markdown.ts     sanitized Markdown rendering + highlighting            │
 └───────────────┬───────────────────────────────────────────────┬───────────┘
@@ -27,34 +30,72 @@ desktop app and the standalone CLI.
                 ▼                                               ▼
 ┌──────────────────────────── Rust backend ────────────┐  ┌───────────────┐
 │ src-tauri/src/main.rs                                │  │ CLI (cli/)     │
-│   list_log_files   walk allow-listed source trees    │  │ discover.ts    │
-│   read_log_file    read one .jsonl, 50 MB cap        │  │ scan/search/   │
-│   index_sessions   upsert into SQLite                │  │ export         │
-│   search_index     FTS5 query with safe quoting      │  └───────────────┘
-│   write_export     write Markdown into chosen folder │
+│   list_log_files      walk allow-listed sources      │  │ discover.ts    │
+│   read_log_file       read one source, 50 MB cap     │  │ scan/search/   │
+│   load_cache_snapshot summaries + source state       │  │ export         │
+│   cache_sessions      batched writes in a transaction│  └───────────────┘
+│   prune_cache         drop vanished sources          │
+│   search_messages     message-level FTS5 + snippets  │
+│   write_export        write Markdown into chosen folder│
 └───────────────────────────┬──────────────────────────┘
                             ▼
                  app_data_dir()/agent-archive.db
-                 sessions + sessions_fts (FTS5 unicode61)
+       source_state · session_cache · messages + messages_fts
 ```
 
 ## Data flow (desktop)
 
-1. On startup, the UI calls `list_log_files` to enumerate JSONL transcripts,
-   Gemini chat files, DeepSeek Harness generations and read-only SQLite
-   sessions under the known agent roots.
-2. For each file, the UI calls `read_log_file` (allow-listed, read-only,
-   50 MB cap) and parses it with the matching TypeScript parser.
-3. Parsed sessions are rendered immediately and upserted into the local
-   SQLite FTS5 cache via `index_sessions`.
-4. `search_index` provides the fast path for large archives; the UI can also
-   fall back to the in-memory search used by the CLI.
-5. Export is generated in TypeScript and written by `write_export` into a
+1. On startup, the UI calls `list_log_files` and `load_cache_snapshot` in
+   parallel. Cached summaries render the sidebar immediately; the full file
+   list determines which sources changed.
+2. A source is fresh when its change stamp and `PARSER_VERSION` match
+   `source_state`. File stamps are `mtime_ms:size`; OpenCode uses
+   `time_updated` and Copilot uses `updated_at`, so writing any session does
+   not invalidate every pseudo-source.
+3. Only dirty sources are read with `read_log_file` (allow-listed, read-only,
+   50 MB cap) and parsed off the main thread by the worker pool, with a
+   synchronous fallback.
+4. Results are written to SQLite in batches (`cache_sessions`) and merged into
+   the sidebar as summaries. Vanished sources are removed with `prune_cache`
+   after a successful file listing.
+5. Selecting a session loads its full messages on demand (LRU of eight
+   conversations); the cache holds summaries plus searchable text, not the
+   complete parsed JSON.
+6. Search calls `search_messages`, which queries message-level FTS5 and
+   returns a safe snippet. Sample mode and the CLI keep the in-memory search.
+7. Export is generated in TypeScript and written by `write_export` into a
    directory the user chooses.
 
 The CLI skips Tauri entirely: `discoverSessions()` walks the file-based source
 roots under `$HOME` with Node APIs, parses, searches and writes Markdown
 directly. Agents that require SQLite or Zstandard decoding are desktop-only.
+
+## Search semantics
+
+The desktop index is FTS5 with `unicode61 remove_diacritics 2`. Query terms are
+quoted, escaped and prefix-matched, then OR-joined; `bm25` ranks matches and a
+small boost prefers user messages. Tokenization does not do arbitrary substring
+matching: `auth` matches `authentication` but not the inside of `oauth`.
+Adjacent CJK characters and camelCase/acronym boundaries receive a U+200B
+separator before indexing (`我的会话` → one token per character, `openCode` →
+`open` + `Code`), so one- and two-character Chinese queries and identifier
+prefixes work without a trigram index. Separators are stripped from snippets.
+Searchable text combines body, thinking, tool name and tool input, strips
+control characters, and caps bodies at 16,000 characters and tool text at
+4,000. A synthetic `message_index = -1` row indexes the title. Snippets are
+rendered in Rust: HTML is escaped first, then sentinels become `<mark>`.
+
+## Change stamps and versions
+
+- File sources: `f:<mtime_ms>:<size>`.
+- OpenCode: `v:<time_updated>` from its SQLite metadata.
+- Copilot: `v:<updated_at>` from `session-store.db`.
+- `witness` (`mtime:size` of the source DB) is diagnostic only and does not
+  drive invalidation.
+- Rust `DB_SCHEMA_VERSION` (stored in `PRAGMA user_version`) changes destroy
+  and rebuild the disposable cache.
+- TypeScript `PARSER_VERSION` changes mark every source stale and rebuild in
+  the background while cached summaries remain visible.
 
 ## Contracts
 
@@ -91,15 +132,22 @@ directly. Agents that require SQLite or Zstandard decoding are desktop-only.
 ## Storage
 
 The SQLite database lives in the Tauri app data directory, named
-`agent-archive.db`. Tables:
+`agent-archive.db`. It uses WAL, `synchronous=NORMAL`, `busy_timeout=5000`
+and `PRAGMA user_version = 1` (Rust `DB_SCHEMA_VERSION`). Tables:
 
-- `sessions(id, agent, title, project, cwd, started_at, updated_at,
-  file_path, text)`
-- `sessions_fts` — FTS5 over `id`, `title`, `text` with `unicode61`
-- `idx_sessions_updated` — index for recency queries
+- `source_state` — change stamp, parser version, parse status and skipped-line
+  count per source, including sources that parsed to zero sessions.
+- `session_cache` — lightweight summaries for the sidebar (`title`, `project`,
+  counts, timestamps, source key and stamp).
+- `messages` — truncated searchable text per message, plus one title row.
+- `messages_fts` — external-content FTS5 over `messages.text`.
+- AFTER INSERT/DELETE/UPDATE triggers keep the FTS index consistent.
+- `idx_session_cache_updated`, `idx_session_cache_agent`,
+  `idx_messages_source`, `idx_messages_session` support the common queries.
 
-The cache contains only the user's own session text. Deleting the file is
-safe; it is rebuilt on the next scan.
+The cache contains only the user's own session text and derived metadata. It is
+disposable: deleting the file is safe and the next scan rebuilds it. Full
+parsed conversations are loaded on demand and are never persisted.
 
 ## Extension points
 

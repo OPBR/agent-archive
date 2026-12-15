@@ -170,7 +170,8 @@ Hooks (lefthook + commitlint) are installed by `pnpm install`.
 - Read-only Cursor `state.vscdb` support (copy-on-read).
 - Code-block library across every agent and project.
 - MCP server so a running agent can query its own past sessions.
-- Lazy-loaded syntax highlighting and virtualised long lists.
+- Virtualised long lists only if progressive rendering and
+  `content-visibility` prove insufficient for very long conversations.
 
 **Later**
 
@@ -183,4 +184,5 @@ Hooks (lefthook + commitlint) are installed by `pnpm install`.
 ## License
 
 MIT — see [LICENSE](LICENSE). The license does not grant rights to the
-project name or logo; see [TRADEMARK.md](TRADEMARK.md).
+project name or logo; see [TRADEMARK.md](TRADEMARK.md). Bundled agent icons
+are third-party trademarks; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

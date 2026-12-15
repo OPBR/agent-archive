@@ -197,6 +197,24 @@ curl -fsSI 'https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe'
 - `https://github.com/OPBR/agent-archive/releases/latest/download/latest.json`
   contains R2 URLs after the rewrite. Use `gh api` if the CDN is stale.
 
+## Download statistics (maintainers)
+
+After a release has been live for a while, generate a private report:
+
+```bash
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ZONE_ID=... \
+  pnpm stats:downloads
+```
+
+Or run **Download stats** in GitHub Actions (`workflow_dispatch`). The workflow
+uploads JSON/Markdown artifacts and appends the report to the job summary.
+Without Cloudflare secrets it reports GitHub only and prints a warning; missing
+secrets never fail the job. See
+[ADR 0003](https://github.com/OPBR/agent-archive/blob/main/docs/DECISIONS/0003-server-side-download-stats.md)
+for the definitions.
+Never paste tokens into a shell history you share; use environment variables or
+the Actions secrets UI.
+
 ## Documentation deployment
 
 The VitePress site is deployed from this repository by Vercel:

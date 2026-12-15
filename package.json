@@ -45,6 +45,7 @@
     "mirror:release:dry": "node scripts/mirror-release.mjs --mode dry-run",
     "prepare": "node scripts/install-hooks.mjs",
     "preview": "vite preview",
+    "stats:downloads": "node scripts/download-stats.mjs",
     "tauri:build": "tauri build",
     "tauri:dev": "tauri dev",
     "test": "vitest run",

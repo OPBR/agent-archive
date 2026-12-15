@@ -26,8 +26,13 @@ Search runs across:
 Results highlight matching terms and jump directly to the message. The same
 ranking code powers the CLI and the desktop app.
 
-The Tauri backend also maintains a local SQLite FTS5 index. It only re-parses
-files whose metadata changed, which keeps large archives fast.
+On the desktop, a message-level FTS5 index lives in a local, disposable SQLite
+cache. Startup renders cached summaries immediately and re-parses only sources
+whose change stamp or parser version changed. Full conversations load when you
+select them, and long conversations render progressively. Searches are
+debounced and run in the backend using token/prefix matching (see
+[Architecture](/ARCHITECTURE#search-semantics)). While a background index is
+still building, results can be incomplete and the app says so.
 
 ## Conversation view
 

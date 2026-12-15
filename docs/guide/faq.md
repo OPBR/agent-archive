@@ -58,6 +58,16 @@ update with their package manager or download the new package manually. See
 No. Discovery and parsing are read-only. The app does not delete, rewrite or
 "repair" a source file.
 
+## Why are many session titles in English?
+
+Titles come from the agent, not from Agent Archive. Most tools store an
+AI-generated session title in their log; when that is missing, the app falls
+back to the first user prompt. The project group is the basename of the
+working directory. Titles are deliberately not translated: search, copy and
+export should match the original record. Interface labels stay fully bilingual.
+A missing project name is displayed as a translated "Unknown project" rather
+than leaving an English sentinel in the UI.
+
 ## Why does Windows/macOS warn about the installer?
 
 Current builds are unsigned, so SmartScreen and Gatekeeper do not recognize the

@@ -1,0 +1,53 @@
+name: Download stats
+
+# Maintainer-only report. Runs on demand, never on a schedule, so the
+# repository does not accumulate unattended CI noise. Aggregates GitHub
+# release asset counters and (when configured) Cloudflare mirror analytics.
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: 'Mirror window start (ISO date, optional; default 30 days ago)'
+        required: false
+      until:
+        description: 'Mirror window end (ISO date, optional; default now)'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Generate report
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Generate download report
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          SINCE: ${{ inputs.since }}
+          UNTIL: ${{ inputs.until }}
+        run: |
+          args=(--json --markdown --out download-stats)
+          if [ -n "$SINCE" ]; then args+=(--since "$SINCE"); fi
+          if [ -n "$UNTIL" ]; then args+=(--until "$UNTIL"); fi
+          node scripts/download-stats.mjs "${args[@]}"
+
+      - name: Append Markdown to job summary
+        run: cat download-stats.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: download-stats
+          path: |
+            download-stats.json
+            download-stats.md
+          if-no-files-found: error

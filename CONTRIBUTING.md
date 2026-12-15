@@ -109,6 +109,10 @@ fixing a parser:
    code. See [docs/DATA_FORMATS.md](docs/DATA_FORMATS.md) for the checklist.
 5. Preserve `startedAt`/`updatedAt` semantics and the `AgentSession` contract
    in `src/lib/types.ts`.
+6. Bump `PARSER_VERSION` in `src/lib/cache.ts` if the parser output, message
+   ids/order, titles, truncation or searchable text changes. The cache is
+   disposable and rebuilds in the background, so there is no data migration to
+   write.
 
 If a real log is needed to understand a format, reduce it to the smallest
 structural skeleton and replace every value.

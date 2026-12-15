@@ -8,6 +8,35 @@ description: Dated checks for the desktop app, CLI, tooling, docs site and relea
 This file records what was actually run and observed, so claims in the README
 stay honest. Dates are local to the maintainer's machine.
 
+## 2026-12-14 — v0.2 cache, search and UI
+
+Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build
+Tools. Real test histories were used only for manual timing; no log content,
+paths or screenshots are recorded here.
+
+| Area | Command / check | Result |
+|---|---|---|
+| Quality gate | `pnpm check` | pass; 83/83 Vitest tests, lint, format, types, version sync |
+| Web build | `pnpm build` | pass; main JS 483 KB (155 KB gzip) and parser worker 22 KB, down from the previous 1.34 MB chunk warning |
+| Docs | `pnpm docs:build` | pass with dead-link checking, including new FAQ, architecture, privacy and releasing text |
+| Rust format | `cargo fmt --all -- --check` | pass |
+| Rust lint | `cargo clippy --all-targets -- -D warnings` | pass |
+| Rust tests | `cargo test` | 9/9 pass (allow-list, traversal, CJK/camel normalization, prefix queries, FTS roundtrip, reindex, zero-session prune, snippet escaping) |
+| Download stats | `node scripts/download-stats.mjs --help` | pass; usage printed, no secrets |
+| Download stats | `node scripts/download-stats.mjs` | pass; 3 GitHub releases aggregated, mirror degraded with an explicit warning because Cloudflare env vars were absent |
+| Download stats tests | `pnpm vitest run scripts/download-stats.test.mjs` | 15/15 pass (classification, GitHub totals, mirror filtering, window clamp, args, Markdown) |
+| Icons | `src/lib/agentIcons.test.ts` | registry covers all 12 agents, paths are local and offline |
+| Chips | `src/lib/agentFilters.test.ts` | sample shows all, real shows detected, active filter pinned |
+
+Manual checks still required on a real archive:
+
+- Cold start after deleting `agent-archive.db`, then a second launch with zero
+  dirty sources.
+- Search latency for one- and two-character Chinese terms and camelCase
+  identifiers; jump-to-message on a long conversation.
+- Light/dark icon legibility and the wrapped chip row at 320 px.
+- Drag-selecting controls vs. message text, code and inputs.
+
 ## 2026-12-11 — Windows 11, desktop + tooling
 
 Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC

@@ -154,7 +154,7 @@ Git 钩子（lefthook + commitlint）会随 `pnpm install` 自动安装。
 - 只读支持 Cursor `state.vscdb`（先复制再读取）。
 - 跨智能体、跨项目的代码片段库。
 - MCP 服务器：让正在运行的智能体检索自己的历史会话。
-- 代码高亮懒加载与长列表虚拟化。
+- 仅当渐进渲染和 `content-visibility` 对超长会话仍不足时，再引入长列表虚拟化。
 
 **更远期**
 
@@ -166,4 +166,5 @@ Git 钩子（lefthook + commitlint）会随 `pnpm install` 自动安装。
 ## 许可证
 
 MIT，见 [LICENSE](LICENSE)。该许可证不授予项目名称或 Logo 的使用权，见
-[TRADEMARK.md](TRADEMARK.md)。
+[TRADEMARK.md](TRADEMARK.md)。内置的 agent 图标是各厂商商标，见
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

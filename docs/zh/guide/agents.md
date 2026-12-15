@@ -18,7 +18,7 @@ description: 所有已支持 AI 编程智能体的日志位置、解析覆盖范
 | Antigravity | `~/.gemini/**/*.jsonl` | `{role, parts}` 和简单内容结构 | 尽力解析；Gemini 聊天文件单独处理 |
 | WorkBuddy | `~/.workbuddy/projects/**/*.jsonl` | 消息、推理、函数调用、AI 标题 | 也会扫描 `~/.workbuddy-*` 变体目录 |
 | CodeBuddy | `~/.codebuddy/projects/**/*.jsonl` | 与 WorkBuddy 相同 | — |
-| OpenCode | `~/.local/share/opencode/opencode.db` | 消息、片段、推理、工具状态 | 只读 SQLite；结构对应 OpenCode v1 |
+| OpenCode | 平台数据目录下的 `opencode.db`（`~/.local/share`、`%APPDATA%`、`~/Library/Application Support`） | 消息、片段、推理、工具状态 | 只读 SQLite；结构对应 OpenCode v1 |
 | OpenClaw | `~/.openclaw/agents/*/sessions/*.jsonl` | 消息与会话元数据 | 跳过定时任务和频道文件 |
 | DeepSeek Harness | `~/.dsh/sessions/**/session.v*.jsonl[.zstd]` | 用户/助手消息、推理、工具调用/结果、标题 | 每个会话取最新一代；跳过子代理会话 |
 | Kimi Code | `~/.kimi-code/sessions/*/*/agents/main/wire.jsonl` | 提示、流式内容、工具调用/结果 | 仅主智能体 |
@@ -47,9 +47,12 @@ description: 所有已支持 AI 编程智能体的日志位置、解析覆盖范
 
 ## 图标
 
-每个智能体使用带品牌色的字母/几何标记块。应用不打包官方品牌 logo：多数厂商
-要求书面许可，并禁止改色或再分发，这与 MIT 开源发布方式冲突。这些标记是原创
-图形，仅用于标识会话来自哪个智能体。
+每个智能体显示其单色品牌标志，并按品牌色着色。路径数据取自 MIT 许可的
+[LobeHub 图标集](https://github.com/lobehub/lobe-icons)
+（`@lobehub/icons-static-svg` 1.107.0），以 `fill="currentColor"` 渲染，
+在浅色和深色主题下都保持清晰。这些标志仅用于标识会话来自哪个工具，商标归各
+厂商所有，不代表任何背书。许可证全文见
+[THIRD_PARTY_NOTICES.md](https://github.com/OPBR/agent-archive/blob/main/THIRD_PARTY_NOTICES.md)。
 
 ## 帮助改进解析器
 

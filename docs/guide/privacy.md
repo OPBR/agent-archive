@@ -64,6 +64,17 @@ Deleting the database is safe. It is rebuilt on the next scan.
   never check for updates.
 - **No cloud sync.** Exports are written to a folder you choose.
 
+## Download statistics
+
+Maintainers may manually aggregate server-side download data: GitHub's public
+per-asset download counters and Cloudflare's aggregate request analytics for
+the `dl.opbr.xyz` mirror. A maintainer-only script fetches those aggregates
+outside the app; the app itself still reports nothing. The project does not
+collect session text, prompt content, IP-level logs or per-user identifiers
+for this purpose. Both signals are counts of downloads or requests, not unique
+users. See [ADR 0003](https://github.com/OPBR/agent-archive/blob/main/docs/DECISIONS/0003-server-side-download-stats.md)
+for the exact methodology.
+
 ## Update checks
 
 Update checks are manual. The app does not poll in the background. When you

@@ -16,9 +16,12 @@ Agent Archive 是一个 Tauri 2 应用：前端使用 React，后端是一层轻
 │    timeline · search · conversation · export · theme · i18n               │
 │                                                                           │
 │  TypeScript core (src/lib)                                                │
-│    types.ts        Session / Message contract, shared helpers             │
-│    parsers/        claude · codex · cursor · antigravity · generic        │
-│    search.ts       in-memory ranked full-text search                      │
+│    types.ts        Session / Message / summary contract                   │
+│    parsers/        claude · codex · cursor · antigravity · generic …      │
+│    cache.ts        parser version, reconcile, searchable text             │
+│    backend.ts      typed wrappers around Tauri commands                   │
+│    parsePool.ts    worker pool with synchronous fallback                  │
+│    search.ts       in-memory ranked search (sample / CLI)                 │
 │    export.ts       Markdown export + index                                │
 │    markdown.ts     sanitized Markdown rendering + highlighting            │
 └───────────────┬───────────────────────────────────────────────┬───────────┘
@@ -26,32 +29,62 @@ Agent Archive 是一个 Tauri 2 应用：前端使用 React，后端是一层轻
                 ▼                                               ▼
 ┌──────────────────────────── Rust backend ────────────┐  ┌───────────────┐
 │ src-tauri/src/main.rs                                │  │ CLI (cli/)     │
-│   list_log_files   walk allow-listed source trees    │  │ discover.ts    │
-│   read_log_file    read one .jsonl, 50 MB cap        │  │ scan/search/   │
-│   index_sessions   upsert into SQLite                │  │ export         │
-│   search_index     FTS5 query with safe quoting      │  └───────────────┘
-│   write_export     write Markdown into chosen folder │
+│   list_log_files      walk allow-listed sources      │  │ discover.ts    │
+│   read_log_file       read one source, 50 MB cap     │  │ scan/search/   │
+│   load_cache_snapshot summaries + source state       │  │ export         │
+│   cache_sessions      batched writes in a transaction│  └───────────────┘
+│   prune_cache         drop vanished sources          │
+│   search_messages     message-level FTS5 + snippets  │
+│   write_export        write Markdown into chosen folder│
 └───────────────────────────┬──────────────────────────┘
                             ▼
                  app_data_dir()/agent-archive.db
-                 sessions + sessions_fts (FTS5 unicode61)
+       source_state · session_cache · messages + messages_fts
 ```
 
 ## 数据流（桌面端）
 
-1. 启动时，UI 调用 `list_log_files` 枚举已知智能体目录下的 JSONL 记录、
-   Gemini 聊天文件、DeepSeek Harness 代际文件和只读 SQLite 会话。
-2. 对每个文件，UI 调用 `read_log_file`（白名单、只读、50 MB 上限），并用
-   对应的 TypeScript 解析器解析。
-3. 解析出的会话会立即渲染，并通过 `index_sessions` upsert 到本地 SQLite
-   FTS5 缓存。
-4. `search_index` 为大型归档提供快速路径；UI 也可以回退到 CLI 使用的内存
-   搜索。
-5. 导出由 TypeScript 生成，再由 `write_export` 写入用户选择的目录。
+1. 启动时，UI 并行调用 `list_log_files` 和 `load_cache_snapshot`。缓存的
+   摘要立即渲染侧栏；完整文件列表用于判断哪些来源发生了变化。
+2. 当来源的变更戳和 `PARSER_VERSION` 与 `source_state` 一致时视为新鲜。
+   文件变更戳为 `mtime_ms:size`；OpenCode 使用 `time_updated`，Copilot 使用
+   `updated_at`，因此写入任意会话不会让所有伪来源失效。
+3. 只读取变脏的来源：`read_log_file`（白名单、只读、50 MB 上限）后交给
+   worker 池在主线程之外解析，不可用时同步回退。
+4. 结果分批写入 SQLite（`cache_sessions`）并合并到侧栏摘要；文件列表成功
+   返回后，用 `prune_cache` 删除已消失的来源。
+5. 选中会话时才按需加载完整消息（LRU 保留 8 个会话）；缓存保存摘要和可搜索
+   文本，不持久化完整解析 JSON。
+6. 搜索调用 `search_messages`，查询消息级 FTS5 并返回安全片段。示例模式和
+   CLI 仍使用内存搜索。
+7. 导出由 TypeScript 生成，再由 `write_export` 写入用户选择的目录。
 
 CLI 完全绕过 Tauri：`discoverSessions()` 使用 Node API 遍历 `$HOME` 下基于
 文件的来源目录，直接解析、搜索并写出 Markdown。需要 SQLite 或 Zstandard
 解码的智能体仅在桌面应用中支持。
+
+## 搜索语义
+
+桌面索引使用 FTS5 和 `unicode61 remove_diacritics 2`。查询词会被加引号、
+转义并做前缀匹配，再用 OR 连接；`bm25` 负责排序，并稍微偏向用户消息。
+分词不做任意子串匹配：`auth` 能命中 `authentication`，但不保证命中 `oauth`
+内部。索引前会在相邻 CJK 字符之间以及 camelCase/缩写边界插入 U+200B
+（`我的会话` → 每字一个 token，`openCode` → `open` + `Code`），因此一两个
+汉字和标识符前缀都能命中，无需 trigram 索引。片段会删除这些分隔符。可搜索
+文本合并正文、思考、工具名和工具输入，去掉控制字符，正文上限 16,000 字符、
+工具文本上限 4,000；标题以 `message_index = -1` 的合成行入索引。片段在 Rust
+中生成：先转义 HTML，再把哨兵替换为 `<mark>`。
+
+## 变更戳与版本号
+
+- 文件来源：`f:<mtime_ms>:<size>`。
+- OpenCode：来自 SQLite 元数据的 `v:<time_updated>`。
+- Copilot：来自 `session-store.db` 的 `v:<updated_at>`。
+- `witness`（源数据库的 `mtime:size`）仅用于诊断，不参与常规失效。
+- Rust `DB_SCHEMA_VERSION`（存入 `PRAGMA user_version`）变化会丢弃并重建
+  可丢弃缓存。
+- TypeScript `PARSER_VERSION` 变化会把所有来源标记为过期并在后台重建，
+  期间旧摘要仍然可见。
 
 ## 契约
 
@@ -82,14 +115,22 @@ CLI 完全绕过 Tauri：`discoverSessions()` 使用 Node API 遍历 `$HOME` 下
 
 ## 存储
 
-SQLite 数据库位于 Tauri 应用数据目录，文件名为 `agent-archive.db`。表：
+SQLite 数据库位于 Tauri 应用数据目录，文件名为 `agent-archive.db`。使用
+WAL、`synchronous=NORMAL`、`busy_timeout=5000` 和
+`PRAGMA user_version = 1`（Rust `DB_SCHEMA_VERSION`）。表：
 
-- `sessions(id, agent, title, project, cwd, started_at, updated_at,
-  file_path, text)`
-- `sessions_fts` — 基于 `id`、`title`、`text` 的 FTS5，使用 `unicode61`
-- `idx_sessions_updated` — 用于最近查询的索引
+- `source_state` — 每个来源的变更戳、解析器版本、解析状态和跳过行数；解析出
+  零个会话的来源也会记录。
+- `session_cache` — 侧栏使用的轻量摘要（标题、项目、计数、时间、来源键和
+  变更戳）。
+- `messages` — 每条消息截断后的可搜索文本，外加一条标题行。
+- `messages_fts` — 基于 `messages.text` 的外部内容 FTS5 表。
+- AFTER INSERT/DELETE/UPDATE 触发器保持 FTS 索引一致。
+- `idx_session_cache_updated`、`idx_session_cache_agent`、
+  `idx_messages_source`、`idx_messages_session` 支撑常用查询。
 
-缓存只包含用户自己的会话文本。删除该文件是安全的；下次扫描会重建。
+缓存只包含用户自己的会话文本和派生元数据，是可丢弃的：删除文件是安全的，
+下次扫描会重建。完整解析后的会话按需加载，从不持久化。
 
 ## 扩展点
 

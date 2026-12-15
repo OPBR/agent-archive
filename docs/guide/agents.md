@@ -18,7 +18,7 @@ defensive: unknown lines are skipped, never repaired and never fatal.
 | Antigravity | `~/.gemini/**/*.jsonl` | `{role, parts}` and simple content shapes | Best effort; Gemini chat files are handled separately |
 | WorkBuddy | `~/.workbuddy/projects/**/*.jsonl` | Messages, reasoning, function calls, AI titles | `~/.workbuddy-*` installs are also scanned |
 | CodeBuddy | `~/.codebuddy/projects/**/*.jsonl` | Same format as WorkBuddy | — |
-| OpenCode | `~/.local/share/opencode/opencode.db` | Messages, parts, reasoning, tool state | Read-only SQLite; schema follows OpenCode v1 |
+| OpenCode | `opencode.db` under the platform data dir (`~/.local/share`, `%APPDATA%`, `~/Library/Application Support`) | Messages, parts, reasoning, tool state | Read-only SQLite; schema follows OpenCode v1 |
 | OpenClaw | `~/.openclaw/agents/*/sessions/*.jsonl` | Messages and session metadata | Cron/channel files are skipped |
 | DeepSeek Harness | `~/.dsh/sessions/**/session.v*.jsonl[.zstd]` | User/assistant messages, reasoning, tool calls/results, titles | Newest generation per session; subagent sessions skipped |
 | Kimi Code | `~/.kimi-code/sessions/*/*/agents/main/wire.jsonl` | Prompts, streamed content, tool calls/results | Main agent only |
@@ -48,10 +48,14 @@ parser layer is designed to accept new agents without changing the UI; see
 
 ## Icons
 
-Each agent is shown with a brand-coloured monogram tile. Official brand logos
-are not bundled: most vendors require written permission and forbid recolouring
-or redistribution, which conflicts with shipping the app under MIT. The tile is
-an original mark used only to identify which agent produced a session.
+Each agent is shown with its monochrome brand mark, coloured to match the
+agent. The path data is vendored from the MIT-licensed
+[LobeHub icon set](https://github.com/lobehub/lobe-icons)
+(`@lobehub/icons-static-svg` 1.107.0) and rendered with `fill="currentColor"`
+so it stays legible in both themes. The marks identify the tool that produced a
+session; they remain trademarks of their owners and do not imply endorsement.
+See [THIRD_PARTY_NOTICES.md](https://github.com/OPBR/agent-archive/blob/main/THIRD_PARTY_NOTICES.md)
+for the licence text.
 
 ## Help improve a parser
 

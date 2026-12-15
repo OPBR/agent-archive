@@ -14,7 +14,9 @@ is local-first, read-only toward source logs, and MIT licensed.
 1. **No network calls.** The core app and CLI never upload data, fetch
    remote content, or call a model. Do not add analytics, updaters that
    phone home, or cloud dependencies without an explicit product decision
-   recorded as an ADR.
+   recorded as an ADR. Maintainer-only scripts (`mirror-release`, download
+   statistics) may use the network from a shell or manual CI; they are not
+   shipped in the app or CLI and must never be imported by `src/`.
 2. **Read-only source logs.** Never write to, move, or delete files under
    `~/.claude`, `~/.codex`, `~/.cursor`, or `~/.gemini`.
 3. **TypeScript parsers are the single source of truth.** Rust owns file
@@ -49,7 +51,10 @@ Rust: `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`,
 - `src/App.tsx` — UI state, timeline, search, conversation, export
 - `src/lib/parsers/` — one file per agent; `generic.ts` is the fallback
 - `src/lib/discover.ts` — CLI-side discovery and parsing pipeline
-- `src/lib/search.ts` — in-memory ranked search
+- `src/lib/cache.ts` — parser version, reconcile, searchable-text extraction
+- `src/lib/backend.ts` — typed wrappers for the Tauri cache/search commands
+- `src/lib/parsePool.ts` — parser worker pool with a synchronous fallback
+- `src/lib/search.ts` — in-memory ranked search (sample mode and CLI)
 - `src/lib/export.ts` — Markdown export
 - `src/sample/` — synthetic demo sessions; safe to read and edit
 - `src-tauri/src/main.rs` — Tauri commands: list/read logs, FTS cache,
@@ -63,6 +68,13 @@ Rust: `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`,
   120 columns.
 - Keep the Rust layer thin; do not move parsing into Rust.
 - New parser behavior needs a synthetic test in `src/lib/parsers.test.ts`.
+- Bump `PARSER_VERSION` in `src/lib/cache.ts` whenever parser output, message
+  ids/order, title derivation, truncation or searchable-text extraction
+  changes. The bump triggers a background rebuild; old summaries stay visible.
+- The SQLite cache schema is disposable. Change `DB_SCHEMA_VERSION` in
+  `src-tauri/src/main.rs` to drop and rebuild it; never write a data migration.
+- Download statistics are maintainer tooling. The app and CLI must remain
+  network-free.
 - Commit with Conventional Commits (`type(scope): subject`); scopes are
   listed in `commitlint.config.mjs` and CONTRIBUTING.md.
 - Run `pnpm check` before claiming a change is complete.
