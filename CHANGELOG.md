@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-15
+
+### Removed
+
+- Built-in sample data (`src/sample/`), the sample/real mode switch, sample
+  badges and notices, and the sidebar **Load sample data** / **Back to real
+  data** links. The browser demo no longer bundles demo conversations.
+
+### Changed
+
+- The desktop app with no local agent logs, and the browser demo, now show the
+  empty state and guidance instead of sample sessions. Only sessions
+  discovered in local agent logs are listed.
+- Export is desktop-only: the browser demo has no sessions to export, and the
+  browser download fallback was removed.
+
 ## [0.2.1] - 2026-12-15
 
 ### Fixed
@@ -211,7 +227,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/OPBR/agent-archive/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/OPBR/agent-archive/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/OPBR/agent-archive/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/OPBR/agent-archive/compare/v0.1.1...v0.1.2
