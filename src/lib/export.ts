@@ -15,10 +15,16 @@ function safeFileName(name: string): string {
     name
       // oxlint-disable-next-line no-control-regex -- intentional: strip control chars from file names
       .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
+      // Keep generated names safe inside Markdown link destinations.
+      .replace(/[#%()[\]]/g, '')
       .replace(/\s+/g, '-')
       .slice(0, 80)
       .replace(/-+$/, '') || 'session'
   )
+}
+
+function markdownLinkText(text: string): string {
+  return text.replace(/[\\[\]]/g, (c) => `\\${c}`)
 }
 
 export function sessionToMarkdown(session: AgentSession, opts: ExportOptions = DEFAULT_EXPORT_OPTIONS): string {
@@ -64,8 +70,10 @@ export function sessionToMarkdown(session: AgentSession, opts: ExportOptions = D
 /** Fields available from a session summary without loading its messages. */
 type IndexEntry = Pick<AgentSession, 'title' | 'project' | 'updatedAt' | 'agent' | 'messageCount'>
 
-export function indexMarkdown(sessions: IndexEntry[]): string {
+export function indexMarkdown(sessions: IndexEntry[], fileNames = exportFileNames(sessions)): string {
   const lines = ['# Agent Archive — Index', '', `Exported ${sessions.length} session(s).`, '']
+  const names = new Map<IndexEntry, string>()
+  sessions.forEach((s, i) => names.set(s, fileNames[i] ?? exportFileName(s)))
   const byProject = new Map<string, IndexEntry[]>()
   for (const s of sessions) {
     const list = byProject.get(s.project) ?? []
@@ -77,7 +85,7 @@ export function indexMarkdown(sessions: IndexEntry[]): string {
     for (const s of list) {
       const date = s.updatedAt.slice(0, 10)
       lines.push(
-        `- [${s.title}](${safeFileName(`${date}-${s.agent}-${s.title}`)}.md) — ${AGENTS[s.agent].label}, ${date}, ${s.messageCount} messages`,
+        `- [${markdownLinkText(s.title)}](${names.get(s)}) — ${AGENTS[s.agent].label}, ${date}, ${s.messageCount} messages`,
       )
     }
     lines.push('')
@@ -88,4 +96,30 @@ export function indexMarkdown(sessions: IndexEntry[]): string {
 export function exportFileName(session: Pick<AgentSession, 'updatedAt' | 'agent' | 'title'>): string {
   const date = session.updatedAt.slice(0, 10)
   return `${safeFileName(`${date}-${session.agent}-${session.title}`)}.md`
+}
+
+/**
+ * One filename per session for a batch export. Sessions often share a title
+ * and date, so duplicates get a numeric suffix; comparison is case-insensitive
+ * to stay unique on Windows and macOS filesystems.
+ */
+export function exportFileNames(sessions: Pick<AgentSession, 'updatedAt' | 'agent' | 'title'>[]): string[] {
+  const used = new Set<string>()
+  const nextSuffix = new Map<string, number>()
+  return sessions.map((session) => {
+    const base = exportFileName(session)
+    const baseKey = base.toLowerCase()
+    let candidate = base
+    if (used.has(baseKey)) {
+      const stem = base.slice(0, -3)
+      let n = nextSuffix.get(baseKey) ?? 1
+      do {
+        n++
+        candidate = `${stem}-${n}.md`
+      } while (used.has(candidate.toLowerCase()))
+      nextSuffix.set(baseKey, n)
+    }
+    used.add(candidate.toLowerCase())
+    return candidate
+  })
 }

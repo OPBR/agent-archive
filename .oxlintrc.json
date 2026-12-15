@@ -15,7 +15,7 @@
   "rules": {
     "react/react-in-jsx-scope": "off",
     "import/no-unassigned-import": ["warn", { "allow": ["**/*.css"] }],
-    "no-underscore-dangle": ["warn", { "allow": ["__TAURI_INTERNALS__"] }]
+    "no-underscore-dangle": ["warn", { "allow": ["__TAURI_INTERNALS__", "__APP_VERSION__"] }]
   },
   "overrides": [
     { "files": ["cli/**/*.ts", "scripts/**/*.mjs", "vite.config.ts"], "env": { "node": true } },

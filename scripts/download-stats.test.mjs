@@ -132,7 +132,42 @@ describe('summarizeMirror', () => {
     expect(summary.bytes).toBe(1500)
     expect(summary.totals.macos.total).toBe(15)
     expect(summary.paths).toHaveLength(2)
-    expect(summary.unclassified.requests).toBe(2)
+    expect(summary.unclassified.requests).toBe(0)
+    expect(summary.unclassified.bytes).toBe(0)
+    expect(summary.checks).toEqual({ requests: 2, bytes: 10 })
+  })
+
+  it('keeps manifest checks out of asset totals and renders them in Markdown', () => {
+    const summary = summarizeMirror([
+      {
+        count: 4,
+        sum: { edgeResponseBytes: 100 },
+        dimensions: { clientRequestPath: '/agent-archive/latest.json', edgeResponseStatus: 200, requestMethod: 'GET' },
+      },
+      {
+        count: 2,
+        sum: { edgeResponseBytes: 50 },
+        dimensions: { clientRequestPath: '/agent-archive/latest.json', edgeResponseStatus: 404, requestMethod: 'GET' },
+      },
+      {
+        count: 1,
+        sum: { edgeResponseBytes: 20 },
+        dimensions: {
+          clientRequestPath: '/agent-archive/latest.json.sig',
+          edgeResponseStatus: 200,
+          requestMethod: 'GET',
+        },
+      },
+    ])
+    expect(summary.checks).toEqual({ requests: 4, bytes: 100 })
+    expect(summary.requests).toBe(0)
+    expect(summary.bytes).toBe(0)
+    expect(summary.totals.all).toBe(0)
+    expect(summary.unclassified).toEqual({ requests: 1, bytes: 20 })
+
+    const markdown = buildMarkdown({ mirror: summary })
+    expect(markdown).toContain('Update manifest checks (latest.json): 4')
+    expect(markdown).toContain('approximate active installs, not unique users')
   })
 })
 

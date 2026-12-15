@@ -11,7 +11,7 @@ import { parseKimi } from './parsers/kimi'
 import { parseGemini } from './parsers/gemini'
 import { parseCopilot } from './parsers/copilot'
 import { searchSessions } from './search'
-import { exportFileName, indexMarkdown, sessionToMarkdown } from './export'
+import { exportFileName, exportFileNames, indexMarkdown, sessionToMarkdown } from './export'
 import { SAMPLE_SESSIONS } from '../sample'
 
 describe('Claude Code parser', () => {
@@ -136,6 +136,45 @@ describe('export', () => {
     expect(withTools).toContain('Tool: Read')
     expect(exportFileName(s)).toMatch(/\.md$/)
     expect(indexMarkdown(SAMPLE_SESSIONS)).toContain('Agent Archive — Index')
+  })
+
+  it('gives colliding sessions unique filenames and matching index links', () => {
+    const base = {
+      ...SAMPLE_SESSIONS[0]!,
+      updatedAt: '2026-12-01T10:00:00Z',
+      agent: 'claude-code' as const,
+      title: 'Same Title',
+    }
+    const sessions = [
+      { ...base, id: 'a' },
+      { ...base, id: 'b' },
+      { ...base, id: 'c', title: 'same title' },
+    ]
+    const names = exportFileNames(sessions)
+    expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(3)
+    expect(names[0]).toBe('2026-12-01-claude-code-Same-Title.md')
+    expect(names[1]).toBe('2026-12-01-claude-code-Same-Title-2.md')
+    expect(names[2]).toBe('2026-12-01-claude-code-same-title-3.md')
+
+    const index = indexMarkdown(sessions, names)
+    for (const name of names) expect(index).toContain(`](${name})`)
+    // Defaulting the filenames inside indexMarkdown yields the same links.
+    expect(indexMarkdown(sessions)).toBe(index)
+  })
+
+  it('keeps exported filenames and Markdown links valid for punctuation-heavy titles', () => {
+    const entry = {
+      ...SAMPLE_SESSIONS[0]!,
+      id: 'p',
+      title: 'Fix bug (urgent #1 100%) [now]',
+      updatedAt: '2026-12-02T00:00:00Z',
+    }
+    const name = exportFileName(entry)
+    expect(name).toBe('2026-12-02-claude-code-Fix-bug-urgent-1-100-now.md')
+    const index = indexMarkdown([entry])
+    const match = index.match(/^- \[(.+)\]\(([^)]+)\) — /m)
+    expect(match?.[1]).toBe('Fix bug (urgent #1 100%) \\[now\\]')
+    expect(match?.[2]).toBe(name)
   })
 })
 

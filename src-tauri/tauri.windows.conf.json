@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "height": 820,
+        "minHeight": 600,
+        "minWidth": 900,
+        "title": "Agent Archive",
+        "width": 1280,
+        "decorations": false
+      }
+    ]
+  }
+}

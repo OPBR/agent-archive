@@ -13,13 +13,19 @@
 //   prune_cache         — drop cache rows for sources that disappeared
 //   search_messages     — message-level FTS5 search
 //   write_export        — write frontend-generated Markdown into a chosen folder
+//   set_tray_locale     — update the tray menu labels when the UI language changes
 //
-// Privacy: no background network, no telemetry, no API keys. The updater
-// plugin contacts the Cloudflare R2 mirror first, with GitHub Releases as a
-// fallback, and only when the user explicitly checks for updates; session data
-// is never sent. The SQLite cache lives in the app's local data directory and
-// contains only the user's own session text, exactly as it appears in their
-// local logs. It is disposable and can be deleted at any time.
+// Privacy: no telemetry, no API keys, no session uploads. The updater plugin
+// contacts the Cloudflare R2 mirror first, with GitHub Releases as a fallback,
+// once at launch and again only when the user explicitly checks or installs an
+// update; session data is never sent. The SQLite cache lives in the app's
+// local data directory and contains only the user's own session text, exactly
+// as it appears in their local logs. It is disposable and can be deleted at any
+// time.
+//
+// Lifecycle: closing the main window hides it to the system tray when the tray
+// is available; the tray menu can restore it or quit the process. A second
+// launch focuses the existing window instead of starting another instance.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -31,7 +37,11 @@ use std::fs;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::Manager;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+#[cfg(target_os = "macos")]
+use tauri::RunEvent;
+use tauri::{AppHandle, Manager};
 use walkdir::WalkDir;
 
 const DB_SCHEMA_VERSION: i64 = 1;
@@ -52,6 +62,9 @@ struct LogFile {
 #[serde(rename_all = "camelCase")]
 struct SessionSummaryRow {
     source_key: String,
+    // The frontend SessionSummary uses `id`, while the cache column is
+    // `session_id`; keep the JSON contract aligned with SessionSummary.
+    #[serde(rename = "id")]
     session_id: String,
     agent: String,
     title: String,
@@ -1327,26 +1340,142 @@ async fn search_messages(
     .map_err(|e| format!("search task failed: {e}"))?
 }
 
+fn write_export_file(dir: &str, filename: &str, content: &str) -> Result<String, String> {
+    if dir.trim().is_empty() {
+        return Err("invalid export folder".to_string());
+    }
+    if filename.is_empty()
+        || filename.contains('/')
+        || filename.contains('\\')
+        || filename.contains(':')
+        || filename.contains("..")
+        || filename.contains('\0')
+    {
+        return Err("invalid filename".to_string());
+    }
+    let path = PathBuf::from(dir).join(filename);
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    fs::write(&path, content).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
 #[tauri::command]
 async fn write_export(dir: String, filename: String, content: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        if filename.contains('/') || filename.contains('\\') || filename.contains("..") {
-            return Err("invalid filename".to_string());
+    tauri::async_runtime::spawn_blocking(move || write_export_file(&dir, &filename, &content))
+        .await
+        .map_err(|e| format!("export task failed: {e}"))?
+}
+
+struct TrayState {
+    show_item: MenuItem<tauri::Wry>,
+    quit_item: MenuItem<tauri::Wry>,
+}
+
+struct TrayLabels {
+    show: &'static str,
+    quit: &'static str,
+}
+
+fn tray_labels(locale: &str) -> TrayLabels {
+    if locale.eq_ignore_ascii_case("zh") {
+        TrayLabels {
+            show: "显示窗口",
+            quit: "退出",
         }
-        let path = PathBuf::from(&dir).join(&filename);
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        fs::write(&path, content).map_err(|e| e.to_string())?;
-        Ok(path.to_string_lossy().to_string())
-    })
-    .await
-    .map_err(|e| format!("export task failed: {e}"))?
+    } else {
+        TrayLabels {
+            show: "Show window",
+            quit: "Quit",
+        }
+    }
+}
+
+fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    let labels = tray_labels("en");
+    let show_item = MenuItem::with_id(app, "tray-show", labels.show, true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "tray-quit", labels.quit, true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+    let mut builder = TrayIconBuilder::with_id("main-tray")
+        .menu(&menu)
+        .tooltip("Agent Archive")
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "tray-show" => show_main_window(app),
+            "tray-quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon);
+    }
+    builder.build(app)?;
+    app.manage(TrayState {
+        show_item,
+        quit_item,
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn set_tray_locale(app: AppHandle, locale: String) -> Result<(), String> {
+    let Some(state) = app.try_state::<TrayState>() else {
+        return Ok(());
+    };
+    let labels = tray_labels(&locale);
+    state
+        .show_item
+        .set_text(labels.show)
+        .map_err(|e| e.to_string())?;
+    state
+        .quit_item
+        .set_text(labels.quit)
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app);
+        }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            // A missing tray (typically Linux without AppIndicator) degrades to
+            // the normal close-quits behavior instead of failing startup.
+            let _ = setup_tray(app);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.app_handle().try_state::<TrayState>().is_some() {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             list_log_files,
             read_log_file,
@@ -1354,10 +1483,19 @@ fn main() {
             cache_sessions,
             prune_cache,
             search_messages,
-            write_export
+            write_export,
+            set_tray_locale
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Agent Archive");
+        .build(tauri::generate_context!())
+        .expect("error while building Agent Archive")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Reopen { .. } = event {
+                show_main_window(app);
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app, event);
+        });
 }
 
 #[cfg(test)]
@@ -1546,6 +1684,30 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_json_matches_frontend_summary_shape() {
+        let mut conn = memory_db();
+        cache_sessions_in(
+            &mut conn,
+            &[write_for(
+                "s1",
+                "sess-1",
+                "Snapshot shape",
+                &[("m1", 0, "user", "hello")],
+            )],
+        )
+        .unwrap();
+        let snapshot = load_snapshot_in(&conn).unwrap();
+        let json = serde_json::to_value(&snapshot).unwrap();
+        let summary = &json["summaries"][0];
+        assert_eq!(summary["id"], "sess-1");
+        assert!(summary.get("sessionId").is_none());
+        assert_eq!(summary["sourceKey"], "s1");
+        assert_eq!(summary["sourceStamp"], "f:1:1");
+        assert_eq!(summary["parserVersion"], 1);
+        assert_eq!(json["sources"][0]["sourceKey"], "s1");
+    }
+
+    #[test]
     fn zero_session_source_is_recorded_and_pruned() {
         let mut conn = memory_db();
         let empty = CacheWrite {
@@ -1609,5 +1771,57 @@ mod tests {
         assert!(plain[0]
             .snippet
             .contains("<mark>onerror</mark>=alert(1)&gt;"));
+    }
+
+    #[test]
+    fn write_export_writes_files_and_rejects_unsafe_names() {
+        let dir =
+            std::env::temp_dir().join(format!("agent-archive-export-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let dir_str = dir.to_string_lossy().to_string();
+
+        let written = write_export_file(&dir_str, "session-1.md", "# Hello\n\n中文").unwrap();
+        assert!(Path::new(&written).is_file());
+        assert_eq!(fs::read_to_string(&written).unwrap(), "# Hello\n\n中文");
+
+        let nested = dir.join("nested");
+        let nested_str = nested.to_string_lossy().to_string();
+        write_export_file(&nested_str, "index.md", "[a](session-1.md)").unwrap();
+        assert_eq!(
+            fs::read_to_string(nested.join("index.md")).unwrap(),
+            "[a](session-1.md)"
+        );
+
+        for bad in [
+            "",
+            ".",
+            "..",
+            "../escape.md",
+            "sub/file.md",
+            "sub\\file.md",
+            "C:drive.md",
+            "bad..name.md",
+            "nul\0.md",
+        ] {
+            assert!(
+                write_export_file(&dir_str, bad, "x").is_err(),
+                "{bad:?} must be rejected"
+            );
+        }
+        assert!(write_export_file("  ", "ok.md", "x").is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tray_labels_switch_language_and_default_to_english() {
+        let en = tray_labels("en");
+        assert_eq!(en.show, "Show window");
+        assert_eq!(en.quit, "Quit");
+        let zh = tray_labels("zh");
+        assert_eq!(zh.show, "显示窗口");
+        assert_eq!(zh.quit, "退出");
+        let fallback = tray_labels("fr");
+        assert_eq!(fallback.show, "Show window");
+        assert_eq!(fallback.quit, "Quit");
     }
 }

@@ -1,0 +1,784 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+import { APP_VERSION } from './lib/version'
+import type { AgentMessage, AgentSession, ParseResult, SourceFile } from './lib/types'
+import type { InstallOutcome, UpdateProgress, UpdateSummary } from './lib/updater'
+import type { CacheSnapshot } from './lib/cache'
+import type { MessageHit } from './lib/backend'
+
+const mocks = vi.hoisted(() => ({
+  isDesktop: vi.fn<() => boolean>(),
+  isWindowsDesktop: vi.fn<() => boolean>(),
+  checkForUpdate: vi.fn<() => Promise<UpdateSummary | null>>(),
+  installUpdate: vi.fn<(expected: string, onProgress: (progress: UpdateProgress) => void) => Promise<InstallOutcome>>(),
+  setTrayLocale: vi.fn<(lang: string) => Promise<void>>(),
+  dialogOpen: vi.fn<(options: Record<string, unknown>) => Promise<string | null>>(),
+  writeExport: vi.fn<(dir: string, filename: string, content: string) => Promise<string>>(),
+  listLogFiles: vi.fn<() => Promise<SourceFile[]>>(),
+  readLogFile: vi.fn<(path: string) => Promise<string>>(),
+  loadCacheSnapshot: vi.fn<() => Promise<CacheSnapshot>>(),
+  cacheSessions: vi.fn<(writes: unknown[]) => Promise<number>>(),
+  pruneCache: vi.fn<(keepSourceKeys: string[]) => Promise<number>>(),
+  searchMessages: vi.fn<(query: string, limit?: number) => Promise<MessageHit[]>>(),
+  parse: vi.fn<(task: unknown) => Promise<ParseResult>>(),
+  dispose: vi.fn<() => void>(),
+  openExternalHref: vi.fn<(href: string) => Promise<void>>(),
+  minimize: vi.fn<() => Promise<void>>(),
+  toggleMaximize: vi.fn<() => Promise<void>>(),
+  close: vi.fn<() => Promise<void>>(),
+  isMaximized: vi.fn<() => Promise<boolean>>(),
+  onResized: vi.fn<(cb: () => void) => Promise<() => void>>(),
+}))
+
+vi.mock('./lib/backend', () => ({
+  listLogFiles: mocks.listLogFiles,
+  readLogFile: mocks.readLogFile,
+  loadCacheSnapshot: mocks.loadCacheSnapshot,
+  cacheSessions: mocks.cacheSessions,
+  pruneCache: mocks.pruneCache,
+  searchMessages: mocks.searchMessages,
+  writeExport: mocks.writeExport,
+}))
+
+vi.mock('./lib/parsePool', () => ({
+  createParsePool: () => ({ parse: mocks.parse, dispose: mocks.dispose, threaded: false }),
+}))
+
+vi.mock('./lib/updater', () => ({
+  isDesktop: mocks.isDesktop,
+  checkForUpdate: mocks.checkForUpdate,
+  installUpdate: mocks.installUpdate,
+}))
+
+vi.mock('./lib/tray', () => ({ setTrayLocale: mocks.setTrayLocale }))
+
+vi.mock('./lib/window', () => ({ isWindowsDesktop: mocks.isWindowsDesktop }))
+
+vi.mock('./lib/open', () => ({
+  isExternalHref: (href: string) => /^(https?:|mailto:|tel:)/i.test(href.trim()),
+  openExternalHref: mocks.openExternalHref,
+}))
+
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: mocks.dialogOpen }))
+
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    minimize: mocks.minimize,
+    toggleMaximize: mocks.toggleMaximize,
+    close: mocks.close,
+    isMaximized: mocks.isMaximized,
+    onResized: mocks.onResized,
+  }),
+}))
+
+const V1: UpdateSummary = {
+  version: '9.9.9',
+  date: '2026-01-02T00:00:00Z',
+  body: 'Important fixes and improvements.',
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function makeSession(id = 'real-1', count = 4, title = 'Real session title'): AgentSession {
+  const messages: AgentMessage[] = Array.from({ length: count }, (_, index) => ({
+    id: `${id}-m${index + 1}`,
+    role: index % 2 === 0 ? 'user' : 'assistant',
+    text: `Message ${index + 1}`,
+    codeBlocks: [],
+  }))
+  return {
+    id,
+    agent: 'codex',
+    title,
+    project: 'real-project',
+    cwd: '/work/real-project',
+    startedAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-02T00:00:00.000Z',
+    messageCount: count,
+    userMessageCount: Math.ceil(count / 2),
+    filePath: `/logs/${id}.jsonl`,
+    messages,
+  }
+}
+
+function mockParseSession(session: AgentSession) {
+  mocks.parse.mockResolvedValue({ session, warnings: [], skippedLines: 0 })
+}
+
+function setupRealFile(session: AgentSession) {
+  mocks.listLogFiles.mockResolvedValue([{ agent: session.agent, path: session.filePath, stamp: 'f:1:2' }])
+  mocks.loadCacheSnapshot.mockResolvedValue({ summaries: [], sources: [] })
+  mocks.readLogFile.mockResolvedValue('raw log text')
+  mockParseSession(session)
+}
+
+async function renderApp() {
+  const utils = render(<App />)
+  await act(async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+  return utils
+}
+
+async function renderDesktop(initial: UpdateSummary | null = null) {
+  mocks.isDesktop.mockReturnValue(true)
+  mocks.checkForUpdate.mockResolvedValue(initial)
+  const utils = await renderApp()
+  await waitFor(() => expect(mocks.checkForUpdate).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(mocks.listLogFiles).toHaveBeenCalled())
+  return utils
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  localStorage.clear()
+  localStorage.setItem('aa.lang', 'en')
+  localStorage.setItem('aa.theme', 'light')
+  document.documentElement.lang = 'en'
+  document.documentElement.dataset.theme = 'light'
+
+  mocks.isDesktop.mockReturnValue(false)
+  mocks.isWindowsDesktop.mockReturnValue(false)
+  mocks.checkForUpdate.mockResolvedValue(null)
+  mocks.installUpdate.mockResolvedValue({ kind: 'installing' } satisfies InstallOutcome)
+  mocks.setTrayLocale.mockResolvedValue(undefined)
+  mocks.dialogOpen.mockResolvedValue(null)
+  mocks.writeExport.mockImplementation(async (dir: string, filename: string) => `${dir}\\${filename}`)
+  mocks.listLogFiles.mockResolvedValue([])
+  mocks.loadCacheSnapshot.mockResolvedValue({ summaries: [], sources: [] })
+  mocks.readLogFile.mockResolvedValue('')
+  mocks.cacheSessions.mockResolvedValue(0)
+  mocks.pruneCache.mockResolvedValue(0)
+  mocks.searchMessages.mockResolvedValue([])
+  mocks.parse.mockResolvedValue({ session: null, warnings: [], skippedLines: 0 })
+  mocks.openExternalHref.mockResolvedValue(undefined)
+  mocks.isMaximized.mockResolvedValue(false)
+  mocks.onResized.mockResolvedValue(() => {})
+  mocks.minimize.mockResolvedValue(undefined)
+  mocks.toggleMaximize.mockResolvedValue(undefined)
+  mocks.close.mockResolvedValue(undefined)
+
+  URL.createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:mock')
+  URL.revokeObjectURL = vi.fn<(url: string) => void>()
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  Element.prototype.scrollIntoView = vi.fn<() => void>()
+  if (typeof CSS === 'undefined') {
+    vi.stubGlobal('CSS', { escape: (value: string) => value })
+  } else {
+    CSS.escape = (value: string) => value
+  }
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('App in browser demo mode', () => {
+  it('renders samples, exposes the version and disables desktop-only actions', async () => {
+    await renderApp()
+    expect(screen.getAllByText('Refactor auth middleware to use httpOnly cookies').length).toBeGreaterThan(0)
+    expect(screen.getByText(`v${APP_VERSION}`)).toBeTruthy()
+    const updateButton = screen.getByRole('button', { name: 'Check for updates' })
+    expect((updateButton as HTMLButtonElement).disabled).toBe(true)
+    expect(updateButton.getAttribute('title')).toBe('Updates are available in the desktop app.')
+    const scanButton = screen.getByRole('button', { name: 'Scan my machine' })
+    expect((scanButton as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Minimize' })).toBeNull()
+    expect(mocks.checkForUpdate).not.toHaveBeenCalled()
+    expect(mocks.setTrayLocale).toHaveBeenCalledWith('en')
+  })
+
+  it('filters by search, opens hits, and clears with Escape', async () => {
+    await renderApp()
+    const search = screen.getByRole('textbox', { name: 'Search sessions' })
+    fireEvent.change(search, { target: { value: 'exponential backoff' } })
+    expect(screen.getByText(/for “exponential backoff”/)).toBeTruthy()
+    const hit = screen
+      .getAllByRole('button')
+      .find((button) => button.classList.contains('session-item') && button.textContent?.includes('429s'))
+    expect(hit).toBeTruthy()
+    fireEvent.click(hit!)
+    expect(screen.getByRole('heading', { level: 2, name: 'Fix 429s from the payment API under load' })).toBeTruthy()
+    expect((search as HTMLInputElement).value).toBe('')
+
+    fireEvent.change(search, { target: { value: 'no-such-phrase-xyz' } })
+    expect(screen.getByText(/No matches/)).toBeTruthy()
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect((search as HTMLInputElement).value).toBe('no-such-phrase-xyz')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect((search as HTMLInputElement).value).toBe('')
+  })
+
+  it('filters sessions with agent chips and selects sessions', async () => {
+    await renderApp()
+    const group = screen.getByRole('group', { name: 'Filter by agent' })
+    const allChip = within(group).getByRole('button', { name: 'All agents' })
+    const codexChip = within(group).getByRole('button', { name: /^Codex$/ })
+    expect(allChip.getAttribute('aria-pressed')).toBe('true')
+
+    fireEvent.click(codexChip)
+    expect(codexChip.getAttribute('aria-pressed')).toBe('true')
+    expect(allChip.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByText('Fix 429s from the payment API under load')).toBeTruthy()
+    expect(screen.queryByText('Build the pricing page for the new checkout flow')).toBeNull()
+
+    fireEvent.click(allChip)
+    expect(screen.getByText('Build the pricing page for the new checkout flow')).toBeTruthy()
+    fireEvent.click(screen.getByText('Build the pricing page for the new checkout flow').closest('button')!)
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Build the pricing page for the new checkout flow' }),
+    ).toBeTruthy()
+  })
+
+  it('toggles include-tools, language and theme controls', async () => {
+    await renderApp()
+    const tools = screen.getByRole('checkbox', { name: 'Include tool calls in export' }) as HTMLInputElement
+    expect(tools.checked).toBe(false)
+    fireEvent.click(tools)
+    expect(tools.checked).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: '◐ Dark' }))
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(localStorage.getItem('aa.theme')).toBe('dark')
+    expect(screen.getByRole('button', { name: '☀ Light' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Switch language' }))
+    expect(screen.getByText('导出全部 (.md)')).toBeTruthy()
+    expect(screen.getByRole('button', { name: '切换语言' })).toBeTruthy()
+    expect(mocks.setTrayLocale).toHaveBeenLastCalledWith('zh')
+    expect(document.documentElement.lang).toBe('zh-CN')
+  })
+
+  it('downloads one session and all sessions in the browser', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByRole('button', { name: 'Export this session' }))
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1))
+    expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1)
+    const firstBlob = (URL.createObjectURL as ReturnType<typeof vi.fn>).mock.calls[0][0] as Blob
+    expect(await firstBlob.text()).toContain('# Refactor auth middleware')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export all (.md)' }))
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(6))
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Export all (.md)' }) as HTMLButtonElement).disabled).toBe(false),
+    )
+  })
+
+  it('supports keyboard shortcuts for search, navigation and export', async () => {
+    await renderApp()
+    const search = screen.getByRole('textbox', { name: 'Search sessions' })
+    fireEvent.keyDown(window, { key: '/' })
+    expect(document.activeElement).toBe(search)
+    search.blur()
+
+    fireEvent.keyDown(window, { key: 'j' })
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Build the pricing page for the new checkout flow' }),
+    ).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'k' })
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Refactor auth middleware to use httpOnly cookies' }),
+    ).toBeTruthy()
+
+    fireEvent.keyDown(window, { key: 'e' })
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('custom Windows title bar', () => {
+  it('minimizes, toggles maximize, restores and closes via window APIs', async () => {
+    let resize: (() => void) | undefined
+    mocks.isMaximized.mockResolvedValue(false)
+    mocks.onResized.mockImplementation(async (cb: () => void) => {
+      resize = cb
+      return () => {}
+    })
+    mocks.isWindowsDesktop.mockReturnValue(true)
+    await renderDesktop(null)
+
+    const minimize = screen.getByRole('button', { name: 'Minimize' })
+    const maximize = screen.getByRole('button', { name: 'Maximize' })
+    const close = screen.getByRole('button', { name: 'Close to tray' })
+    expect(minimize.closest('header')?.hasAttribute('data-tauri-drag-region')).toBe(true)
+    expect(maximize.hasAttribute('data-tauri-drag-region')).toBe(false)
+    expect(close.hasAttribute('data-tauri-drag-region')).toBe(false)
+
+    fireEvent.click(minimize)
+    expect(mocks.minimize).toHaveBeenCalledTimes(1)
+    fireEvent.click(maximize)
+    expect(mocks.toggleMaximize).toHaveBeenCalledTimes(1)
+    fireEvent.click(close)
+    expect(mocks.close).toHaveBeenCalledTimes(1)
+
+    await waitFor(() => expect(mocks.onResized).toHaveBeenCalled())
+    mocks.isMaximized.mockResolvedValue(true)
+    await act(async () => {
+      resize?.()
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Restore' })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+    expect(mocks.toggleMaximize).toHaveBeenCalledTimes(2)
+  })
+
+  it('translates title bar labels and stays hidden on non-Windows', async () => {
+    mocks.isWindowsDesktop.mockReturnValue(true)
+    await renderDesktop(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Switch language' }))
+    expect(screen.getByRole('button', { name: '最小化' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '最大化' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '关闭到托盘' })).toBeTruthy()
+  })
+
+  it('is not rendered for macOS/Linux desktop builds', async () => {
+    mocks.isWindowsDesktop.mockReturnValue(false)
+    await renderDesktop(null)
+    expect(screen.queryByRole('button', { name: 'Minimize' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Close to tray' })).toBeNull()
+  })
+})
+
+describe('desktop export', () => {
+  it('writes the selected session to the chosen folder and reports success', async () => {
+    const dir = 'D:\\exports'
+    mocks.dialogOpen.mockResolvedValue(dir)
+    await renderDesktop(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Export this session' }))
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(`Exported `))
+    expect(mocks.dialogOpen).toHaveBeenCalledWith({
+      directory: true,
+      multiple: false,
+      title: 'Choose an export folder',
+    })
+    expect(mocks.writeExport).toHaveBeenCalledTimes(1)
+    const [calledDir, filename, markdown] = mocks.writeExport.mock.calls[0] as [string, string, string]
+    expect(calledDir).toBe(dir)
+    expect(filename).toMatch(/^2026-12-08-claude-code-.*\.md$/)
+    expect(markdown).toContain('# Refactor auth middleware to use httpOnly cookies')
+    expect(markdown).not.toContain('🔧 Tool:')
+    expect(screen.getByRole('status').textContent).toBe(`Exported ${filename} to ${dir}`)
+
+    const tools = screen.getByRole('checkbox', { name: 'Include tool calls in export' })
+    fireEvent.click(tools)
+    fireEvent.click(screen.getByRole('button', { name: 'Export this session' }))
+    await waitFor(() => expect(mocks.writeExport).toHaveBeenCalledTimes(2))
+    expect((mocks.writeExport.mock.calls[1] as [string, string, string])[2]).toContain('🔧 Tool:')
+  })
+
+  it('does not write anything when the folder picker is cancelled and blocks double exports', async () => {
+    const picker = deferred<string | null>()
+    mocks.dialogOpen.mockReturnValue(picker.promise)
+    await renderDesktop(null)
+
+    const one = screen.getByRole('button', { name: 'Export this session' }) as HTMLButtonElement
+    const all = screen.getByRole('button', { name: 'Export all (.md)' }) as HTMLButtonElement
+    fireEvent.click(one)
+    await waitFor(() => expect(mocks.dialogOpen).toHaveBeenCalledTimes(1))
+    expect(one.disabled).toBe(true)
+    expect(all.disabled).toBe(true)
+
+    await act(async () => {
+      picker.resolve(null)
+      await Promise.resolve()
+    })
+    expect(mocks.writeExport).not.toHaveBeenCalled()
+    expect(screen.queryByText(/Export failed/)).toBeNull()
+    expect(screen.queryByText(/Exported /)).toBeNull()
+    expect(one.disabled).toBe(false)
+    expect(all.disabled).toBe(false)
+  })
+
+  it('surfaces write failures for one session', async () => {
+    mocks.dialogOpen.mockResolvedValue('D:\\exports')
+    mocks.writeExport.mockRejectedValue(new Error('disk full'))
+    await renderDesktop(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Export this session' }))
+    await waitFor(() => expect(screen.getByText('Export failed: disk full')).toBeTruthy())
+  })
+
+  it('exports all sessions and index.md into the folder', async () => {
+    const dir = 'D:\\exports'
+    mocks.dialogOpen.mockResolvedValue(dir)
+    await renderDesktop(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Export all (.md)' }))
+
+    await waitFor(() => expect(mocks.writeExport).toHaveBeenCalledTimes(5))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('index.md'))
+    expect(mocks.dialogOpen).toHaveBeenCalledWith({
+      directory: true,
+      multiple: false,
+      title: 'Choose an export folder',
+    })
+    const calls = mocks.writeExport.mock.calls as [string, string, string][]
+    expect(calls[0][0]).toBe(dir)
+    expect(calls[0][1]).toBe('index.md')
+    expect(calls[0][2]).toContain('# Agent Archive — Index')
+    const files = new Set(calls.slice(1).map((call) => call[1]))
+    expect(files.size).toBe(4)
+    expect(screen.getByRole('status').textContent).toBe(`Exported 4 sessions and index.md to ${dir}`)
+  })
+
+  it('stops before writing sessions when index.md fails', async () => {
+    mocks.dialogOpen.mockResolvedValue('D:\\exports')
+    mocks.writeExport.mockRejectedValue(new Error('read-only folder'))
+    await renderDesktop(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Export all (.md)' }))
+    await waitFor(() => expect(screen.getByText('Export failed: read-only folder')).toBeTruthy())
+    expect(mocks.writeExport).toHaveBeenCalledTimes(1)
+    const [firstDir, firstName] = mocks.writeExport.mock.calls[0] as [string, string, string]
+    expect(firstDir).toBe('D:\\exports')
+    expect(firstName).toBe('index.md')
+  })
+
+  it('reports a failed session write and suppresses the success notice', async () => {
+    mocks.dialogOpen.mockResolvedValue('D:\\exports')
+    mocks.writeExport.mockImplementation(async (_dir: string, filename: string) => {
+      if (filename !== 'index.md') throw new Error('disk full')
+      return filename
+    })
+    await renderDesktop(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Export all (.md)' }))
+    await waitFor(() => expect(screen.getByText('Export failed: disk full')).toBeTruthy())
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Export all (.md)' }) as HTMLButtonElement).disabled).toBe(false),
+    )
+    expect(mocks.writeExport).toHaveBeenCalledTimes(5)
+    expect(screen.queryByText(/Exported 4 sessions/)).toBeNull()
+  })
+
+  it('exports the selected session with the e shortcut', async () => {
+    mocks.dialogOpen.mockResolvedValue('D:\\exports')
+    await renderDesktop(null)
+    fireEvent.keyDown(window, { key: 'e' })
+    await waitFor(() => expect(mocks.writeExport).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('update checks, sidebar hint and dialog', () => {
+  it('checks silently at launch and shows only a sidebar hint', async () => {
+    await renderDesktop(V1)
+    expect(mocks.checkForUpdate).toHaveBeenCalledTimes(1)
+    const card = await screen.findByRole('status')
+    expect(card.textContent).toContain('New version v9.9.9')
+    expect(card.textContent).toContain(`v${APP_VERSION} → v9.9.9`)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    const updateButton = screen.getByRole('button', { name: 'Update' })
+    fireEvent.click(updateButton)
+    const dialog = screen.getByRole('dialog', { name: 'Agent Archive updates' })
+    expect(within(dialog).getByText('Version 9.9.9 is available.')).toBeTruthy()
+    expect(within(dialog).getByText('Current version')).toBeTruthy()
+    expect(within(dialog).getByText('Latest version')).toBeTruthy()
+    expect(within(dialog).getByText(`v${APP_VERSION}`)).toBeTruthy()
+    expect(within(dialog).getByText('v9.9.9')).toBeTruthy()
+    expect(within(dialog).getByText('Important fixes and improvements.')).toBeTruthy()
+    expect(document.activeElement).toBe(dialog)
+  })
+
+  it('stays quiet when the launch check fails and supports manual checks', async () => {
+    mocks.isDesktop.mockReturnValue(true)
+    mocks.checkForUpdate.mockRejectedValueOnce(new Error('offline'))
+    await renderApp()
+    await waitFor(() => expect(mocks.checkForUpdate).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByText(/New version/)).toBeNull()
+
+    mocks.checkForUpdate.mockResolvedValueOnce(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Agent Archive updates' })
+    await waitFor(() => expect(within(dialog).getByText('You are running the latest version.')).toBeTruthy())
+    expect(within(dialog).getAllByText(`v${APP_VERSION}`)).toHaveLength(2)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('drops a check result if the dialog is dismissed while checking', async () => {
+    const pending = deferred<UpdateSummary | null>()
+    mocks.checkForUpdate.mockResolvedValueOnce(null)
+    await renderDesktop(null)
+    mocks.checkForUpdate.mockReturnValueOnce(pending.promise)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Checking for updates…')).toBeTruthy()
+    fireEvent.keyDown(window, { key: '/' })
+    expect(document.activeElement).not.toBe(screen.getByRole('textbox', { name: 'Search sessions' }))
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close update dialog' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await act(async () => {
+      pending.resolve(V1)
+      await Promise.resolve()
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByText(/New version/)).toBeNull()
+  })
+
+  it('closes with Later, the X button and Escape while keeping the sidebar hint', async () => {
+    mocks.isDesktop.mockReturnValue(true)
+    mocks.checkForUpdate.mockResolvedValueOnce(null).mockResolvedValueOnce(V1)
+    await renderApp()
+    await waitFor(() => expect(mocks.checkForUpdate).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByText('Version 9.9.9 is available.')).toBeTruthy())
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Later' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('New version v9.9.9')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    const reopened = screen.getByRole('dialog')
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Close update dialog' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close update dialog' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('New version v9.9.9')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('New version v9.9.9')).toBeTruthy()
+  })
+
+  it('shows manual check errors, keeps the hint, and retries successfully', async () => {
+    await renderDesktop(V1)
+    expect(await screen.findByText('New version v9.9.9')).toBeTruthy()
+    mocks.checkForUpdate.mockRejectedValueOnce(new Error('network down'))
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    let dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByText('Update failed: network down')).toBeTruthy())
+    expect(within(dialog).getByText('v9.9.9')).toBeTruthy()
+
+    mocks.checkForUpdate.mockResolvedValueOnce({ version: '9.9.10', body: 'Newer' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(within(dialog).getByText('Version 9.9.10 is available.')).toBeTruthy())
+    expect(within(dialog).getByText('v9.9.10')).toBeTruthy()
+    expect(screen.getByText('New version v9.9.10')).toBeTruthy()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Later' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('New version v9.9.10')).toBeTruthy()
+  })
+
+  it('keeps the hint when an error dialog is closed', async () => {
+    await renderDesktop(V1)
+    expect(await screen.findByText('New version v9.9.9')).toBeTruthy()
+    mocks.checkForUpdate.mockRejectedValueOnce(new Error('network down'))
+    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByText('Update failed: network down')).toBeTruthy())
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('New version v9.9.9')).toBeTruthy()
+  })
+
+  it('shows download progress, installing and restarting while locking dismissal', async () => {
+    let progress: ((p: UpdateProgress) => void) | undefined
+    const install = deferred<InstallOutcome>()
+    mocks.installUpdate.mockImplementation((_version: string, onProgress: (p: UpdateProgress) => void) => {
+      progress = onProgress
+      return install.promise
+    })
+    await renderDesktop(V1)
+    await screen.findByText('New version v9.9.9')
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Download and install' }))
+
+    expect(mocks.installUpdate).toHaveBeenCalledWith('9.9.9', expect.any(Function))
+    await waitFor(() => expect(within(dialog).getByText('Downloading… 0%')).toBeTruthy())
+    expect((screen.getByRole('button', { name: 'Check for updates' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Update' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(within(dialog).queryByRole('button', { name: 'Close update dialog' })).toBeNull()
+
+    act(() => progress?.({ downloaded: 50, total: 100 }))
+    expect(within(dialog).getByText('Downloading… 50%')).toBeTruthy()
+    expect(within(dialog).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50')
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('dialog')).toBeTruthy()
+
+    act(() => progress?.({ downloaded: 100, total: 100, finished: true }))
+    expect(within(dialog).getByText('Installing update…')).toBeTruthy()
+
+    await act(async () => {
+      install.resolve({ kind: 'installing' })
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(within(dialog).getByText('Update installed. Restarting…')).toBeTruthy())
+    expect(within(dialog).queryByRole('button', { name: 'Close update dialog' })).toBeNull()
+  })
+
+  it('handles install failures and allows retrying', async () => {
+    mocks.installUpdate.mockRejectedValueOnce(new Error('signature mismatch'))
+    await renderDesktop(V1)
+    await screen.findByText('New version v9.9.9')
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Download and install' }))
+
+    await waitFor(() => expect(within(dialog).getByText('Update failed: signature mismatch')).toBeTruthy())
+    expect(within(dialog).getByText('v9.9.9')).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Retry' })).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Check for updates' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('refreshes the dialog and hint when the manifest changes during install', async () => {
+    mocks.installUpdate.mockResolvedValueOnce({
+      kind: 'changed',
+      summary: { version: '9.9.10', body: 'Even newer' },
+    })
+    await renderDesktop(V1)
+    await screen.findByText('New version v9.9.9')
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Download and install' }))
+
+    const dialog = screen.getByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByText('Version 9.9.10 is available.')).toBeTruthy())
+    expect(within(dialog).getByText('v9.9.10')).toBeTruthy()
+    expect(screen.getByText('New version v9.9.10')).toBeTruthy()
+  })
+
+  it('clears the hint when installing finds nothing left to update', async () => {
+    mocks.installUpdate.mockResolvedValueOnce({ kind: 'up-to-date' })
+    await renderDesktop(V1)
+    await screen.findByText('New version v9.9.9')
+    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Download and install' }))
+
+    await waitFor(() => expect(screen.getByText('You are running the latest version.')).toBeTruthy())
+    expect(screen.queryByText(/New version/)).toBeNull()
+  })
+})
+
+describe('real-data scanning', () => {
+  it('shows scan progress, loads and selects a real session, and switches modes', async () => {
+    const scan = deferred<{ agent: 'codex'; path: string; stamp: string }[]>()
+    mocks.isDesktop.mockReturnValue(true)
+    mocks.checkForUpdate.mockResolvedValue(null)
+    mocks.listLogFiles.mockReturnValueOnce(scan.promise)
+    await renderApp()
+    expect(mocks.listLogFiles).toHaveBeenCalledTimes(1)
+    const scanButton = screen.getByRole('button', { name: 'Scan my machine' }) as HTMLButtonElement
+    expect(scanButton.disabled).toBe(true)
+
+    const session = makeSession()
+    mocks.loadCacheSnapshot.mockResolvedValue({ summaries: [], sources: [] })
+    mocks.readLogFile.mockResolvedValue('raw log text')
+    mockParseSession(session)
+    await act(async () => {
+      scan.resolve([{ agent: 'codex', path: session.filePath, stamp: 'f:1:2' }])
+      await Promise.resolve()
+    })
+
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Real session title' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/Found 1 session/)).toBeTruthy())
+    expect(mocks.cacheSessions).toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load sample data' }))
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Refactor auth middleware to use httpOnly cookies' }),
+    ).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to real data' }))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Real session title' })).toBeTruthy())
+
+    mocks.listLogFiles.mockResolvedValueOnce([{ agent: 'codex', path: session.filePath, stamp: 'f:2:3' }])
+    fireEvent.click(screen.getByRole('button', { name: 'Rescan' }))
+    await waitFor(() => expect(mocks.listLogFiles).toHaveBeenCalledTimes(2))
+  })
+
+  it('reports scan failures and lets the user rescan', async () => {
+    mocks.isDesktop.mockReturnValue(true)
+    mocks.checkForUpdate.mockResolvedValue(null)
+    mocks.listLogFiles.mockRejectedValueOnce(new Error('permission denied'))
+    await renderApp()
+    await waitFor(() => expect(screen.getByText('Scan failed: permission denied')).toBeTruthy())
+
+    mocks.listLogFiles.mockResolvedValueOnce([])
+    fireEvent.click(screen.getByRole('button', { name: 'Scan my machine' }))
+    await waitFor(() => expect(screen.queryByText(/Scan failed/)).toBeNull())
+  })
+
+  it('searches real logs through the backend and opens a hit', async () => {
+    const session = makeSession('real-1', 2)
+    setupRealFile(session)
+    mocks.isDesktop.mockReturnValue(true)
+    mocks.checkForUpdate.mockResolvedValue(null)
+    mocks.searchMessages.mockResolvedValue([
+      {
+        sessionId: 'real-1',
+        messageId: 'real-1-m1',
+        messageIndex: 0,
+        score: 1,
+        snippet: '<mark>needle</mark> result',
+        title: 'Real session title',
+        agent: 'codex',
+      },
+    ])
+    await renderApp()
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: 'Real session title' })).toBeTruthy())
+    const search = screen.getByRole('textbox', { name: 'Search sessions' })
+    fireEvent.change(search, { target: { value: 'needle' } })
+    await waitFor(() => expect(mocks.searchMessages).toHaveBeenCalledWith('needle', 100), { timeout: 1500 })
+    await waitFor(() => expect(screen.getByText('1 result for “needle”')).toBeTruthy())
+    fireEvent.click(screen.getByText('result'))
+    expect((search as HTMLInputElement).value).toBe('')
+  })
+
+  it('renders conversations progressively via the sentinel observer', async () => {
+    let observerCallback: IntersectionObserverCallback | undefined
+    class FakeIntersectionObserver {
+      constructor(callback: IntersectionObserverCallback) {
+        observerCallback = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return []
+      }
+      root = null
+      rootMargin = ''
+      thresholds = []
+    }
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+
+    const session = makeSession('real-long', 300)
+    setupRealFile(session)
+    mocks.isDesktop.mockReturnValue(true)
+    mocks.checkForUpdate.mockResolvedValue(null)
+    const { container } = await renderApp()
+
+    await waitFor(() => expect(container.querySelectorAll('.msg').length).toBe(80))
+    expect(container.querySelector('.load-sentinel')).not.toBeNull()
+    act(() => {
+      observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
+    })
+    await waitFor(() => expect(container.querySelectorAll('.msg').length).toBe(280))
+    act(() => {
+      observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
+    })
+    await waitFor(() => expect(container.querySelectorAll('.msg').length).toBe(300))
+    expect(container.querySelector('.load-sentinel')).toBeNull()
+  })
+})

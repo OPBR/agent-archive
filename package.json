@@ -1,6 +1,6 @@
 {
   "name": "agent-archive",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "description": "Agent Archive — local-first, open-source archive for AI coding-agent conversations (Claude Code, Codex, Cursor, Gemini CLI, OpenCode and more).",
   "keywords": [
@@ -55,6 +55,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
@@ -68,11 +69,13 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@tauri-apps/cli": "^2.1.0",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.2.0",
     "aws4fetch": "^1.0.20",
+    "jsdom": "^31.3.0",
     "lefthook": "^2.3.2",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",

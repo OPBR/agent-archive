@@ -1,4 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { open } from '@tauri-apps/plugin-dialog'
 import { AGENTS, type AgentId, type AgentSession, type SessionSummary, type SourceFile } from './lib/types'
 import {
   PARSER_VERSION,
@@ -15,6 +16,7 @@ import {
   pruneCache,
   readLogFile,
   searchMessages,
+  writeExport,
   type CacheSessionInput,
   type CacheWriteInput,
   type MessageHit,
@@ -22,13 +24,18 @@ import {
 import { createParsePool, type ParsePool } from './lib/parsePool'
 import { chipAgents } from './lib/agentFilters'
 import { searchSessions } from './lib/search'
-import { exportFileName, indexMarkdown, sessionToMarkdown } from './lib/export'
+import { exportFileName, exportFileNames, indexMarkdown, sessionToMarkdown } from './lib/export'
 import { renderMarkdown } from './lib/markdown'
 import { SAMPLE_SESSIONS } from './sample'
 import { createT, detectLang, localeFor, persistLang, type Lang } from './lib/i18n'
-import { checkForUpdate, closeUpdate, installUpdate, isDesktop, type UpdateInfo } from './lib/updater'
+import { checkForUpdate, installUpdate, isDesktop, type UpdateSummary } from './lib/updater'
+import { canDismissUpdate, initialUpdateFlow, isUpdateBusy, updateFlowReducer } from './lib/updateFlow'
+import { APP_VERSION } from './lib/version'
+import { setTrayLocale } from './lib/tray'
+import { isWindowsDesktop } from './lib/window'
 import { isExternalHref, openExternalHref } from './lib/open'
 import { AgentIcon } from './components/AgentIcon'
+import { TitleBar } from './components/TitleBar'
 import './styles.css'
 
 type Mode = 'sample' | 'real'
@@ -39,15 +46,7 @@ type ScanStatus =
   | { kind: 'error'; error: string }
   | null
 
-type UpdateState =
-  | { kind: 'idle' }
-  | { kind: 'checking' }
-  | { kind: 'up-to-date' }
-  | { kind: 'available'; info: UpdateInfo }
-  | { kind: 'downloading'; percent: number }
-  | { kind: 'installing' }
-  | { kind: 'restarting' }
-  | { kind: 'error'; message: string }
+type ExportTarget = { kind: 'download' } | { kind: 'dir'; dir: string }
 
 interface ResultView {
   key: string
@@ -63,7 +62,9 @@ const SAMPLE_BY_ID = new Map(SAMPLE_SESSIONS.map((s) => [s.id, s]))
 const MAX_LOADED_SESSIONS = 8
 const AGENT_IDS = Object.keys(AGENTS) as AgentId[]
 
-const isTauri = () => Boolean((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__)
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
 
 async function downloadText(filename: string, text: string) {
   const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' })
@@ -280,12 +281,16 @@ export default function App() {
   const [jumpTo, setJumpTo] = useState<string | null>(null)
   const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
-  const [showUpdateDialog, setShowUpdateDialog] = useState(false)
-  const [updateState, setUpdateState] = useState<UpdateState>({ kind: 'idle' })
+  const [exportNotice, setExportNotice] = useState<string | null>(null)
+  const [exportBusy, setExportBusy] = useState(false)
+  const [updateFlow, dispatchUpdate] = useReducer(updateFlowReducer, initialUpdateFlow)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const updateDialogRef = useRef<HTMLDivElement>(null)
   const scannedOnce = useRef(false)
+  const updateCheckStarted = useRef(false)
+  const updateRequestId = useRef(0)
+  const exportBusyRef = useRef(false)
   const poolRef = useRef<ParsePool | null>(null)
   const loadingRef = useRef<string | null>(null)
   const loadToken = useRef(0)
@@ -361,6 +366,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
     document.title = 'Agent Archive'
+    void setTrayLocale(lang)
   }, [lang])
 
   // Links inside transcripts must never navigate the webview. Opening a URL in
@@ -406,7 +412,7 @@ export default function App() {
   // typing never blocks the UI or shows results for an older query.
   useEffect(() => {
     const q = query.trim()
-    if (mode !== 'real' || !q || !isTauri()) return
+    if (mode !== 'real' || !q || !isDesktop()) return
     let cancelled = false
     const timer = window.setTimeout(() => {
       setSearching(true)
@@ -467,7 +473,7 @@ export default function App() {
    */
   const scanReal = useCallback(
     async (force = false) => {
-      if (!isTauri()) {
+      if (!isDesktop()) {
         setScanStatus(null)
         return
       }
@@ -644,7 +650,7 @@ export default function App() {
 
   // Real data first: load the cache, then re-parse only changed sources.
   useEffect(() => {
-    if (!isTauri() || scannedOnce.current) return
+    if (!isDesktop() || scannedOnce.current) return
     scannedOnce.current = true
     void scanReal()
   }, [scanReal])
@@ -702,56 +708,111 @@ export default function App() {
     [mode, getPool],
   )
 
+  const beginExport = useCallback(() => {
+    if (exportBusyRef.current) return false
+    exportBusyRef.current = true
+    setExportBusy(true)
+    return true
+  }, [])
+
+  const endExport = useCallback(() => {
+    exportBusyRef.current = false
+    setExportBusy(false)
+  }, [])
+
+  const pickExportDir = useCallback(async (): Promise<string | null> => {
+    const selected = await open({ directory: true, multiple: false, title: t('exportChooseFolder') })
+    return typeof selected === 'string' && selected ? selected : null
+  }, [t])
+
   const exportSession = useCallback(
-    async (summary: SessionSummary) => {
+    async (summary: SessionSummary, target: ExportTarget, fileName?: string): Promise<string | null> => {
       const session = await ensureSession(summary)
-      if (!session) return
-      downloadText(
-        exportFileName(session),
-        sessionToMarkdown(session, { includeToolCalls: includeTools, includeThinking: false }),
-      )
+      if (!session) return null
+      const file = fileName ?? exportFileName(session)
+      const markdown = sessionToMarkdown(session, { includeToolCalls: includeTools, includeThinking: false })
+      if (target.kind === 'dir') await writeExport(target.dir, file, markdown)
+      else downloadText(file, markdown)
+      return file
     },
     [ensureSession, includeTools],
   )
 
   const exportOne = useCallback(
     async (summary: SessionSummary) => {
+      if (!beginExport()) return
       setExportError(null)
+      setExportNotice(null)
       try {
-        await exportSession(summary)
+        if (isDesktop()) {
+          const dir = await pickExportDir()
+          if (!dir) return
+          const file = await exportSession(summary, { kind: 'dir', dir })
+          if (file) setExportNotice(t('exportOneDone', { file, dir }))
+        } else {
+          await exportSession(summary, { kind: 'download' })
+        }
       } catch (e) {
-        setExportError(e instanceof Error ? e.message : String(e))
+        setExportError(errorMessage(e))
+      } finally {
+        endExport()
       }
     },
-    [exportSession],
+    [beginExport, endExport, exportSession, pickExportDir, t],
   )
 
   const exportAll = useCallback(async () => {
-    if (filtered.length === 0) return
+    if (filtered.length === 0 || !beginExport()) return
     setExportError(null)
-    downloadText('index.md', indexMarkdown(filtered))
-    setExportProgress({ done: 0, total: filtered.length })
-    let done = 0
-    let next = 0
-    const job = async () => {
-      while (next < filtered.length) {
-        const summary = filtered[next++]
-        if (!summary) continue
-        try {
-          await exportSession(summary)
-        } catch (e) {
-          setExportError(e instanceof Error ? e.message : String(e))
-        }
-        done++
-        setExportProgress({ done, total: filtered.length })
-      }
-    }
+    setExportNotice(null)
+    const files = exportFileNames(filtered)
     try {
-      await Promise.all(Array.from({ length: Math.min(3, filtered.length) }, () => job()))
+      let target: ExportTarget
+      if (isDesktop()) {
+        const dir = await pickExportDir()
+        if (!dir) return
+        try {
+          await writeExport(dir, 'index.md', indexMarkdown(filtered, files))
+        } catch (e) {
+          setExportError(errorMessage(e))
+          return
+        }
+        target = { kind: 'dir', dir }
+      } else {
+        downloadText('index.md', indexMarkdown(filtered, files))
+        target = { kind: 'download' }
+      }
+      setExportProgress({ done: 0, total: filtered.length })
+      let done = 0
+      let next = 0
+      let failed = false
+      const job = async () => {
+        while (next < filtered.length) {
+          const index = next++
+          const summary = filtered[index]
+          if (!summary) continue
+          try {
+            await exportSession(summary, target, files[index])
+          } catch (e) {
+            failed = true
+            setExportError(errorMessage(e))
+          }
+          done++
+          setExportProgress({ done, total: filtered.length })
+        }
+      }
+      try {
+        await Promise.all(Array.from({ length: Math.min(3, filtered.length) }, () => job()))
+      } finally {
+        setExportProgress(null)
+        if (!failed && target.kind === 'dir') {
+          setExportNotice(t('exportAllDone', { n: filtered.length, dir: target.dir }))
+        }
+      }
     } finally {
-      setExportProgress(null)
+      endExport()
     }
-  }, [filtered, exportSession])
+  }, [beginExport, endExport, exportSession, filtered, pickExportDir, t])
 
   const showSamples = () => {
     setMode('sample')
@@ -770,69 +831,80 @@ export default function App() {
     setLoadError(null)
   }, [])
 
-  const checkUpdates = useCallback(async () => {
-    setShowUpdateDialog(true)
-    setUpdateState({ kind: 'checking' })
-    try {
-      const info = await checkForUpdate()
-      setUpdateState(info ? { kind: 'available', info } : { kind: 'up-to-date' })
-    } catch (e) {
-      setUpdateState({ kind: 'error', message: e instanceof Error ? e.message : String(e) })
-    }
+  // One silent manifest check per launch; failures stay invisible and manual
+  // checks are never blocked by it.
+  useEffect(() => {
+    if (!isDesktop() || updateCheckStarted.current) return
+    updateCheckStarted.current = true
+    const id = ++updateRequestId.current
+    dispatchUpdate({ type: 'check-started', id, manual: false })
+    void checkForUpdate()
+      .then((summary) => dispatchUpdate({ type: 'check-result', id, manual: false, summary }))
+      .catch(() => dispatchUpdate({ type: 'check-failed', id, manual: false, message: '' }))
   }, [])
 
-  const startInstall = useCallback(async () => {
-    if (updateState.kind !== 'available') return
-    const info = updateState.info
-    setUpdateState({ kind: 'downloading', percent: 0 })
+  const checkUpdates = useCallback(async () => {
+    if (isUpdateBusy(updateFlow.dialog)) return
+    const id = ++updateRequestId.current
+    dispatchUpdate({ type: 'check-started', id, manual: true })
     try {
-      await installUpdate(info, (progress) => {
+      const summary = await checkForUpdate()
+      dispatchUpdate({ type: 'check-result', id, manual: true, summary })
+    } catch (e) {
+      dispatchUpdate({ type: 'check-failed', id, manual: true, message: errorMessage(e) })
+    }
+  }, [updateFlow.dialog])
+
+  const startInstall = useCallback(async () => {
+    if (updateFlow.dialog.kind !== 'available') return
+    const expectedVersion = updateFlow.dialog.summary.version
+    dispatchUpdate({ type: 'install-started' })
+    try {
+      const outcome = await installUpdate(expectedVersion, (progress) => {
         if (progress.finished) {
-          setUpdateState({ kind: 'installing' })
+          dispatchUpdate({ type: 'install-installing' })
           return
         }
-        setUpdateState({
-          kind: 'downloading',
-          percent: progress.total > 0 ? Math.round((progress.downloaded / progress.total) * 100) : 0,
-        })
+        const percent = progress.total > 0 ? (progress.downloaded / progress.total) * 100 : 0
+        dispatchUpdate({ type: 'install-progress', percent })
       })
-      setUpdateState({ kind: 'restarting' })
+      if (outcome.kind === 'changed') {
+        dispatchUpdate({ type: 'install-superseded', summary: outcome.summary })
+      } else if (outcome.kind === 'up-to-date') {
+        dispatchUpdate({ type: 'install-superseded', summary: null })
+      } else {
+        dispatchUpdate({ type: 'install-restarting' })
+      }
     } catch (e) {
-      void closeUpdate(info).catch(() => {})
-      setUpdateState({ kind: 'error', message: e instanceof Error ? e.message : String(e) })
+      dispatchUpdate({ type: 'install-failed', message: errorMessage(e) })
     }
-  }, [updateState])
+  }, [updateFlow.dialog])
 
   const dismissUpdate = useCallback(() => {
-    if (updateState.kind === 'available') {
-      void closeUpdate(updateState.info).catch(() => {})
-    }
-    setShowUpdateDialog(false)
-    setUpdateState({ kind: 'idle' })
-  }, [updateState])
+    dispatchUpdate({ type: 'dismiss' })
+  }, [])
 
-  const canDismissUpdate =
-    updateState.kind === 'available' || updateState.kind === 'up-to-date' || updateState.kind === 'error'
+  const dialogDismissable = canDismissUpdate(updateFlow.dialog)
 
   // Move focus into the update dialog when it opens.
   useEffect(() => {
-    if (showUpdateDialog) updateDialogRef.current?.focus()
-  }, [showUpdateDialog])
+    if (updateFlow.open) updateDialogRef.current?.focus()
+  }, [updateFlow.open])
 
   // The update dialog owns Escape while it is open.
   useEffect(() => {
-    if (!showUpdateDialog) return
+    if (!updateFlow.open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && canDismissUpdate) dismissUpdate()
+      if (e.key === 'Escape' && dialogDismissable) dismissUpdate()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [showUpdateDialog, canDismissUpdate, dismissUpdate])
+  }, [updateFlow.open, dialogDismissable, dismissUpdate])
 
   // Keyboard: / focuses search, j/k moves selection, Esc clears, e exports.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (showUpdateDialog) return
+      if (updateFlow.open) return
       const target = e.target as HTMLElement
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
         if (e.key === 'Escape') searchRef.current?.blur()
@@ -856,7 +928,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [filtered, selectedId, selectedSummary, exportOne, selectSession, showUpdateDialog])
+  }, [filtered, selectedId, selectedSummary, exportOne, selectSession, updateFlow.open])
 
   // The conversation may still be loading when a search hit is opened; retry
   // for a few frames until the target message is in the DOM.
@@ -908,12 +980,29 @@ export default function App() {
     return <div className="notice error">{t('scanFailed', { error: scanStatus.error })}</div>
   })()
 
+  const dialogSummary: UpdateSummary | undefined =
+    updateFlow.dialog.kind === 'available' ||
+    updateFlow.dialog.kind === 'downloading' ||
+    updateFlow.dialog.kind === 'installing' ||
+    updateFlow.dialog.kind === 'restarting'
+      ? updateFlow.dialog.summary
+      : updateFlow.dialog.kind === 'error'
+        ? updateFlow.dialog.summary
+        : undefined
+  const latestVersion =
+    dialogSummary?.version ?? (updateFlow.dialog.kind === 'up-to-date' ? APP_VERSION : updateFlow.hint?.version)
+
   const renderUpdateBody = () => {
-    switch (updateState.kind) {
+    switch (updateFlow.dialog.kind) {
       case 'idle':
         return null
       case 'checking':
-        return <p>{t('checkingUpdates')}</p>
+        return (
+          <div className="update-status" role="status">
+            <span className="update-spinner" aria-hidden="true" />
+            <p>{t('checkingUpdates')}</p>
+          </div>
+        )
       case 'up-to-date':
         return (
           <>
@@ -928,14 +1017,16 @@ export default function App() {
       case 'available':
         return (
           <>
-            <p>{t('updateAvailable', { version: updateState.info.version })}</p>
-            {updateState.info.date && (
-              <p className="update-meta">{t('updatePublished', { date: formatDate(updateState.info.date, locale) })}</p>
+            <p>{t('updateAvailable', { version: updateFlow.dialog.summary.version })}</p>
+            {updateFlow.dialog.summary.date && (
+              <p className="update-meta">
+                {t('updatePublished', { date: formatDate(updateFlow.dialog.summary.date, locale) })}
+              </p>
             )}
-            {updateState.info.body && (
+            {updateFlow.dialog.summary.body && (
               <>
-                <p className="update-meta">{t('updateNotes')}</p>
-                <div className="update-notes">{updateState.info.body}</div>
+                <p className="update-meta update-notes-label">{t('updateNotes')}</p>
+                <div className="update-notes">{updateFlow.dialog.summary.body}</div>
               </>
             )}
             <div className="update-actions">
@@ -951,26 +1042,37 @@ export default function App() {
       case 'downloading':
         return (
           <>
-            <p>{t('updateDownloading', { percent: updateState.percent })}</p>
+            <p role="status">{t('updateDownloading', { percent: updateFlow.dialog.percent })}</p>
             <div
               className="update-progress"
               role="progressbar"
+              aria-label={t('updateDownloading', { percent: updateFlow.dialog.percent })}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-valuenow={updateState.percent}
+              aria-valuenow={updateFlow.dialog.percent}
             >
-              <span style={{ width: `${updateState.percent}%` }} />
+              <span style={{ width: `${updateFlow.dialog.percent}%` }} />
             </div>
           </>
         )
       case 'installing':
-        return <p>{t('updateInstalling')}</p>
+        return (
+          <p className="update-status" role="status">
+            <span className="update-spinner" aria-hidden="true" />
+            {t('updateInstalling')}
+          </p>
+        )
       case 'restarting':
-        return <p>{t('updateRestarting')}</p>
+        return (
+          <p className="update-status" role="status">
+            <span className="update-spinner" aria-hidden="true" />
+            {t('updateRestarting')}
+          </p>
+        )
       case 'error':
         return (
           <>
-            <p className="update-error">{t('updateFailed', { error: updateState.message })}</p>
+            <p className="update-error">{t('updateFailed', { error: updateFlow.dialog.message })}</p>
             <div className="update-actions">
               <button className="btn" onClick={dismissUpdate}>
                 {t('close')}
@@ -984,241 +1086,308 @@ export default function App() {
     }
   }
 
+  const showTitleBar = isWindowsDesktop()
+
   return (
-    <div className={`app ${selectedId ? 'has-selection' : ''}`}>
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-row">
-            <img className="brand-logo" src="/logo.png" alt="" width={28} height={28} />
-            <h1>Agent Archive</h1>
+    <div className="window-shell">
+      {showTitleBar && <TitleBar t={t} />}
+      <div className={`app ${selectedId ? 'has-selection' : ''}`}>
+        <aside className="sidebar">
+          <div className="brand">
+            <div className="brand-row">
+              <img className="brand-logo" src="/logo.png" alt="" width={28} height={28} />
+              <h1>Agent Archive</h1>
+            </div>
+            <p>{t('tagline')}</p>
           </div>
-          <p>{t('tagline')}</p>
-        </div>
-        <div className="search-box">
-          <input
-            ref={searchRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('searchPlaceholder')}
-            aria-label={t('searchAria')}
-          />
-        </div>
-        <div className="filters" role="group" aria-label={t('filterAria')}>
-          <button
-            className={`chip ${agentFilter === 'all' ? 'active' : ''}`}
-            onClick={() => setAgentFilter('all')}
-            aria-pressed={agentFilter === 'all'}
-          >
-            {t('allAgents')}
-          </button>
-          {chipIds.map((a) => {
-            const present = availableAgents.has(a)
-            return (
-              <button
-                key={a}
-                className={`chip ${agentFilter === a ? 'active' : ''} ${present ? '' : 'muted'}`}
-                onClick={() => setAgentFilter(a)}
-                aria-pressed={agentFilter === a}
-                title={present ? AGENTS[a].label : `${AGENTS[a].label} · ${t('notDetected')}`}
-              >
-                <AgentIcon agent={a} size={14} muted={!present} />
-                {AGENTS[a].short}
-              </button>
-            )
-          })}
-        </div>
-        <div className="session-list" ref={listRef}>
-          {query.trim() ? (
-            <>
-              <div className="project-label">{t('resultsFor', { n: results.length, q: query.trim() })}</div>
-              {scanning && <p className="list-note">{t('indexUpdating')}</p>}
-              {results.map((hit) => (
-                <button key={hit.key} className="session-item" onClick={() => openHit(hit)}>
-                  <span className="title" dangerouslySetInnerHTML={{ __html: hit.snippet }} />
-                  <span className="meta">
-                    {AGENTS[hit.agent].label} · {hit.title}
-                  </span>
+          <div className="search-box">
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('searchPlaceholder')}
+              aria-label={t('searchAria')}
+            />
+          </div>
+          <div className="filters" role="group" aria-label={t('filterAria')}>
+            <button
+              className={`chip ${agentFilter === 'all' ? 'active' : ''}`}
+              onClick={() => setAgentFilter('all')}
+              aria-pressed={agentFilter === 'all'}
+            >
+              {t('allAgents')}
+            </button>
+            {chipIds.map((a) => {
+              const present = availableAgents.has(a)
+              return (
+                <button
+                  key={a}
+                  className={`chip ${agentFilter === a ? 'active' : ''} ${present ? '' : 'muted'}`}
+                  onClick={() => setAgentFilter(a)}
+                  aria-pressed={agentFilter === a}
+                  title={present ? AGENTS[a].label : `${AGENTS[a].label} · ${t('notDetected')}`}
+                >
+                  <AgentIcon agent={a} size={14} muted={!present} />
+                  {AGENTS[a].short}
                 </button>
-              ))}
-              {!searching && results.length === 0 && <p className="list-note">{t('noMatches')}</p>}
-            </>
-          ) : (
-            grouped.map(([project, list]) => (
-              <div key={project}>
-                <div className="project-label">
-                  {projectLabel(project)} · {list.length}
-                </div>
-                {list.map((s) => (
-                  <button
-                    key={s.id}
-                    className={`session-item ${s.id === selectedId ? 'active' : ''}`}
-                    onClick={() => selectSession(s.id)}
-                  >
-                    <span className="title">{s.title}</span>
+              )
+            })}
+          </div>
+          <div className="session-list" ref={listRef}>
+            {query.trim() ? (
+              <>
+                <div className="project-label">{t('resultsFor', { n: results.length, q: query.trim() })}</div>
+                {scanning && <p className="list-note">{t('indexUpdating')}</p>}
+                {results.map((hit) => (
+                  <button key={hit.key} className="session-item" onClick={() => openHit(hit)}>
+                    <span className="title" dangerouslySetInnerHTML={{ __html: hit.snippet }} />
                     <span className="meta">
-                      <span className="badge agent-badge">
-                        <AgentIcon agent={s.agent} size={13} />
-                        {AGENTS[s.agent].short}
-                      </span>
-                      {formatDate(s.updatedAt, locale)} · {t('msgs', { n: s.messageCount })}
-                      {mode === 'sample' && <span className="badge badge-sample">{t('sampleBadge')}</span>}
+                      {AGENTS[hit.agent].label} · {hit.title}
                     </span>
                   </button>
                 ))}
-              </div>
-            ))
-          )}
-          {filtered.length === 0 && !query.trim() && <p className="list-note">{t('noSessions')}</p>}
-        </div>
-        <div className="sidebar-footer">
-          {mode === 'real' && (
-            <button className="linklike" onClick={showSamples}>
-              {t('loadSample')}
-            </button>
-          )}
-          {mode === 'sample' && summaries.length > 0 && (
-            <button className="linklike" onClick={showReal}>
-              {t('backToReal')}
-            </button>
-          )}
-          <button
-            className="linklike update-link"
-            onClick={() => void checkUpdates()}
-            disabled={!isDesktop()}
-            title={isDesktop() ? undefined : t('updateDesktopOnly')}
-          >
-            {t('checkUpdates')}
-          </button>
-        </div>
-      </aside>
-
-      <main className="main">
-        <div className="toolbar">
-          <h2>{selectedSummary ? selectedSummary.title : 'Agent Archive'}</h2>
-          <label className="tool-check">
-            <input type="checkbox" checked={includeTools} onChange={(e) => setIncludeTools(e.target.checked)} />
-            {t('includeTools')}
-          </label>
-          <button
-            className="btn"
-            onClick={() =>
-              setLang((l) => {
-                const next = l === 'zh' ? 'en' : 'zh'
-                persistLang(next)
-                return next
-              })
-            }
-            aria-label={t('languageAria')}
-          >
-            {t('languageButton')}
-          </button>
-          <button className="btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-            {theme === 'dark' ? t('themeLight') : t('themeDark')}
-          </button>
-          <button
-            className="btn"
-            onClick={() => void scanReal(true)}
-            disabled={scanning || !isTauri()}
-            title={isTauri() ? undefined : t('webDemo')}
-          >
-            {mode === 'real' ? t('rescan') : t('scan')}
-          </button>
-          <button className="btn" onClick={() => void exportAll()} disabled={filtered.length === 0}>
-            {t('exportAll')}
-          </button>
-          <button
-            className="btn primary"
-            onClick={() => selectedSummary && void exportOne(selectedSummary)}
-            disabled={!selectedSummary}
-          >
-            {t('exportOne')}
-          </button>
-        </div>
-
-        {mode === 'sample' && (
-          <div className="notice">
-            <strong>{t('sampleNoticeStrong')}</strong> {t('sampleNotice')} {isTauri() ? t('sampleHint') : t('webDemo')}
-            <span className="kbd-hint"> · {t('shortcuts')}</span>
+                {!searching && results.length === 0 && <p className="list-note">{t('noMatches')}</p>}
+              </>
+            ) : (
+              grouped.map(([project, list]) => (
+                <div key={project}>
+                  <div className="project-label">
+                    {projectLabel(project)} · {list.length}
+                  </div>
+                  {list.map((s) => (
+                    <button
+                      key={s.id}
+                      className={`session-item ${s.id === selectedId ? 'active' : ''}`}
+                      onClick={() => selectSession(s.id)}
+                    >
+                      <span className="title">{s.title}</span>
+                      <span className="meta">
+                        <span className="badge agent-badge">
+                          <AgentIcon agent={s.agent} size={13} />
+                          {AGENTS[s.agent].short}
+                        </span>
+                        {formatDate(s.updatedAt, locale)} · {t('msgs', { n: s.messageCount })}
+                        {mode === 'sample' && <span className="badge badge-sample">{t('sampleBadge')}</span>}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ))
+            )}
+            {filtered.length === 0 && !query.trim() && <p className="list-note">{t('noSessions')}</p>}
           </div>
-        )}
-        {statusNotice}
-        {exportProgress && <div className="notice">{t('exporting', exportProgress)}</div>}
-        {exportError && <div className="notice error">{t('exportFailed', { error: exportError })}</div>}
-
-        <div className="content">
-          {!selectedSummary ? (
-            <div className="empty">
-              <h2>{t('emptyTitle')}</h2>
-              <p>{t('emptyBody')}</p>
-              <div className="stats">
-                <div className="stat">
-                  <b>{summaryList.length}</b>
-                  <span>{t('statsSessions')}</span>
-                </div>
-                <div className="stat">
-                  <b>{totalMessages}</b>
-                  <span>{t('statsMessages')}</span>
-                </div>
-                <div className="stat">
-                  <b>{codeBlocks}</b>
-                  <span>{t('statsCodeBlocks')}</span>
-                </div>
-                <div className="stat">
-                  <b>{new Set(summaryList.map((s) => s.project)).size}</b>
-                  <span>{t('statsProjects')}</span>
-                </div>
-              </div>
-              <button className="btn primary" onClick={() => void scanReal(true)} disabled={scanning || !isTauri()}>
-                {t('scan')}
+          <div className="sidebar-footer">
+            {mode === 'real' && (
+              <button className="linklike" onClick={showSamples}>
+                {t('loadSample')}
+              </button>
+            )}
+            {mode === 'sample' && summaries.length > 0 && (
+              <button className="linklike" onClick={showReal}>
+                {t('backToReal')}
+              </button>
+            )}
+            <div className="sidebar-meta">
+              <span className="version-label">v{APP_VERSION}</span>
+              <button
+                className="linklike update-link"
+                onClick={() => void checkUpdates()}
+                disabled={!isDesktop() || isUpdateBusy(updateFlow.dialog)}
+                title={isDesktop() ? undefined : t('updateDesktopOnly')}
+              >
+                {t('checkUpdates')}
               </button>
             </div>
-          ) : (
-            <div className="conversation">
-              <div className="meta" style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 16 }}>
-                <span className="badge agent-badge">
-                  <AgentIcon agent={selectedSummary.agent} size={14} />
-                  {AGENTS[selectedSummary.agent].label}
-                </span>{' '}
-                · {projectLabel(selectedSummary.project)} · {formatDate(selectedSummary.updatedAt, locale)} ·{' '}
-                {t('messages', { n: selectedSummary.messageCount })} ·{' '}
-                {t('prompts', { n: selectedSummary.userMessageCount })}
-                <div style={{ marginTop: 6, wordBreak: 'break-all' }}>
-                  {t('source')}: <code>{selectedSummary.filePath}</code>
+            {updateFlow.hint && (
+              <div className="update-card" role="status" aria-live="polite">
+                <div className="update-card-text">
+                  <span className="update-card-title">
+                    <span className="update-dot" aria-hidden="true" />
+                    {t('updateFound', { version: updateFlow.hint.version })}
+                  </span>
+                  <span className="update-card-versions">
+                    {t('updateFromTo', { current: APP_VERSION, latest: updateFlow.hint.version })}
+                  </span>
                 </div>
+                <button
+                  className="btn primary update-card-btn"
+                  onClick={() => dispatchUpdate({ type: 'open-hint' })}
+                  disabled={isUpdateBusy(updateFlow.dialog)}
+                >
+                  {t('updateAction')}
+                </button>
               </div>
-              {loadError && loadingId !== selectedSummary.id && (
-                <div className="notice error">{t('loadFailed', { error: loadError })}</div>
-              )}
-              {!selectedSession && !loadError && <p className="list-note">{t('loadingSession')}</p>}
-              {selectedSession && (
-                <ConversationView
-                  key={selectedSession.id}
-                  session={selectedSession}
-                  jumpTo={jumpTo}
-                  t={t}
-                  locale={locale}
-                />
-              )}
+            )}
+          </div>
+        </aside>
+
+        <main className="main">
+          <div className="toolbar">
+            <h2>{selectedSummary ? selectedSummary.title : 'Agent Archive'}</h2>
+            <label className="tool-check">
+              <input type="checkbox" checked={includeTools} onChange={(e) => setIncludeTools(e.target.checked)} />
+              {t('includeTools')}
+            </label>
+            <button
+              className="btn"
+              onClick={() =>
+                setLang((l) => {
+                  const next = l === 'zh' ? 'en' : 'zh'
+                  persistLang(next)
+                  return next
+                })
+              }
+              aria-label={t('languageAria')}
+            >
+              {t('languageButton')}
+            </button>
+            <button className="btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+              {theme === 'dark' ? t('themeLight') : t('themeDark')}
+            </button>
+            <button
+              className="btn"
+              onClick={() => void scanReal(true)}
+              disabled={scanning || !isDesktop()}
+              title={isDesktop() ? undefined : t('webDemo')}
+            >
+              {mode === 'real' ? t('rescan') : t('scan')}
+            </button>
+            <button className="btn" onClick={() => void exportAll()} disabled={filtered.length === 0 || exportBusy}>
+              {t('exportAll')}
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => selectedSummary && void exportOne(selectedSummary)}
+              disabled={!selectedSummary || exportBusy}
+            >
+              {t('exportOne')}
+            </button>
+          </div>
+
+          {mode === 'sample' && (
+            <div className="notice">
+              <strong>{t('sampleNoticeStrong')}</strong> {t('sampleNotice')}{' '}
+              {isDesktop() ? t('sampleHint') : t('webDemo')}
+              <span className="kbd-hint"> · {t('shortcuts')}</span>
             </div>
           )}
-        </div>
-      </main>
+          {statusNotice}
+          {exportProgress && <div className="notice">{t('exporting', exportProgress)}</div>}
+          {exportNotice && (
+            <div className="notice real" role="status">
+              {exportNotice}
+            </div>
+          )}
+          {exportError && <div className="notice error">{t('exportFailed', { error: exportError })}</div>}
 
-      {showUpdateDialog && (
-        <div className="update-overlay">
-          <div
-            ref={updateDialogRef}
-            className="update-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="update-dialog-title"
-            tabIndex={-1}
-          >
-            <h3 id="update-dialog-title">{t('updateDialogTitle')}</h3>
-            {renderUpdateBody()}
+          <div className="content">
+            {!selectedSummary ? (
+              <div className="empty">
+                <h2>{t('emptyTitle')}</h2>
+                <p>{t('emptyBody')}</p>
+                <div className="stats">
+                  <div className="stat">
+                    <b>{summaryList.length}</b>
+                    <span>{t('statsSessions')}</span>
+                  </div>
+                  <div className="stat">
+                    <b>{totalMessages}</b>
+                    <span>{t('statsMessages')}</span>
+                  </div>
+                  <div className="stat">
+                    <b>{codeBlocks}</b>
+                    <span>{t('statsCodeBlocks')}</span>
+                  </div>
+                  <div className="stat">
+                    <b>{new Set(summaryList.map((s) => s.project)).size}</b>
+                    <span>{t('statsProjects')}</span>
+                  </div>
+                </div>
+                <button className="btn primary" onClick={() => void scanReal(true)} disabled={scanning || !isDesktop()}>
+                  {t('scan')}
+                </button>
+              </div>
+            ) : (
+              <div className="conversation">
+                <div className="meta" style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 16 }}>
+                  <span className="badge agent-badge">
+                    <AgentIcon agent={selectedSummary.agent} size={14} />
+                    {AGENTS[selectedSummary.agent].label}
+                  </span>{' '}
+                  · {projectLabel(selectedSummary.project)} · {formatDate(selectedSummary.updatedAt, locale)} ·{' '}
+                  {t('messages', { n: selectedSummary.messageCount })} ·{' '}
+                  {t('prompts', { n: selectedSummary.userMessageCount })}
+                  <div style={{ marginTop: 6, wordBreak: 'break-all' }}>
+                    {t('source')}: <code>{selectedSummary.filePath}</code>
+                  </div>
+                </div>
+                {loadError && loadingId !== selectedSummary.id && (
+                  <div className="notice error">{t('loadFailed', { error: loadError })}</div>
+                )}
+                {!selectedSession && !loadError && <p className="list-note">{t('loadingSession')}</p>}
+                {selectedSession && (
+                  <ConversationView
+                    key={selectedSession.id}
+                    session={selectedSession}
+                    jumpTo={jumpTo}
+                    t={t}
+                    locale={locale}
+                  />
+                )}
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        </main>
+
+        {updateFlow.open && (
+          <div className="update-overlay">
+            <div
+              ref={updateDialogRef}
+              className="update-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="update-dialog-title"
+              tabIndex={-1}
+            >
+              <div className="update-header">
+                <div className="update-heading">
+                  <img className="update-logo" src="/logo.png" alt="" width={30} height={30} />
+                  <h3 id="update-dialog-title">{t('updateDialogTitle')}</h3>
+                </div>
+                {dialogDismissable && (
+                  <button
+                    type="button"
+                    className="update-close"
+                    onClick={dismissUpdate}
+                    aria-label={t('updateCloseAria')}
+                    title={t('updateCloseAria')}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                      <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" strokeWidth="1.3" />
+                    </svg>
+                  </button>
+                )}
+              </div>
+              {latestVersion && (
+                <div className="update-versions">
+                  <div className="update-version-box">
+                    <span className="update-version-label">{t('currentVersion')}</span>
+                    <strong className="update-version-value">v{APP_VERSION}</strong>
+                  </div>
+                  <span className="update-version-arrow" aria-hidden="true">
+                    →
+                  </span>
+                  <div className="update-version-box latest">
+                    <span className="update-version-label">{t('latestVersion')}</span>
+                    <strong className="update-version-value">v{latestVersion}</strong>
+                  </div>
+                </div>
+              )}
+              <div className="update-body">{renderUpdateBody()}</div>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

@@ -1,11 +1,18 @@
 {
   "$schema": "https://schema.tauri.app/config/2/capability",
-  "description": "Default capability: the app window, local-only commands and explicit updater checks.",
+  "description": "Default capability: the app window, tray/title bar controls, export folder picker, local-only commands and updater access.",
   "identifier": "default",
   "permissions": [
     "core:default",
     "core:app:default",
     "core:path:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-is-maximized",
+    "core:window:allow-close",
+    "dialog:allow-open",
     "updater:default",
     "process:allow-restart",
     "opener:default"

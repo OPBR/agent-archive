@@ -240,6 +240,8 @@ export function summarizeMirror(groups, { prefix = DEFAULT_PREFIX, limit = 50 } 
   let requests = 0
   let bytes = 0
   const unclassified = { requests: 0, bytes: 0 }
+  const checks = { requests: 0, bytes: 0 }
+  const manifestPath = `${String(prefix || DEFAULT_PREFIX).replace(/\/+$/, '')}/latest.json`
 
   for (const group of groups || []) {
     const method = String(group?.dimensions?.requestMethod || '').toUpperCase()
@@ -249,6 +251,11 @@ export function summarizeMirror(groups, { prefix = DEFAULT_PREFIX, limit = 50 } 
     if (count <= 0) continue
     const groupBytes = Number(group?.sum?.edgeResponseBytes) || 0
     const path = String(group?.dimensions?.clientRequestPath || '')
+    if (path === manifestPath) {
+      checks.requests += count
+      checks.bytes += groupBytes
+      continue
+    }
     const parsed = parseMirrorPath(path, prefix)
     const assetClass = parsed ? classifyAsset(parsed.asset) : SKIP
 
@@ -289,6 +296,7 @@ export function summarizeMirror(groups, { prefix = DEFAULT_PREFIX, limit = 50 } 
     paths,
     pathCount: byPath.size,
     unclassified,
+    checks,
   }
 }
 
@@ -483,10 +491,14 @@ export function buildMarkdown(report) {
     if (!mirror.available) {
       lines.push(`Mirror statistics unavailable: ${mirror.warning || 'not configured'}`, '')
     } else {
+      const checks = mirror.checks ?? { requests: 0, bytes: 0 }
       lines.push(
         `GET 200/206 requests: ${mirror.requests.toLocaleString('en-US')} · bytes: ${formatBytes(mirror.bytes)}`,
+        `Update manifest checks (latest.json): ${checks.requests.toLocaleString('en-US')} · bytes: ${formatBytes(checks.bytes)}`,
         '',
         totalsTable(mirror.totals),
+        '',
+        'Manifest checks come from launch-time and manual update checks. They approximate active installs, not unique users.',
         '',
       )
       if (mirror.paths.length > 0) {
@@ -504,7 +516,7 @@ export function buildMarkdown(report) {
       }
       if (mirror.unclassified.requests > 0) {
         lines.push(
-          `Unclassified mirror requests (manifests, signatures or unknown paths): ${mirror.unclassified.requests.toLocaleString('en-US')}`,
+          `Unclassified mirror requests (signatures or unknown paths): ${mirror.unclassified.requests.toLocaleString('en-US')}`,
           '',
         )
       }
