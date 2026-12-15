@@ -36,6 +36,8 @@ const EN = {
   exportChooseFolder: 'Choose an export folder',
   exportOneDone: 'Exported {file} to {dir}',
   exportAllDone: 'Exported {n} session{s} and index.md to {dir}',
+  exportSkipped: 'Could not read {n} session{s}; they were skipped.',
+  dismissNotice: 'Dismiss notification',
   webDemo:
     'Web demo: browsers cannot read ~/.claude / ~/.codex. Run the desktop app or the CLI (`pnpm cli scan`) to scan your real logs.',
   scanDone:
@@ -128,6 +130,8 @@ const ZH: Record<DictKey, string> = {
   exportChooseFolder: '选择导出文件夹',
   exportOneDone: '已导出 {file} 到 {dir}',
   exportAllDone: '已导出 {n} 个会话和 index.md 到 {dir}',
+  exportSkipped: '有 {n} 个会话无法读取，已跳过。',
+  dismissNotice: '关闭通知',
   webDemo: '网页演示模式无法读取 ~/.claude / ~/.codex。请运行桌面应用或 CLI（`pnpm cli scan`）来扫描真实日志。',
   scanDone: '在 {files} 个文件中找到 {n} 个会话，跳过 {bad} 处无法解析的内容或文件。没有上传或修改任何文件。',
   scanFailed: '扫描失败：{error}',

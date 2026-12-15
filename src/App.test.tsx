@@ -433,6 +433,30 @@ describe('desktop export', () => {
     expect(screen.getByRole('status').textContent).toBe(`Exported 4 sessions and index.md to ${dir}`)
   })
 
+  it('exports every session even when an agent filter is active', async () => {
+    const dir = 'D:\\exports'
+    mocks.dialogOpen.mockResolvedValue(dir)
+    await renderDesktop(null)
+    const group = screen.getByRole('group', { name: 'Filter by agent' })
+    fireEvent.click(within(group).getByRole('button', { name: /^Codex$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export all (.md)' }))
+
+    await waitFor(() => expect(mocks.writeExport).toHaveBeenCalledTimes(5))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('index.md'))
+    const files = new Set((mocks.writeExport.mock.calls as [string, string, string][]).slice(1).map((call) => call[1]))
+    expect(files.size).toBe(4)
+    expect(screen.getByRole('status').textContent).toBe(`Exported 4 sessions and index.md to ${dir}`)
+  })
+
+  it('dismisses the export success notice', async () => {
+    mocks.dialogOpen.mockResolvedValue('D:\\exports')
+    await renderDesktop(null)
+    fireEvent.click(screen.getByRole('button', { name: 'Export this session' }))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Exported '))
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
   it('stops before writing sessions when index.md fails', async () => {
     mocks.dialogOpen.mockResolvedValue('D:\\exports')
     mocks.writeExport.mockRejectedValue(new Error('read-only folder'))

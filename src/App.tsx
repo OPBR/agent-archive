@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
 import { AGENTS, type AgentId, type AgentSession, type SessionSummary, type SourceFile } from './lib/types'
 import {
@@ -27,7 +27,7 @@ import { searchSessions } from './lib/search'
 import { exportFileName, exportFileNames, indexMarkdown, sessionToMarkdown } from './lib/export'
 import { renderMarkdown } from './lib/markdown'
 import { SAMPLE_SESSIONS } from './sample'
-import { createT, detectLang, localeFor, persistLang, type Lang } from './lib/i18n'
+import { createT, detectLang, localeFor, persistLang, type Lang, type TFunc } from './lib/i18n'
 import { checkForUpdate, installUpdate, isDesktop, type UpdateSummary } from './lib/updater'
 import { canDismissUpdate, initialUpdateFlow, isUpdateBusy, updateFlowReducer } from './lib/updateFlow'
 import { APP_VERSION } from './lib/version'
@@ -257,6 +257,41 @@ function cacheSession(summary: SessionSummary): CacheSessionInput {
   }
 }
 
+interface ExportProgress {
+  done: number
+  total: number
+}
+
+interface ExportProgressStore {
+  get: () => ExportProgress | null
+  set: (next: ExportProgress | null) => void
+  subscribe: (listener: () => void) => () => void
+}
+
+function createExportProgressStore(): ExportProgressStore {
+  let value: ExportProgress | null = null
+  const listeners = new Set<() => void>()
+  return {
+    get: () => value,
+    set: (next) => {
+      if (next === value) return
+      value = next
+      for (const listener of listeners) listener()
+    },
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+}
+
+/** Progress lives outside App state so each exported file cannot re-render the transcript. */
+function ExportProgressNotice({ store, t }: { store: ExportProgressStore; t: TFunc }) {
+  const progress = useSyncExternalStore(store.subscribe, store.get)
+  if (!progress) return null
+  return <div className="notice">{t('exporting', { done: progress.done, total: progress.total })}</div>
+}
+
 export default function App() {
   const [lang, setLang] = useState<Lang>(detectLang)
   const [mode, setMode] = useState<Mode>('sample')
@@ -279,10 +314,10 @@ export default function App() {
   const [includeTools, setIncludeTools] = useState(false)
   const [scanStatus, setScanStatus] = useState<ScanStatus>(null)
   const [jumpTo, setJumpTo] = useState<string | null>(null)
-  const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
   const [exportNotice, setExportNotice] = useState<string | null>(null)
   const [exportBusy, setExportBusy] = useState(false)
+  const [progressStore] = useState(createExportProgressStore)
   const [updateFlow, dispatchUpdate] = useReducer(updateFlowReducer, initialUpdateFlow)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -299,6 +334,14 @@ export default function App() {
   useEffect(() => {
     loadedRef.current = loadedSessions
   }, [loadedSessions])
+
+  // Export success can be a long, path-heavy message. Let it stay long enough
+  // to read, then clear itself so it never becomes permanent chrome.
+  useEffect(() => {
+    if (!exportNotice) return
+    const timer = window.setTimeout(() => setExportNotice(null), 8000)
+    return () => window.clearTimeout(timer)
+  }, [exportNotice])
 
   const t = useMemo(() => createT(lang), [lang])
   const locale = localeFor(lang)
@@ -393,10 +436,17 @@ export default function App() {
     return () => document.removeEventListener('click', onClick, true)
   }, [])
 
+  // Export all always means every session in the active data set, even when
+  // an agent chip is narrowing the sidebar list.
+  const orderedSessions = useMemo(
+    () => [...summaryList].toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [summaryList],
+  )
+
   const filtered = useMemo(() => {
-    const list = agentFilter === 'all' ? summaryList : summaryList.filter((s) => s.agent === agentFilter)
-    return [...list].toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  }, [summaryList, agentFilter])
+    const list = agentFilter === 'all' ? orderedSessions : orderedSessions.filter((s) => s.agent === agentFilter)
+    return list
+  }, [orderedSessions, agentFilter])
 
   const grouped = useMemo(() => {
     const map = new Map<string, SessionSummary[]>()
@@ -691,7 +741,7 @@ export default function App() {
   }, [mode, selectedId, selectedSummary, loadedSessions, getPool])
 
   const ensureSession = useCallback(
-    async (summary: SessionSummary): Promise<AgentSession | null> => {
+    async (summary: SessionSummary, opts?: { remember?: boolean }): Promise<AgentSession | null> => {
       if (mode === 'sample') return SAMPLE_BY_ID.get(summary.id) ?? null
       const cached = loadedRef.current.get(summary.id)
       if (cached) return cached
@@ -702,7 +752,12 @@ export default function App() {
         filePath: summary.filePath,
       })
       if (!result.session) return null
-      setLoadedSessions((prev) => rememberSession(prev, summary.id, result.session!, summary.id))
+      // Batch exports must not touch React state per session: on large
+      // histories that re-renders the whole app hundreds of times and makes
+      // the window flicker. Only interactive loads populate the LRU cache.
+      if (opts?.remember !== false) {
+        setLoadedSessions((prev) => rememberSession(prev, summary.id, result.session!, summary.id))
+      }
       return result.session
     },
     [mode, getPool],
@@ -727,7 +782,7 @@ export default function App() {
 
   const exportSession = useCallback(
     async (summary: SessionSummary, target: ExportTarget, fileName?: string): Promise<string | null> => {
-      const session = await ensureSession(summary)
+      const session = await ensureSession(summary, { remember: false })
       if (!session) return null
       const file = fileName ?? exportFileName(session)
       const markdown = sessionToMarkdown(session, { includeToolCalls: includeTools, includeThinking: false })
@@ -762,57 +817,73 @@ export default function App() {
   )
 
   const exportAll = useCallback(async () => {
-    if (filtered.length === 0 || !beginExport()) return
+    if (orderedSessions.length === 0 || !beginExport()) return
     setExportError(null)
     setExportNotice(null)
-    const files = exportFileNames(filtered)
+    const total = orderedSessions.length
+    const files = exportFileNames(orderedSessions)
     try {
       let target: ExportTarget
       if (isDesktop()) {
         const dir = await pickExportDir()
         if (!dir) return
         try {
-          await writeExport(dir, 'index.md', indexMarkdown(filtered, files))
+          await writeExport(dir, 'index.md', indexMarkdown(orderedSessions, files))
         } catch (e) {
           setExportError(errorMessage(e))
           return
         }
         target = { kind: 'dir', dir }
       } else {
-        downloadText('index.md', indexMarkdown(filtered, files))
+        downloadText('index.md', indexMarkdown(orderedSessions, files))
         target = { kind: 'download' }
       }
-      setExportProgress({ done: 0, total: filtered.length })
+      progressStore.set({ done: 0, total })
       let done = 0
+      let exported = 0
+      let skipped = 0
       let next = 0
-      let failed = false
+      let failed: string | null = null
+      let lastPaint = 0
+      const paintProgress = () => {
+        const now = performance.now()
+        if (done === total || now - lastPaint >= 150) {
+          lastPaint = now
+          progressStore.set({ done, total })
+        }
+      }
       const job = async () => {
-        while (next < filtered.length) {
+        while (next < total) {
           const index = next++
-          const summary = filtered[index]
+          const summary = orderedSessions[index]
           if (!summary) continue
           try {
-            await exportSession(summary, target, files[index])
+            const file = await exportSession(summary, target, files[index])
+            if (file) exported++
+            else skipped++
           } catch (e) {
-            failed = true
-            setExportError(errorMessage(e))
+            failed = errorMessage(e)
+            setExportError(failed)
           }
           done++
-          setExportProgress({ done, total: filtered.length })
+          paintProgress()
         }
       }
       try {
-        await Promise.all(Array.from({ length: Math.min(3, filtered.length) }, () => job()))
+        await Promise.all(Array.from({ length: Math.min(3, total) }, () => job()))
       } finally {
-        setExportProgress(null)
-        if (!failed && target.kind === 'dir') {
-          setExportNotice(t('exportAllDone', { n: filtered.length, dir: target.dir }))
+        progressStore.set(null)
+        const problem = failed ?? (skipped > 0 ? t('exportSkipped', { n: skipped }) : null)
+        if (problem) {
+          setExportError((current) => current ?? problem)
+        } else if (exported > 0 && target.kind === 'dir') {
+          setExportNotice(t('exportAllDone', { n: exported, dir: target.dir }))
         }
       }
     } finally {
       endExport()
     }
-  }, [beginExport, endExport, exportSession, filtered, pickExportDir, t])
+  }, [beginExport, endExport, exportSession, orderedSessions, pickExportDir, progressStore, t])
 
   const showSamples = () => {
     setMode('sample')
@@ -1252,7 +1323,11 @@ export default function App() {
             >
               {mode === 'real' ? t('rescan') : t('scan')}
             </button>
-            <button className="btn" onClick={() => void exportAll()} disabled={filtered.length === 0 || exportBusy}>
+            <button
+              className="btn"
+              onClick={() => void exportAll()}
+              disabled={orderedSessions.length === 0 || exportBusy}
+            >
               {t('exportAll')}
             </button>
             <button
@@ -1272,13 +1347,39 @@ export default function App() {
             </div>
           )}
           {statusNotice}
-          {exportProgress && <div className="notice">{t('exporting', exportProgress)}</div>}
+          <ExportProgressNotice store={progressStore} t={t} />
           {exportNotice && (
-            <div className="notice real" role="status">
-              {exportNotice}
+            <div className="notice real closable">
+              <span className="notice-text" role="status">
+                {exportNotice}
+              </span>
+              <button
+                type="button"
+                className="notice-close"
+                aria-label={t('dismissNotice')}
+                title={t('close')}
+                onClick={() => setExportNotice(null)}
+              >
+                ×
+              </button>
             </div>
           )}
-          {exportError && <div className="notice error">{t('exportFailed', { error: exportError })}</div>}
+          {exportError && (
+            <div className="notice error closable">
+              <span className="notice-text" role="alert">
+                {t('exportFailed', { error: exportError })}
+              </span>
+              <button
+                type="button"
+                className="notice-close"
+                aria-label={t('dismissNotice')}
+                title={t('close')}
+                onClick={() => setExportError(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
 
           <div className="content">
             {!selectedSummary ? (

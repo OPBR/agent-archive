@@ -544,6 +544,43 @@ mark {
   background: #2c0f0f;
   border-color: #7f1d1d;
 }
+.notice.closable {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.notice-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.notice-close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: -2px -4px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 17px;
+  line-height: 20px;
+  opacity: 0.65;
+  cursor: pointer;
+  user-select: none;
+}
+.notice-close:hover,
+.notice-close:focus-visible {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.08);
+  outline: none;
+}
+[data-theme='dark'] .notice-close:hover,
+[data-theme='dark'] .notice-close:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+}
 .content {
   flex: 1;
   overflow-y: auto;
