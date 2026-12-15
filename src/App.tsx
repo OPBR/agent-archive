@@ -1,19 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { invoke } from '@tauri-apps/api/core'
-import { AGENTS, type AgentId, type AgentSession, type ParseResult } from './lib/types'
-import { parseClaudeCode } from './lib/parsers/claude'
-import { parseCodex } from './lib/parsers/codex'
-import { parseCursor } from './lib/parsers/cursor'
-import { parseAntigravity } from './lib/parsers/antigravity'
-import { parseWorkBuddy } from './lib/parsers/workbuddy'
-import { parseOpenCode } from './lib/parsers/opencode'
-import { parseOpenClaw } from './lib/parsers/openclaw'
-import { parseDsh } from './lib/parsers/dsh'
-import { parseCodeBuddy } from './lib/parsers/workbuddy'
-import { parseKimi } from './lib/parsers/kimi'
-import { parseGemini } from './lib/parsers/gemini'
-import { parseCopilot } from './lib/parsers/copilot'
-import { searchSessions, type SearchHit } from './lib/search'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AGENTS, type AgentId, type AgentSession, type SessionSummary, type SourceFile } from './lib/types'
+import {
+  PARSER_VERSION,
+  SAMPLE_SUMMARIES,
+  mergeSummaries,
+  reconcile,
+  searchableText,
+  sessionToSummary,
+} from './lib/cache'
+import {
+  cacheSessions,
+  listLogFiles,
+  loadCacheSnapshot,
+  pruneCache,
+  readLogFile,
+  searchMessages,
+  type CacheSessionInput,
+  type CacheWriteInput,
+  type MessageHit,
+} from './lib/backend'
+import { createParsePool, type ParsePool } from './lib/parsePool'
+import { chipAgents } from './lib/agentFilters'
+import { searchSessions } from './lib/search'
 import { exportFileName, indexMarkdown, sessionToMarkdown } from './lib/export'
 import { renderMarkdown } from './lib/markdown'
 import { SAMPLE_SESSIONS } from './sample'
@@ -41,20 +49,19 @@ type UpdateState =
   | { kind: 'restarting' }
   | { kind: 'error'; message: string }
 
-const PARSERS: Record<AgentId, (text: string, filePath: string) => ParseResult> = {
-  'claude-code': parseClaudeCode,
-  codex: parseCodex,
-  cursor: parseCursor,
-  antigravity: parseAntigravity,
-  workbuddy: parseWorkBuddy,
-  opencode: parseOpenCode,
-  openclaw: parseOpenClaw,
-  dsh: parseDsh,
-  codebuddy: parseCodeBuddy,
-  kimi: parseKimi,
-  gemini: parseGemini,
-  copilot: parseCopilot,
+interface ResultView {
+  key: string
+  sessionId: string
+  messageId: string
+  messageIndex: number
+  snippet: string
+  title: string
+  agent: AgentId
 }
+
+const SAMPLE_BY_ID = new Map(SAMPLE_SESSIONS.map((s) => [s.id, s]))
+const MAX_LOADED_SESSIONS = 8
+const AGENT_IDS = Object.keys(AGENTS) as AgentId[]
 
 const isTauri = () => Boolean((window as unknown as Record<string, unknown>).__TAURI_INTERNALS__)
 
@@ -68,15 +75,142 @@ async function downloadText(filename: string, text: string) {
   URL.revokeObjectURL(url)
 }
 
+const DATE_FORMATTERS = new Map<string, Intl.DateTimeFormat>()
+
 function formatDate(iso: string, locale: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString(locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  let formatter = DATE_FORMATTERS.get(locale)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    DATE_FORMATTERS.set(locale, formatter)
+  }
+  return formatter.format(d)
 }
 
-function MessageBody({ text }: { text: string }) {
+type TFn = ReturnType<typeof createT>
+
+const MessageBody = memo(function MessageBody({ text }: { text: string }) {
   const html = useMemo(() => renderMarkdown(text), [text])
   return <div className="msg-body" dangerouslySetInnerHTML={{ __html: html }} />
+})
+
+const MessageItem = memo(function MessageItem({
+  message: m,
+  t,
+  locale,
+}: {
+  message: AgentSession['messages'][number]
+  t: TFn
+  locale: string
+}) {
+  if (m.role === 'tool') {
+    if (!m.toolName && !m.text && !m.toolInput) return null
+    return (
+      <div className="msg" id={`msg-${m.id}`}>
+        <details className="tool-card">
+          <summary>
+            🔧 {t('tool')}: {m.toolName ?? t('tool')} {m.timestamp ? `· ${formatDate(m.timestamp, locale)}` : ''}
+          </summary>
+          {m.toolInput && <pre>{m.toolInput}</pre>}
+          {m.text && <div dangerouslySetInnerHTML={{ __html: renderMarkdown(m.text) }} />}
+        </details>
+      </div>
+    )
+  }
+  return (
+    <div className={`msg ${m.role}`} id={`msg-${m.id}`}>
+      <div className="msg-head">
+        <span className="msg-role">
+          {m.role === 'user'
+            ? `👤 ${t('roleYou')}`
+            : m.role === 'system'
+              ? `ℹ️ ${t('roleNote')}`
+              : `🤖 ${t('roleAssistant')}`}
+        </span>
+        {m.timestamp && <span className="msg-time">{formatDate(m.timestamp, locale)}</span>}
+        {m.toolName && <span className="msg-time">{t('via', { name: m.toolName })}</span>}
+      </div>
+      {m.thinking && (
+        <details className="thinking" style={{ marginBottom: 8 }}>
+          <summary>{t('thinking')}</summary>
+          <div dangerouslySetInnerHTML={{ __html: renderMarkdown(m.thinking) }} />
+        </details>
+      )}
+      {m.text ? (
+        <MessageBody text={m.text} />
+      ) : m.toolName ? (
+        <details className="tool-card" open>
+          <summary>
+            🔧 {t('tool')}: {m.toolName}
+          </summary>
+          {m.toolInput && <pre>{m.toolInput}</pre>}
+        </details>
+      ) : m.thinking ? null : (
+        <div className="msg-body" style={{ color: 'var(--muted)' }}>
+          {t('noText')}
+        </div>
+      )}
+    </div>
+  )
+})
+
+const INITIAL_MESSAGES = 80
+const MESSAGE_BATCH = 200
+
+/**
+ * Render a conversation progressively: the first 80 messages paint
+ * immediately, and a sentinel appends 200 more as it scrolls into view.
+ * A search jump forces its target into the rendered range.
+ */
+function ConversationView({
+  session,
+  jumpTo,
+  t,
+  locale,
+}: {
+  session: AgentSession
+  jumpTo: string | null
+  t: TFn
+  locale: string
+}) {
+  const [visible, setVisible] = useState(INITIAL_MESSAGES)
+  const sentinelRef = useRef<HTMLDivElement>(null)
+  const jumpIndex = jumpTo ? session.messages.findIndex((m) => m.id === jumpTo) : -1
+  const supported = typeof IntersectionObserver !== 'undefined'
+  const shown = supported
+    ? Math.min(session.messages.length, Math.max(visible, jumpIndex >= 0 ? jumpIndex + 1 : 0))
+    : session.messages.length
+
+  useEffect(() => {
+    if (!supported || shown >= session.messages.length) return
+    const el = sentinelRef.current
+    if (!el) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible((current) => Math.min(session.messages.length, current + MESSAGE_BATCH))
+        }
+      },
+      { rootMargin: '800px 0px' },
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [supported, shown, session.messages.length])
+
+  return (
+    <>
+      {session.messages.slice(0, shown).map((m) => (
+        <MessageItem key={m.id} message={m} t={t} locale={locale} />
+      ))}
+      {shown < session.messages.length && <div ref={sentinelRef} className="load-sentinel" aria-hidden="true" />}
+    </>
+  )
 }
 
 function initialTheme(): 'light' | 'dark' {
@@ -89,46 +223,130 @@ function initialTheme(): 'light' | 'dark' {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
+/** Keep the most recent sessions, evicting the oldest except the active one. */
+function rememberSession(
+  previous: Map<string, AgentSession>,
+  id: string,
+  session: AgentSession,
+  keepId: string,
+): Map<string, AgentSession> {
+  const next = new Map(previous)
+  next.delete(id)
+  next.set(id, session)
+  for (const key of next.keys()) {
+    if (next.size <= MAX_LOADED_SESSIONS) break
+    if (key !== keepId) next.delete(key)
+  }
+  return next
+}
+
+function cacheSession(summary: SessionSummary): CacheSessionInput {
+  return {
+    sessionId: summary.id,
+    agent: summary.agent,
+    title: summary.title,
+    project: summary.project,
+    cwd: summary.cwd,
+    startedAt: summary.startedAt,
+    updatedAt: summary.updatedAt,
+    messageCount: summary.messageCount,
+    userMessageCount: summary.userMessageCount,
+    codeBlockCount: summary.codeBlockCount,
+    filePath: summary.filePath,
+  }
+}
+
 export default function App() {
   const [lang, setLang] = useState<Lang>(detectLang)
   const [mode, setMode] = useState<Mode>('sample')
-  const [realSessions, setRealSessions] = useState<AgentSession[]>([])
+  /** Cached session summaries: the sidebar renders from these, never from full messages. */
+  const [summaries, setSummaries] = useState<SessionSummary[]>([])
+  /** Full conversations loaded on demand, most recent last (LRU). */
+  const [loadedSessions, setLoadedSessions] = useState<Map<string, AgentSession>>(() => new Map())
+  const [loadingId, setLoadingId] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   // Agents whose log files exist on this machine. `null` means "not scanned
   // yet", which is different from "scanned and found nothing" (empty set).
   const [detectedAgents, setDetectedAgents] = useState<Set<AgentId> | null>(null)
   const [sampleSelectedId] = useState<string | null>(SAMPLE_SESSIONS[0]?.id ?? null)
   const [selectedId, setSelectedId] = useState<string | null>(sampleSelectedId)
   const [query, setQuery] = useState('')
+  const [remoteHits, setRemoteHits] = useState<MessageHit[]>([])
+  const [searching, setSearching] = useState(false)
   const [agentFilter, setAgentFilter] = useState<AgentId | 'all'>('all')
   const [theme, setTheme] = useState<'light' | 'dark'>(initialTheme)
   const [includeTools, setIncludeTools] = useState(false)
   const [scanStatus, setScanStatus] = useState<ScanStatus>(null)
   const [jumpTo, setJumpTo] = useState<string | null>(null)
+  const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null)
+  const [exportError, setExportError] = useState<string | null>(null)
   const [showUpdateDialog, setShowUpdateDialog] = useState(false)
   const [updateState, setUpdateState] = useState<UpdateState>({ kind: 'idle' })
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const updateDialogRef = useRef<HTMLDivElement>(null)
   const scannedOnce = useRef(false)
+  const poolRef = useRef<ParsePool | null>(null)
+  const loadingRef = useRef<string | null>(null)
+  const loadToken = useRef(0)
+  const loadedRef = useRef(loadedSessions)
+
+  useEffect(() => {
+    loadedRef.current = loadedSessions
+  }, [loadedSessions])
 
   const t = useMemo(() => createT(lang), [lang])
   const locale = localeFor(lang)
+  // Parsers store an English sentinel when a log has no cwd; translate it at
+  // the display layer without changing the index or exported records.
+  const projectLabel = useCallback(
+    (project: string) => (project === 'Unknown project' ? t('unknownProject') : project),
+    [t],
+  )
   const plural = useCallback(
     (n: number, word: string) => (lang === 'zh' ? String(n) : `${n} ${word}${n === 1 ? '' : 's'}`),
     [lang],
   )
 
-  const sessions = mode === 'real' ? realSessions : SAMPLE_SESSIONS
+  const getPool = useCallback(() => {
+    if (!poolRef.current) poolRef.current = createParsePool()
+    return poolRef.current
+  }, [])
+
+  useEffect(
+    () => () => {
+      poolRef.current?.dispose()
+      poolRef.current = null
+    },
+    [],
+  )
+
+  const summaryList = useMemo(() => (mode === 'real' ? summaries : SAMPLE_SUMMARIES), [mode, summaries])
+
+  const selectedSummary = useMemo(() => summaryList.find((s) => s.id === selectedId) ?? null, [summaryList, selectedId])
+
+  const selectedSession = useMemo(() => {
+    if (!selectedId) return null
+    if (mode === 'real') return loadedSessions.get(selectedId) ?? null
+    return SAMPLE_BY_ID.get(selectedId) ?? null
+  }, [mode, selectedId, loadedSessions])
 
   // In sample mode, treat the agents represented in the demo as "present" so
   // the chips stay explorable in the web demo. Real mode uses what the scan
   // actually found; agents with no local logs are dimmed.
-  const availableAgents = useMemo(
-    () =>
-      mode === 'sample'
-        ? new Set<AgentId>(SAMPLE_SESSIONS.map((s) => s.agent))
-        : (detectedAgents ?? new Set<AgentId>()),
-    [mode, detectedAgents],
+  const availableAgents = useMemo(() => {
+    if (mode === 'sample') return new Set<AgentId>(SAMPLE_SESSIONS.map((s) => s.agent))
+    // Union of discovered files and cached summaries: sources with zero
+    // sessions still count as detected, and cached rows keep their chip
+    // visible until a background re-parse finishes.
+    const agents = new Set<AgentId>(detectedAgents ?? [])
+    for (const summary of summaries) agents.add(summary.agent)
+    return agents
+  }, [mode, detectedAgents, summaries])
+
+  const chipIds = useMemo(
+    () => chipAgents(mode, detectedAgents, agentFilter, AGENT_IDS),
+    [mode, detectedAgents, agentFilter],
   )
 
   useEffect(() => {
@@ -170,19 +388,12 @@ export default function App() {
   }, [])
 
   const filtered = useMemo(() => {
-    const list = agentFilter === 'all' ? sessions : sessions.filter((s) => s.agent === agentFilter)
+    const list = agentFilter === 'all' ? summaryList : summaryList.filter((s) => s.agent === agentFilter)
     return [...list].toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-  }, [sessions, agentFilter])
-
-  const hits: SearchHit[] = useMemo(
-    () => (query.trim() ? searchSessions(sessions, query.trim()) : []),
-    [query, sessions],
-  )
-
-  const selected = useMemo(() => sessions.find((s) => s.id === selectedId) ?? null, [sessions, selectedId])
+  }, [summaryList, agentFilter])
 
   const grouped = useMemo(() => {
-    const map = new Map<string, AgentSession[]>()
+    const map = new Map<string, SessionSummary[]>()
     for (const s of filtered) {
       const list = map.get(s.project) ?? []
       list.push(s)
@@ -191,71 +402,356 @@ export default function App() {
     return [...map.entries()]
   }, [filtered])
 
+  // Desktop search runs in SQLite FTS. Debounce and drop stale responses so
+  // typing never blocks the UI or shows results for an older query.
+  useEffect(() => {
+    const q = query.trim()
+    if (mode !== 'real' || !q || !isTauri()) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      setSearching(true)
+      void searchMessages(q, 100)
+        .then((hits) => {
+          if (!cancelled) setRemoteHits(hits)
+          return undefined
+        })
+        .catch(() => {
+          if (!cancelled) setRemoteHits([])
+          return undefined
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false)
+        })
+    }, 180)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [query, mode])
+
+  const sampleHits = useMemo(
+    () => (mode === 'sample' && query.trim() ? searchSessions(SAMPLE_SESSIONS, query.trim()) : []),
+    [mode, query],
+  )
+
+  const results = useMemo<ResultView[]>(() => {
+    if (mode === 'real') {
+      return remoteHits.map((h) => ({
+        key: `${h.sessionId}:${h.messageId}:${h.messageIndex}`,
+        sessionId: h.sessionId,
+        messageId: h.messageId,
+        messageIndex: h.messageIndex,
+        snippet: h.snippet,
+        title: h.title,
+        agent: h.agent,
+      }))
+    }
+    return sampleHits.map((h) => {
+      const session = SAMPLE_BY_ID.get(h.sessionId)
+      return {
+        key: `${h.sessionId}:${h.messageId}:${h.messageIndex}`,
+        sessionId: h.sessionId,
+        messageId: h.messageId,
+        messageIndex: h.messageIndex,
+        snippet: h.snippet,
+        title: session?.title ?? '',
+        agent: session?.agent ?? 'claude-code',
+      }
+    })
+  }, [mode, remoteHits, sampleHits])
+
   /**
-   * Discover + parse real local logs. Read-only: the Rust side hands us an
-   * allow-listed list of .jsonl files, TypeScript parsers (single source of
-   * truth) parse them in parallel, and nothing is written back. Sample data
-   * is only shown when no real sessions are found (or in the web demo).
+   * Load summaries from the SQLite cache, then re-parse only changed sources.
+   * Read-only: files are read through the Rust allow-list, parsing stays in
+   * TypeScript, and each batch is written to the disposable local cache.
    */
-  const scanReal = useCallback(async () => {
-    if (!isTauri()) {
-      setScanStatus(null)
-      return
-    }
-    setScanStatus({ kind: 'scanning', done: 0, total: 0 })
-    try {
-      const files = await invoke<{ agent: AgentId; path: string }[]>('list_log_files')
-      // Presence of any allow-listed log file is our "installed / used" signal.
-      setDetectedAgents(new Set(files.map((f) => f.agent)))
-      setScanStatus({ kind: 'scanning', done: 0, total: files.length })
-
-      const found: AgentSession[] = []
-      let skipped = 0
-      let done = 0
-      let next = 0
-      const worker = async () => {
-        while (next < files.length) {
-          const f = files[next++]
-          try {
-            const text = await invoke<string>('read_log_file', { path: f.path })
-            const parse = PARSERS[f.agent]
-            if (parse) {
-              const result = parse(text, f.path)
-              skipped += result.skippedLines
-              if (result.session) found.push(result.session)
-            }
-          } catch {
-            // Unreadable/oversize file: skip it, never fail the whole scan.
-            skipped += 1
-          }
-          done += 1
-          setScanStatus({ kind: 'scanning', done, total: files.length })
-        }
-      }
-      await Promise.all(Array.from({ length: Math.min(8, files.length) }, worker))
-
-      found.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      setRealSessions(found)
-      if (found.length > 0) {
-        setMode('real')
-        setSelectedId(found[0]?.id ?? null)
-        setJumpTo(null)
-        setScanStatus({ kind: 'done', sessions: found.length, files: files.length, skipped })
-      } else {
-        setMode('sample')
+  const scanReal = useCallback(
+    async (force = false) => {
+      if (!isTauri()) {
         setScanStatus(null)
+        return
       }
-    } catch (e) {
-      setScanStatus({ kind: 'error', error: e instanceof Error ? e.message : String(e) })
-    }
-  }, [])
+      setScanStatus({ kind: 'scanning', done: 0, total: 0 })
+      setLoadError(null)
+      try {
+        const files = await listLogFiles()
+        const snapshot = await loadCacheSnapshot()
+        const detected = new Set<AgentId>()
+        for (const file of files) detected.add(file.agent)
+        for (const summary of snapshot.summaries) detected.add(summary.agent)
+        setDetectedAgents(detected)
 
-  // Real data first: scan automatically on launch (desktop app only).
+        if (files.length === 0) {
+          setSummaries([])
+          setMode('sample')
+          setSelectedId(sampleSelectedId)
+          setScanStatus(null)
+          return
+        }
+
+        setMode('real')
+        const reconciled = reconcile(files, snapshot.summaries, snapshot.sources)
+        const initial = reconciled.visible
+        const dirty = force ? files : reconciled.dirty
+        setSummaries(initial)
+        setSelectedId((current) =>
+          current && initial.some((s) => s.id === current) ? current : (initial[0]?.id ?? null),
+        )
+        void pruneCache(reconciled.keepSourceKeys).catch(() => {})
+
+        if (dirty.length === 0) {
+          setScanStatus({ kind: 'done', sessions: initial.length, files: files.length, skipped: 0 })
+          return
+        }
+
+        const initialByKey = new Map(initial.map((s) => [s.sourceKey ?? s.filePath, s]))
+        const sessionIds = new Set(initial.map((s) => s.id))
+        const total = dirty.length
+        let skipped = 0
+        let done = 0
+        let next = 0
+        let pending: CacheWriteInput[] = []
+        // Serialize cache batches: one writer avoids SQLite lock contention.
+        let chain: Promise<void> = Promise.resolve()
+
+        const flush = (): Promise<void> => {
+          if (pending.length === 0) return chain
+          const batch = pending
+          pending = []
+          chain = chain
+            .then(() => cacheSessions(batch).then(() => undefined))
+            .catch(() => {
+              // A failed cache write must not stop the scan; source logs are
+              // untouched and the next launch will retry.
+              return undefined
+            })
+          return chain
+        }
+
+        const makeWrite = (
+          file: SourceFile,
+          session: AgentSession | null,
+          skippedLines: number,
+          ok: boolean,
+        ): { write: CacheWriteInput; summary: SessionSummary | null } => {
+          const summary = session
+            ? sessionToSummary(session, {
+                sourceKey: file.path,
+                sourceStamp: file.stamp,
+                parserVersion: PARSER_VERSION,
+              })
+            : null
+          return {
+            summary,
+            write: {
+              sourceKey: file.path,
+              sourceStamp: file.stamp,
+              parserVersion: PARSER_VERSION,
+              ok,
+              skippedLines,
+              session: summary ? cacheSession(summary) : null,
+              messages: session
+                ? session.messages.map((m, index) => ({
+                    messageId: m.id,
+                    messageIndex: index,
+                    role: m.role,
+                    text: searchableText(m),
+                  }))
+                : [],
+            },
+          }
+        }
+
+        const worker = async () => {
+          while (next < dirty.length) {
+            const file = dirty[next++]
+            let session: AgentSession | null = null
+            let skippedLines = 0
+            let ok = true
+            try {
+              const text = await readLogFile(file.path)
+              const result = await getPool().parse({
+                agent: file.agent,
+                text,
+                filePath: file.path,
+              })
+              session = result.session
+              skippedLines = result.skippedLines
+              skipped += result.skippedLines
+            } catch {
+              // Unreadable/oversize source: remember the stamp so it is not
+              // retried on every launch. Manual Rescan forces a retry.
+              ok = false
+              skipped += 1
+            }
+
+            const { write, summary } = makeWrite(file, session, skippedLines, ok)
+            // Do not cache a read failure: leaving source_state untouched keeps
+            // the previous summary visible and retries on the next launch.
+            if (ok) pending.push(write)
+
+            const previous = initialByKey.get(file.path)
+            if (summary) {
+              sessionIds.add(summary.id)
+              if (previous && previous.id !== summary.id) {
+                sessionIds.delete(previous.id)
+                setSummaries((prev) =>
+                  mergeSummaries(
+                    prev.filter((s) => s.id !== previous.id),
+                    [summary],
+                  ),
+                )
+              } else {
+                setSummaries((prev) => mergeSummaries(prev, [summary]))
+              }
+            } else if (previous && ok) {
+              // Parsed successfully but no session remains: drop the stale row.
+              sessionIds.delete(previous.id)
+              setSummaries((prev) => prev.filter((s) => s.id !== previous.id))
+            }
+
+            done++
+            if (done % 10 === 0 || done === total) {
+              setScanStatus({ kind: 'scanning', done, total })
+            }
+            if (pending.length >= 25) void flush()
+          }
+        }
+
+        const timer = window.setInterval(() => void flush(), 250)
+        try {
+          await Promise.all(Array.from({ length: Math.min(4, total) }, () => worker()))
+          await flush()
+        } finally {
+          window.clearInterval(timer)
+        }
+
+        setSelectedId((current) =>
+          current && sessionIds.has(current) ? current : (sessionIds.values().next().value ?? null),
+        )
+        setScanStatus({
+          kind: 'done',
+          sessions: sessionIds.size,
+          files: files.length,
+          skipped,
+        })
+      } catch (e) {
+        setScanStatus({ kind: 'error', error: e instanceof Error ? e.message : String(e) })
+      }
+    },
+    [getPool, sampleSelectedId],
+  )
+
+  // Real data first: load the cache, then re-parse only changed sources.
   useEffect(() => {
     if (!isTauri() || scannedOnce.current) return
     scannedOnce.current = true
     void scanReal()
   }, [scanReal])
+
+  // Load a conversation only when it is selected. Requests are tokenized so a
+  // fast selection change cannot overwrite the current session.
+  useEffect(() => {
+    if (mode !== 'real' || !selectedId || !selectedSummary) return
+    if (loadedSessions.has(selectedId)) return
+    if (loadingRef.current === selectedId) return
+    loadingRef.current = selectedId
+    const token = ++loadToken.current
+    setLoadingId(selectedId)
+    setLoadError(null)
+    void (async () => {
+      try {
+        const text = await readLogFile(selectedSummary.filePath)
+        const result = await getPool().parse({
+          agent: selectedSummary.agent,
+          text,
+          filePath: selectedSummary.filePath,
+        })
+        if (loadToken.current !== token) return
+        if (result.session) {
+          setLoadedSessions((prev) => rememberSession(prev, selectedId, result.session!, selectedId))
+        }
+      } catch (e) {
+        if (loadToken.current === token) {
+          setLoadError(e instanceof Error ? e.message : String(e))
+        }
+      } finally {
+        if (loadToken.current === token) {
+          loadingRef.current = null
+          setLoadingId(null)
+        }
+      }
+    })()
+  }, [mode, selectedId, selectedSummary, loadedSessions, getPool])
+
+  const ensureSession = useCallback(
+    async (summary: SessionSummary): Promise<AgentSession | null> => {
+      if (mode === 'sample') return SAMPLE_BY_ID.get(summary.id) ?? null
+      const cached = loadedRef.current.get(summary.id)
+      if (cached) return cached
+      const text = await readLogFile(summary.filePath)
+      const result = await getPool().parse({
+        agent: summary.agent,
+        text,
+        filePath: summary.filePath,
+      })
+      if (!result.session) return null
+      setLoadedSessions((prev) => rememberSession(prev, summary.id, result.session!, summary.id))
+      return result.session
+    },
+    [mode, getPool],
+  )
+
+  const exportSession = useCallback(
+    async (summary: SessionSummary) => {
+      const session = await ensureSession(summary)
+      if (!session) return
+      downloadText(
+        exportFileName(session),
+        sessionToMarkdown(session, { includeToolCalls: includeTools, includeThinking: false }),
+      )
+    },
+    [ensureSession, includeTools],
+  )
+
+  const exportOne = useCallback(
+    async (summary: SessionSummary) => {
+      setExportError(null)
+      try {
+        await exportSession(summary)
+      } catch (e) {
+        setExportError(e instanceof Error ? e.message : String(e))
+      }
+    },
+    [exportSession],
+  )
+
+  const exportAll = useCallback(async () => {
+    if (filtered.length === 0) return
+    setExportError(null)
+    downloadText('index.md', indexMarkdown(filtered))
+    setExportProgress({ done: 0, total: filtered.length })
+    let done = 0
+    let next = 0
+    const job = async () => {
+      while (next < filtered.length) {
+        const summary = filtered[next++]
+        if (!summary) continue
+        try {
+          await exportSession(summary)
+        } catch (e) {
+          setExportError(e instanceof Error ? e.message : String(e))
+        }
+        done++
+        setExportProgress({ done, total: filtered.length })
+      }
+    }
+    try {
+      await Promise.all(Array.from({ length: Math.min(3, filtered.length) }, () => job()))
+    } finally {
+      setExportProgress(null)
+    }
+  }, [filtered, exportSession])
 
   const showSamples = () => {
     setMode('sample')
@@ -264,9 +760,15 @@ export default function App() {
   }
   const showReal = () => {
     setMode('real')
-    setSelectedId(realSessions[0]?.id ?? null)
+    setSelectedId(summaries[0]?.id ?? null)
     setJumpTo(null)
   }
+
+  const selectSession = useCallback((id: string) => {
+    setSelectedId(id)
+    setJumpTo(null)
+    setLoadError(null)
+  }, [])
 
   const checkUpdates = useCallback(async () => {
     setShowUpdateDialog(true)
@@ -312,21 +814,6 @@ export default function App() {
   const canDismissUpdate =
     updateState.kind === 'available' || updateState.kind === 'up-to-date' || updateState.kind === 'error'
 
-  const exportOne = useCallback(
-    (s: AgentSession) => {
-      void downloadText(
-        exportFileName(s),
-        sessionToMarkdown(s, { includeToolCalls: includeTools, includeThinking: false }),
-      )
-    },
-    [includeTools],
-  )
-
-  const exportAll = useCallback(() => {
-    void downloadText('index.md', indexMarkdown(filtered))
-    for (const s of filtered) exportOne(s)
-  }, [filtered, exportOne])
-
   // Move focus into the update dialog when it opens.
   useEffect(() => {
     if (showUpdateDialog) updateDialogRef.current?.focus()
@@ -361,29 +848,43 @@ export default function App() {
         e.preventDefault()
         const idx = filtered.findIndex((s) => s.id === selectedId)
         const nextIdx = e.key === 'j' ? Math.min(filtered.length - 1, idx + 1) : Math.max(0, idx - 1)
-        setSelectedId(filtered[nextIdx]?.id ?? null)
-      } else if (e.key === 'e' && selected) {
-        exportOne(selected)
+        const nextId = filtered[nextIdx]?.id
+        if (nextId) selectSession(nextId)
+      } else if (e.key === 'e' && selectedSummary) {
+        void exportOne(selectedSummary)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [filtered, selectedId, selected, exportOne, showUpdateDialog])
+  }, [filtered, selectedId, selectedSummary, exportOne, selectSession, showUpdateDialog])
 
+  // The conversation may still be loading when a search hit is opened; retry
+  // for a few frames until the target message is in the DOM.
   useEffect(() => {
-    if (!jumpTo) return
-    const el = document.getElementById(`msg-${CSS.escape(jumpTo)}`)
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }, [jumpTo])
+    if (!jumpTo || !selectedSession) return
+    let attempts = 0
+    let frame = 0
+    const tryScroll = () => {
+      const el = document.getElementById(`msg-${CSS.escape(jumpTo)}`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        return
+      }
+      if (attempts++ < 3) frame = requestAnimationFrame(tryScroll)
+    }
+    tryScroll()
+    return () => cancelAnimationFrame(frame)
+  }, [jumpTo, selectedSession])
 
-  const openHit = (hit: SearchHit) => {
+  const openHit = (hit: ResultView) => {
     setSelectedId(hit.sessionId)
-    setJumpTo(hit.messageId)
+    setJumpTo(hit.messageId || null)
     setQuery('')
+    setLoadError(null)
   }
 
-  const totalMessages = sessions.reduce((n, s) => n + s.messageCount, 0)
-  const codeBlocks = sessions.reduce((n, s) => n + s.messages.reduce((m, msg) => m + msg.codeBlocks.length, 0), 0)
+  const totalMessages = summaryList.reduce((n, s) => n + s.messageCount, 0)
+  const codeBlocks = summaryList.reduce((n, s) => n + s.codeBlockCount, 0)
   const scanning = scanStatus?.kind === 'scanning'
 
   const statusNotice = (() => {
@@ -503,16 +1004,21 @@ export default function App() {
           />
         </div>
         <div className="filters" role="group" aria-label={t('filterAria')}>
-          <button className={`chip ${agentFilter === 'all' ? 'active' : ''}`} onClick={() => setAgentFilter('all')}>
+          <button
+            className={`chip ${agentFilter === 'all' ? 'active' : ''}`}
+            onClick={() => setAgentFilter('all')}
+            aria-pressed={agentFilter === 'all'}
+          >
             {t('allAgents')}
           </button>
-          {(Object.keys(AGENTS) as AgentId[]).map((a) => {
+          {chipIds.map((a) => {
             const present = availableAgents.has(a)
             return (
               <button
                 key={a}
                 className={`chip ${agentFilter === a ? 'active' : ''} ${present ? '' : 'muted'}`}
                 onClick={() => setAgentFilter(a)}
+                aria-pressed={agentFilter === a}
                 title={present ? AGENTS[a].label : `${AGENTS[a].label} · ${t('notDetected')}`}
               >
                 <AgentIcon agent={a} size={14} muted={!present} />
@@ -524,35 +1030,29 @@ export default function App() {
         <div className="session-list" ref={listRef}>
           {query.trim() ? (
             <>
-              <div className="project-label">{t('resultsFor', { n: hits.length, q: query.trim() })}</div>
-              {hits.map((h) => {
-                const s = sessions.find((x) => x.id === h.sessionId)
-                if (!s) return null
-                return (
-                  <button key={`${h.sessionId}:${h.messageId}`} className="session-item" onClick={() => openHit(h)}>
-                    <span className="title" dangerouslySetInnerHTML={{ __html: h.snippet }} />
-                    <span className="meta">
-                      {AGENTS[s.agent].label} · {s.title}
-                    </span>
-                  </button>
-                )
-              })}
-              {hits.length === 0 && <p className="list-note">{t('noMatches')}</p>}
+              <div className="project-label">{t('resultsFor', { n: results.length, q: query.trim() })}</div>
+              {scanning && <p className="list-note">{t('indexUpdating')}</p>}
+              {results.map((hit) => (
+                <button key={hit.key} className="session-item" onClick={() => openHit(hit)}>
+                  <span className="title" dangerouslySetInnerHTML={{ __html: hit.snippet }} />
+                  <span className="meta">
+                    {AGENTS[hit.agent].label} · {hit.title}
+                  </span>
+                </button>
+              ))}
+              {!searching && results.length === 0 && <p className="list-note">{t('noMatches')}</p>}
             </>
           ) : (
             grouped.map(([project, list]) => (
               <div key={project}>
                 <div className="project-label">
-                  {project} · {list.length}
+                  {projectLabel(project)} · {list.length}
                 </div>
                 {list.map((s) => (
                   <button
                     key={s.id}
                     className={`session-item ${s.id === selectedId ? 'active' : ''}`}
-                    onClick={() => {
-                      setSelectedId(s.id)
-                      setJumpTo(null)
-                    }}
+                    onClick={() => selectSession(s.id)}
                   >
                     <span className="title">{s.title}</span>
                     <span className="meta">
@@ -576,7 +1076,7 @@ export default function App() {
               {t('loadSample')}
             </button>
           )}
-          {mode === 'sample' && realSessions.length > 0 && (
+          {mode === 'sample' && summaries.length > 0 && (
             <button className="linklike" onClick={showReal}>
               {t('backToReal')}
             </button>
@@ -594,7 +1094,7 @@ export default function App() {
 
       <main className="main">
         <div className="toolbar">
-          <h2>{selected ? selected.title : 'Agent Archive'}</h2>
+          <h2>{selectedSummary ? selectedSummary.title : 'Agent Archive'}</h2>
           <label className="tool-check">
             <input type="checkbox" checked={includeTools} onChange={(e) => setIncludeTools(e.target.checked)} />
             {t('includeTools')}
@@ -617,16 +1117,20 @@ export default function App() {
           </button>
           <button
             className="btn"
-            onClick={() => void scanReal()}
+            onClick={() => void scanReal(true)}
             disabled={scanning || !isTauri()}
             title={isTauri() ? undefined : t('webDemo')}
           >
             {mode === 'real' ? t('rescan') : t('scan')}
           </button>
-          <button className="btn" onClick={exportAll} disabled={filtered.length === 0}>
+          <button className="btn" onClick={() => void exportAll()} disabled={filtered.length === 0}>
             {t('exportAll')}
           </button>
-          <button className="btn primary" onClick={() => selected && exportOne(selected)} disabled={!selected}>
+          <button
+            className="btn primary"
+            onClick={() => selectedSummary && void exportOne(selectedSummary)}
+            disabled={!selectedSummary}
+          >
             {t('exportOne')}
           </button>
         </div>
@@ -638,15 +1142,17 @@ export default function App() {
           </div>
         )}
         {statusNotice}
+        {exportProgress && <div className="notice">{t('exporting', exportProgress)}</div>}
+        {exportError && <div className="notice error">{t('exportFailed', { error: exportError })}</div>}
 
         <div className="content">
-          {!selected ? (
+          {!selectedSummary ? (
             <div className="empty">
               <h2>{t('emptyTitle')}</h2>
               <p>{t('emptyBody')}</p>
               <div className="stats">
                 <div className="stat">
-                  <b>{sessions.length}</b>
+                  <b>{summaryList.length}</b>
                   <span>{t('statsSessions')}</span>
                 </div>
                 <div className="stat">
@@ -658,11 +1164,11 @@ export default function App() {
                   <span>{t('statsCodeBlocks')}</span>
                 </div>
                 <div className="stat">
-                  <b>{new Set(sessions.map((s) => s.project)).size}</b>
+                  <b>{new Set(summaryList.map((s) => s.project)).size}</b>
                   <span>{t('statsProjects')}</span>
                 </div>
               </div>
-              <button className="btn primary" onClick={() => void scanReal()} disabled={scanning || !isTauri()}>
+              <button className="btn primary" onClick={() => void scanReal(true)} disabled={scanning || !isTauri()}>
                 {t('scan')}
               </button>
             </div>
@@ -670,67 +1176,29 @@ export default function App() {
             <div className="conversation">
               <div className="meta" style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 16 }}>
                 <span className="badge agent-badge">
-                  <AgentIcon agent={selected.agent} size={14} />
-                  {AGENTS[selected.agent].label}
+                  <AgentIcon agent={selectedSummary.agent} size={14} />
+                  {AGENTS[selectedSummary.agent].label}
                 </span>{' '}
-                · {selected.project} · {formatDate(selected.updatedAt, locale)} ·{' '}
-                {t('messages', { n: selected.messageCount })} · {t('prompts', { n: selected.userMessageCount })}
+                · {projectLabel(selectedSummary.project)} · {formatDate(selectedSummary.updatedAt, locale)} ·{' '}
+                {t('messages', { n: selectedSummary.messageCount })} ·{' '}
+                {t('prompts', { n: selectedSummary.userMessageCount })}
                 <div style={{ marginTop: 6, wordBreak: 'break-all' }}>
-                  {t('source')}: <code>{selected.filePath}</code>
+                  {t('source')}: <code>{selectedSummary.filePath}</code>
                 </div>
               </div>
-              {selected.messages.map((m) => {
-                if (m.role === 'tool') {
-                  if (!m.toolName && !m.text && !m.toolInput) return null
-                  return (
-                    <div key={m.id} className="msg" id={`msg-${m.id}`}>
-                      <details className="tool-card">
-                        <summary>
-                          🔧 {t('tool')}: {m.toolName ?? 'tool'}{' '}
-                          {m.timestamp ? `· ${formatDate(m.timestamp, locale)}` : ''}
-                        </summary>
-                        {m.toolInput && <pre>{m.toolInput}</pre>}
-                        {m.text && <div dangerouslySetInnerHTML={{ __html: renderMarkdown(m.text) }} />}
-                      </details>
-                    </div>
-                  )
-                }
-                return (
-                  <div key={m.id} className={`msg ${m.role}`} id={`msg-${m.id}`}>
-                    <div className="msg-head">
-                      <span className="msg-role">
-                        {m.role === 'user'
-                          ? `👤 ${t('roleYou')}`
-                          : m.role === 'system'
-                            ? `ℹ️ ${t('roleNote')}`
-                            : `🤖 ${t('roleAssistant')}`}
-                      </span>
-                      {m.timestamp && <span className="msg-time">{formatDate(m.timestamp, locale)}</span>}
-                      {m.toolName && <span className="msg-time">{t('via', { name: m.toolName })}</span>}
-                    </div>
-                    {m.thinking && (
-                      <details className="thinking" style={{ marginBottom: 8 }}>
-                        <summary>{t('thinking')}</summary>
-                        <div dangerouslySetInnerHTML={{ __html: renderMarkdown(m.thinking) }} />
-                      </details>
-                    )}
-                    {m.text ? (
-                      <MessageBody text={m.text} />
-                    ) : m.toolName ? (
-                      <details className="tool-card" open>
-                        <summary>
-                          🔧 {t('tool')}: {m.toolName}
-                        </summary>
-                        {m.toolInput && <pre>{m.toolInput}</pre>}
-                      </details>
-                    ) : m.thinking ? null : (
-                      <div className="msg-body" style={{ color: 'var(--muted)' }}>
-                        {t('noText')}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
+              {loadError && loadingId !== selectedSummary.id && (
+                <div className="notice error">{t('loadFailed', { error: loadError })}</div>
+              )}
+              {!selectedSession && !loadError && <p className="list-note">{t('loadingSession')}</p>}
+              {selectedSession && (
+                <ConversationView
+                  key={selectedSession.id}
+                  session={selectedSession}
+                  jumpTo={jumpTo}
+                  t={t}
+                  locale={locale}
+                />
+              )}
             </div>
           )}
         </div>

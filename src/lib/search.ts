@@ -6,7 +6,7 @@ export interface SearchHit {
   messageIndex: number
   /** 0–1 relevance, higher is better. */
   score: number
-  /** Snippet with <mark> around matches. */
+  /** Safe HTML snippet with <mark> around matches. */
   snippet: string
 }
 
@@ -22,28 +22,66 @@ function tokenize(q: string): string[] {
     .filter((t) => t.length > 0)
 }
 
-function snippetFor(text: string, terms: string[], radius = 60): string {
-  const lower = text.toLowerCase()
-  let first = -1
-  for (const t of terms) {
-    const i = lower.indexOf(t)
-    if (i >= 0 && (first < 0 || i < first)) first = i
-  }
-  const start = first < 0 ? 0 : Math.max(0, first - radius)
-  const end = first < 0 ? Math.min(text.length, radius * 2) : Math.min(text.length, first + radius)
-  let snippet = text.slice(start, end)
-  for (const t of terms) {
-    const re = new RegExp(`(${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')
-    snippet = snippet.replace(re, '<mark>$1</mark>')
-  }
-  return `${start > 0 ? '…' : ''}${snippet}${end < text.length ? '…' : ''}`
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+interface Range {
+  start: number
+  end: number
 }
 
 /**
- * In-memory full-text search. The Tauri build mirrors this ranking in
- * SQLite FTS5 (see src-tauri/src/main.rs); this implementation is the one
- * used by the web demo and the CLI, and is covered by tests.
- * Searches prompts, assistant replies, tool names and tool inputs.
+ * Build a snippet around the first match. Text is HTML-escaped before match
+ * markers are inserted, so log content can never become executable markup.
+ */
+function snippetFor(text: string, terms: string[], radius = 60): string {
+  if (!text) return ''
+  const pattern = terms.map(escapeRegExp).join('|')
+  const ranges: Range[] = []
+  if (pattern) {
+    const re = new RegExp(pattern, 'giu')
+    let match: RegExpExecArray | null
+    while ((match = re.exec(text)) !== null && ranges.length < 500) {
+      if (match[0]) ranges.push({ start: match.index, end: match.index + match[0].length })
+      else re.lastIndex++
+    }
+  }
+  ranges.sort((a, b) => a.start - b.start)
+
+  const first = ranges[0]?.start ?? 0
+  const start = Math.max(0, first - radius)
+  const end = Math.min(text.length, first + radius * 2)
+  const visible = ranges.filter((r) => r.start < end && r.end > start)
+
+  let out = ''
+  let cursor = start
+  for (const range of visible) {
+    const from = Math.max(range.start, start, cursor)
+    const to = Math.min(range.end, end)
+    if (to <= from) continue
+    out += escapeHtml(text.slice(cursor, from))
+    out += `<mark>${escapeHtml(text.slice(from, to))}</mark>`
+    cursor = to
+  }
+  out += escapeHtml(text.slice(cursor, end))
+  return `${start > 0 ? '…' : ''}${out}${end < text.length ? '…' : ''}`
+}
+
+/**
+ * In-memory full-text search for the web demo and the CLI. The desktop app
+ * uses the same ranking idea in SQLite FTS5 (src-tauri/src/main.rs); this
+ * implementation additionally matches arbitrary substrings. Searches prompts,
+ * assistant replies, tool names, tool inputs and thinking text.
  */
 export function searchSessions(sessions: AgentSession[], query: string, limit = 100): SearchHit[] {
   const terms = tokenize(query)
@@ -69,15 +107,4 @@ export function searchSessions(sessions: AgentSession[], query: string, limit = 
     }
   }
   return hits.toSorted((a, b) => b.score - a.score).slice(0, limit)
-}
-
-export function highlightHtml(text: string, query: string): string {
-  const terms = tokenize(query)
-  if (terms.length === 0) return text
-  let out = text
-  for (const t of terms) {
-    const re = new RegExp(`(${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')
-    out = out.replace(re, '<mark>$1</mark>')
-  }
-  return out
 }

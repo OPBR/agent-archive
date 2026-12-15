@@ -218,14 +218,9 @@ mark {
 }
 .filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 0 16px 10px;
-  overflow-x: auto;
-  flex-wrap: nowrap;
-  scrollbar-width: none;
-}
-.filters::-webkit-scrollbar {
-  display: none;
 }
 .chip {
   border: 1px solid var(--border);
@@ -245,6 +240,10 @@ mark {
   color: var(--bg);
   border-color: var(--text);
 }
+/* Keep the mark legible on the inverted active chip. */
+.chip.active .agent-icon {
+  color: inherit;
+}
 .chip.muted {
   opacity: 0.45;
 }
@@ -255,16 +254,17 @@ mark {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 5px;
-  color: #141414;
+  color: var(--agent-color, var(--text));
   font-weight: 700;
   line-height: 1;
   flex-shrink: 0;
   user-select: none;
 }
+.agent-icon svg {
+  display: block;
+}
 .agent-icon.muted {
-  background: var(--surface-2);
-  color: var(--muted);
+  opacity: 0.45;
 }
 .session-list {
   flex: 1;
@@ -290,6 +290,8 @@ mark {
   padding: 9px 10px;
   margin-bottom: 2px;
   color: var(--text);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
 }
 .session-item:hover {
   background: var(--surface-2);
@@ -414,8 +416,14 @@ mark {
   max-width: 820px;
   margin: 0 auto;
 }
+/* Observable target that appends the next batch of messages. */
+.load-sentinel {
+  height: 1px;
+}
 .msg {
   margin-bottom: 22px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
 }
 .msg-head {
   display: flex;
@@ -663,4 +671,42 @@ mark {
   .app.has-selection .main {
     display: flex;
   }
+}
+
+/* Controls are chrome: dragging them should not select labels. Message text,
+   code, inputs and notices stay selectable for copying. */
+button,
+.chip,
+.session-item,
+.linklike,
+.badge,
+.tool-check,
+.project-label,
+.brand,
+.toolbar,
+.filters,
+.sidebar-footer,
+.msg-head,
+.tool-card > summary,
+.thinking > summary,
+.update-actions,
+.agent-mark,
+.agent-icon {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.msg-body,
+.msg-body *,
+.tool-card pre,
+.thinking,
+.update-notes,
+.notice,
+.conversation .meta,
+input,
+textarea,
+select,
+code {
+  -webkit-user-select: text;
+  user-select: text;
 }

@@ -14,7 +14,15 @@ export type AgentId =
 
 export const AGENTS: Record<
   AgentId,
-  { label: string; short: string; color: string; glyph: string; sources: string[] }
+  {
+    label: string
+    short: string
+    color: string
+    /** Optional override when the brand color is unreadable on chips. */
+    iconColor?: string
+    glyph: string
+    sources: string[]
+  }
 > = {
   'claude-code': {
     label: 'Claude Code',
@@ -27,6 +35,7 @@ export const AGENTS: Record<
     label: 'Codex',
     short: 'Codex',
     color: '#7dd3fc',
+    iconColor: '#0ea5e9',
     glyph: '◎',
     sources: ['~/.codex/sessions/**/rollout-*.jsonl'],
   },
@@ -34,6 +43,7 @@ export const AGENTS: Record<
     label: 'Cursor',
     short: 'Cursor',
     color: '#a78bfa',
+    iconColor: '#7c3aed',
     glyph: '⌖',
     sources: ['~/.cursor/projects/*/agent-transcripts/**/*.jsonl'],
   },
@@ -41,6 +51,7 @@ export const AGENTS: Record<
     label: 'Antigravity',
     short: 'Antigravity',
     color: '#34d399',
+    iconColor: '#059669',
     glyph: '✦',
     sources: ['~/.gemini/**/*.jsonl (best effort)'],
   },
@@ -48,6 +59,7 @@ export const AGENTS: Record<
     label: 'WorkBuddy',
     short: 'WorkBuddy',
     color: '#f5c542',
+    iconColor: 'var(--text)',
     glyph: 'W',
     sources: ['~/.workbuddy/projects/**/*.jsonl'],
   },
@@ -55,6 +67,7 @@ export const AGENTS: Record<
     label: 'OpenCode',
     short: 'OpenCode',
     color: '#f472b6',
+    iconColor: 'var(--text)',
     glyph: '◇',
     sources: ['~/.local/share/opencode/opencode.db (read-only SQLite)'],
   },
@@ -62,6 +75,7 @@ export const AGENTS: Record<
     label: 'OpenClaw',
     short: 'OpenClaw',
     color: '#e879f9',
+    iconColor: '#c026d3',
     glyph: '✺',
     sources: ['~/.openclaw/agents/*/sessions/*.jsonl', '~/.openclaw-*/agents/*/sessions/*.jsonl'],
   },
@@ -76,6 +90,7 @@ export const AGENTS: Record<
     label: 'CodeBuddy',
     short: 'CodeBuddy',
     color: '#22d3ee',
+    iconColor: '#0891b2',
     glyph: 'C',
     sources: ['~/.codebuddy/projects/**/*.jsonl'],
   },
@@ -139,6 +154,30 @@ export interface AgentSession {
   /** Absolute path of the source log file. Never written to. */
   filePath: string
   messages: AgentMessage[]
+}
+
+/**
+ * Everything needed to render a session in the list without loading its
+ * messages. The cache stores these so startup never waits for a full parse.
+ */
+export type SessionSummary = Omit<AgentSession, 'messages'> & {
+  codeBlockCount: number
+  /** Cache identity: source file path (or opencode://… / copilot://…). */
+  sourceKey?: string
+  /** Change stamp when this summary was indexed. */
+  sourceStamp?: string
+  /** Parser version that produced this summary. */
+  parserVersion?: number
+}
+
+/** One allow-listed source file reported by the Rust backend. */
+export interface SourceFile {
+  agent: AgentId
+  path: string
+  /** `f:<mtime_ms>:<size>` or `v:<updated_at>` for SQLite-backed agents. */
+  stamp: string
+  /** DB mtime:size, for diagnostics only; not used for invalidation. */
+  witness?: string
 }
 
 export interface ParseWarning {

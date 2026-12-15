@@ -61,9 +61,12 @@ export function sessionToMarkdown(session: AgentSession, opts: ExportOptions = D
   return lines.join('\n')
 }
 
-export function indexMarkdown(sessions: AgentSession[]): string {
+/** Fields available from a session summary without loading its messages. */
+type IndexEntry = Pick<AgentSession, 'title' | 'project' | 'updatedAt' | 'agent' | 'messageCount'>
+
+export function indexMarkdown(sessions: IndexEntry[]): string {
   const lines = ['# Agent Archive — Index', '', `Exported ${sessions.length} session(s).`, '']
-  const byProject = new Map<string, AgentSession[]>()
+  const byProject = new Map<string, IndexEntry[]>()
   for (const s of sessions) {
     const list = byProject.get(s.project) ?? []
     list.push(s)
@@ -82,7 +85,7 @@ export function indexMarkdown(sessions: AgentSession[]): string {
   return lines.join('\n')
 }
 
-export function exportFileName(session: AgentSession): string {
+export function exportFileName(session: Pick<AgentSession, 'updatedAt' | 'agent' | 'title'>): string {
   const date = session.updatedAt.slice(0, 10)
   return `${safeFileName(`${date}-${session.agent}-${session.title}`)}.md`
 }
