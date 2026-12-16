@@ -8,6 +8,30 @@ description: Dated checks for the desktop app, CLI, tooling, docs site and relea
 This file records what was actually run and observed, so claims in the README
 stay honest. Dates are local to the maintainer's machine.
 
+## 2026-12-16 — v0.2.3 release
+
+Environment: Windows 11 Pro, Node 24, pnpm 12.5.1. Release assets were built
+and signed in GitHub Actions; checks below used the public release and mirror.
+No real logs, screenshots, personal paths or secrets are recorded here.
+
+| Area | Command / check | Result |
+|---|---|---|
+| Release gate | `pnpm check`, `pnpm build`, `pnpm docs:build`, Rust fmt/clippy/test | pass; 171/171 Vitest tests in 20 files, versions `0.2.3`, Rust 12/12 |
+| Release workflow | Actions run `49695639098` (tag `v0.2.3`) | all five platform build jobs and `mirror-assets` succeeded; draft release has 23 assets |
+| Draft verification | Release body and `latest.json` | body is `docs/releases/v0.2.3.md`; manifest version `0.2.3` with 15 platform entries, 10 unique assets, every signature present, and `notes_i18n.en`/`notes_i18n.zh` match the English and Chinese release pages |
+| Publish | `gh release edit v0.2.3 --draft=false` | published 2026-12-16 02:00 UTC |
+| Mirror workflow | Actions run `49697629618` | pass; public `latest.json` is version `0.2.3`, all 10 unique URLs are under `https://dl.opbr.xyz/agent-archive/releases/v0.2.3/`, 15 platform entries, all signatures present |
+| Versioned assets | HEAD all 10 unique manifest URLs | all `200` with expected content lengths |
+| Stable aliases | HEAD all 10 `latest/<file>` links with `?v=0.2.3` | all `200` |
+| Cache headers | Public mirror | `latest.json` `no-cache, max-age=60`; versioned asset `public, max-age=31536000, immutable`; alias `public, max-age=300` |
+| GitHub manifest | `releases/tag/v0.2.3` `latest.json` | version `0.2.3`, 15 platform entries, all 10 unique URLs rewritten to `dl.opbr.xyz` |
+| CI | Actions run `49695632784` | pass on `chore(release): prepare v0.2.3` |
+| Live docs | `/download`, `/guide/features`, `/zh/download`, `/releases/v0.2.3`, `/zh/releases/v0.2.3` | all `200`; download pages show `0.2.3`; features and release pages contain the new image/filter content |
+
+The desktop image/filter checks listed as not yet verified in the
+2026-12-15 entry remain pending; this release verification covers automated
+gates, CI builds, publication and mirror serving.
+
 ## 2026-12-15 — embedded log images and conversation-only viewer filter
 
 Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build
