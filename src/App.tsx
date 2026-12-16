@@ -26,6 +26,7 @@ import { APP_VERSION } from './lib/version'
 import { setTrayLocale } from './lib/tray'
 import { isWindowsDesktop } from './lib/window'
 import { isExternalHref, openExternalHref } from './lib/open'
+import { initialSidebarCollapsed, persistSidebarCollapsed } from './lib/sidebarState'
 import { AgentIcon } from './components/AgentIcon'
 import { MessageImages } from './components/MessageImages'
 import { TitleBar } from './components/TitleBar'
@@ -351,9 +352,11 @@ export default function App() {
   const [searching, setSearching] = useState(false)
   const [agentFilter, setAgentFilter] = useState<AgentId | 'all'>('all')
   const [theme, setTheme] = useState<'light' | 'dark'>(initialTheme)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed)
   const [includeTools, setIncludeTools] = useState(false)
   const [viewerFilters, setViewerFilters] = useState(initialViewerFilters)
   const [scanStatus, setScanStatus] = useState<ScanStatus>(null)
+  const [statusNoticeDismissed, setStatusNoticeDismissed] = useState(false)
   const [jumpTo, setJumpTo] = useState<string | null>(null)
   const jumpToRef = useRef<string | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
@@ -451,6 +454,10 @@ export default function App() {
   useEffect(() => {
     persistHideThinking(viewerFilters.hideThinking)
   }, [viewerFilters.hideThinking])
+
+  useEffect(() => {
+    persistSidebarCollapsed(sidebarCollapsed)
+  }, [sidebarCollapsed])
 
   // Links inside transcripts must never navigate the webview. Opening a URL in
   // place replaces the whole app with the target page (and there is no browser
@@ -550,6 +557,7 @@ export default function App() {
         setScanStatus(null)
         return
       }
+      setStatusNoticeDismissed(false)
       setScanStatus({ kind: 'scanning', done: 0, total: 0 })
       setLoadError(null)
       try {
@@ -1048,24 +1056,39 @@ export default function App() {
   const scanning = scanStatus?.kind === 'scanning'
 
   const statusNotice = (() => {
-    if (!scanStatus) return null
-    if (scanStatus.kind === 'scanning') {
-      return (
-        <div className="notice">
-          {scanStatus.total === 0
-            ? t('scanningList')
-            : t('scanning', { done: scanStatus.done, total: scanStatus.total })}
-        </div>
-      )
-    }
-    if (scanStatus.kind === 'done') {
-      return (
-        <div className="notice real">
-          {t('scanDone', { n: scanStatus.sessions, files: scanStatus.files, bad: plural(scanStatus.skipped, 'item') })}
-        </div>
-      )
-    }
-    return <div className="notice error">{t('scanFailed', { error: scanStatus.error })}</div>
+    if (!scanStatus || statusNoticeDismissed) return null
+    const className =
+      scanStatus.kind === 'done'
+        ? 'notice real closable'
+        : scanStatus.kind === 'error'
+          ? 'notice error closable'
+          : 'notice closable'
+    const text =
+      scanStatus.kind === 'scanning'
+        ? scanStatus.total === 0
+          ? t('scanningList')
+          : t('scanning', { done: scanStatus.done, total: scanStatus.total })
+        : scanStatus.kind === 'done'
+          ? t('scanDone', {
+              n: scanStatus.sessions,
+              files: scanStatus.files,
+              bad: plural(scanStatus.skipped, 'item'),
+            })
+          : t('scanFailed', { error: scanStatus.error })
+    return (
+      <div className={className} aria-live={scanStatus.kind === 'error' ? 'assertive' : 'polite'}>
+        <span className="notice-text">{text}</span>
+        <button
+          type="button"
+          className="notice-close"
+          aria-label={t('dismissScanNotice')}
+          title={t('close')}
+          onClick={() => setStatusNoticeDismissed(true)}
+        >
+          ×
+        </button>
+      </div>
+    )
   })()
 
   const dialogSummary: UpdateSummary | undefined =
@@ -1180,11 +1203,12 @@ export default function App() {
   }
 
   const showTitleBar = isWindowsDesktop()
+  const sidebarToggleLabel = t(sidebarCollapsed ? 'expandSidebar' : 'collapseSidebar')
 
   return (
     <div className="window-shell">
       {showTitleBar && <TitleBar t={t} />}
-      <div className={`app ${selectedId ? 'has-selection' : ''}`}>
+      <div className={`app${selectedId ? ' has-selection' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
         <aside className="sidebar">
           <div className="brand">
             <div className="brand-row">
@@ -1305,6 +1329,19 @@ export default function App() {
 
         <main className="main">
           <div className="toolbar">
+            <button
+              type="button"
+              className="btn sidebar-toggle"
+              aria-label={sidebarToggleLabel}
+              aria-expanded={!sidebarCollapsed}
+              title={sidebarToggleLabel}
+              onClick={() => setSidebarCollapsed((current) => !current)}
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.2" />
+                <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.2" />
+              </svg>
+            </button>
             <h2>{selectedSummary ? selectedSummary.title : 'Agent Archive'}</h2>
             <button
               type="button"

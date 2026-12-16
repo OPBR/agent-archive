@@ -213,6 +213,9 @@ mark {
   flex-direction: column;
   overflow: hidden;
 }
+.app.sidebar-collapsed .sidebar {
+  display: none;
+}
 .brand {
   padding: 16px 16px 8px;
 }
@@ -495,6 +498,16 @@ mark {
   margin: 0;
   flex: 1;
   min-width: 200px;
+}
+.toolbar .sidebar-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 6px 8px;
+}
+.toolbar .sidebar-toggle svg {
+  display: block;
 }
 .toolbar .btn,
 .btn {
@@ -1142,6 +1155,12 @@ p.update-status {
   }
   .app {
     flex-direction: column;
+  }
+  .app.sidebar-collapsed:not(.has-selection) .sidebar {
+    display: flex;
+  }
+  .toolbar .sidebar-toggle {
+    display: none;
   }
   .main {
     display: none;

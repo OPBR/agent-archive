@@ -14,6 +14,10 @@ carries an agent badge, so a mixed history stays readable.
 Sessions that do not expose a working directory are grouped under a neutral
 "unknown project" heading rather than being dropped.
 
+The sidebar can be collapsed with the panel button at the start of the session
+toolbar and expanded again from the same button. The choice is saved locally
+(`aa.sidebarCollapsed`).
+
 ## Full-text search
 
 Search runs across:
@@ -116,7 +120,9 @@ Agent Archive ships no sample conversations. Desktop scans run automatically
 at launch and on **Rescan**, showing only sessions found in local agent logs.
 When no logs exist yet, the app shows an empty state with guidance instead of
 placeholder data. The browser demo cannot read local files and always shows
-that empty state.
+that empty state. The scan status notice at the top of the session area has a
+close button; dismissing it hides the current scan status until the next scan
+starts.
 
 ## In-app updates (v0.1.1+)
 

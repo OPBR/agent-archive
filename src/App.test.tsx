@@ -1469,3 +1469,42 @@ describe('conversation-only filter and images', () => {
     expect(exportNone).toBeTruthy()
   })
 })
+
+describe('collapsible sidebar and dismissible scan notice', () => {
+  it('collapses the sidebar from the toolbar and persists the preference', async () => {
+    localStorage.setItem('aa.sidebarCollapsed', 'true')
+    const { container } = await renderApp()
+    const shell = () => container.querySelector('.app')!
+    expect(shell().classList.contains('sidebar-collapsed')).toBe(true)
+    const expand = screen.getByRole('button', { name: 'Expand sidebar' })
+    expect(expand.getAttribute('aria-expanded')).toBe('false')
+
+    fireEvent.click(expand)
+    expect(shell().classList.contains('sidebar-collapsed')).toBe(false)
+    const collapse = screen.getByRole('button', { name: 'Collapse sidebar' })
+    expect(collapse.getAttribute('aria-expanded')).toBe('true')
+    await waitFor(() => expect(localStorage.getItem('aa.sidebarCollapsed')).toBe('false'))
+
+    fireEvent.click(collapse)
+    expect(shell().classList.contains('sidebar-collapsed')).toBe(true)
+    await waitFor(() => expect(localStorage.getItem('aa.sidebarCollapsed')).toBe('true'))
+  })
+
+  it('closes the scan status notice and shows it again on a new scan', async () => {
+    mocks.isDesktop.mockReturnValue(true)
+    mocks.checkForUpdate.mockResolvedValue(null)
+    const session = makeSession()
+    mocks.listLogFiles.mockResolvedValue([{ agent: 'codex', path: session.filePath, stamp: 'f:1:2' }])
+    mocks.loadCacheSnapshot.mockResolvedValue({ summaries: [], sources: [] })
+    mocks.readLogFile.mockResolvedValue('raw log text')
+    mockParseSession(session)
+    await renderApp()
+
+    await waitFor(() => expect(screen.getByText(/Found 1 session/)).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss scan status' }))
+    expect(screen.queryByText(/Found 1 session/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rescan' }))
+    await waitFor(() => expect(screen.getByText(/Found 1 session/)).toBeTruthy())
+  })
+})

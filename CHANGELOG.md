@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A toolbar button to collapse and expand the sidebar, with the preference
+  saved locally under `aa.sidebarCollapsed`. A close button on the scan status
+  notice dismisses the current scan progress/result until the next scan starts.
+- The Windows title bar now starts dragging explicitly through
+  `startDragging()` on primary mousedown, disables native drag on the logo and
+  throttles maximize-state syncs while the window is resized.
+
 - A manual **Prune old R2 mirror releases** workflow and
   `scripts/prune-mirror.mjs` maintenance script. It defaults to a dry run,
   keeps the newest `keep` semver tags plus the live `latest.json` version, and
