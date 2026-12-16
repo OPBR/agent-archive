@@ -4,9 +4,11 @@ import {
   deriveTitle,
   projectFromCwd,
   type AgentMessage,
+  type ParseOptions,
   type ParseResult,
 } from '../types'
 import { contentToText, genericMessageFrom, parseJsonlLines } from './generic'
+import { imagesField, MediaCollector } from './media'
 
 /**
  * Cursor agent transcripts — ~/.cursor/projects/<slug>/agent-transcripts/*.jsonl
@@ -19,9 +21,10 @@ import { contentToText, genericMessageFrom, parseJsonlLines } from './generic'
  * parser is deliberately generic: it looks for role/content, message
  * objects, and tool-call fields, and falls back to the generic parser.
  */
-export function parseCursor(text: string, filePath: string): ParseResult {
+export function parseCursor(text: string, filePath: string, options: ParseOptions = {}): ParseResult {
   const messages: AgentMessage[] = []
   const warnings: ParseResult['warnings'] = []
+  const media = new MediaCollector(options.media)
   let cwd = ''
   let startedAt = ''
   let updatedAt = ''
@@ -42,10 +45,13 @@ export function parseCursor(text: string, filePath: string): ParseResult {
       obj.message && typeof obj.message === 'object' ? (obj.message as Record<string, unknown>) : obj
     ) as Record<string, unknown>
     const roleRaw = typeof inner.role === 'string' ? inner.role.toLowerCase() : ''
-    const body = contentToText(inner.content ?? inner.text ?? inner.message)
+    const content = inner.content ?? inner.text ?? inner.message
+    const body = contentToText(content)
     const toolName =
       typeof inner.toolName === 'string' ? inner.toolName : typeof inner.tool === 'string' ? inner.tool : undefined
-    if (['user', 'assistant', 'tool', 'system'].includes(roleRaw) && (body || toolName)) {
+    const validRole = ['user', 'assistant', 'tool', 'system'].includes(roleRaw)
+    const extracted = validRole ? media.collectContent(content, `cursor-${msgIndex}`) : null
+    if (validRole && (body || toolName || (extracted?.found ?? 0) > 0)) {
       messages.push({
         id: `cursor-${msgIndex++}`,
         role: roleRaw as AgentMessage['role'],
@@ -53,11 +59,12 @@ export function parseCursor(text: string, filePath: string): ParseResult {
         timestamp: ts,
         toolName,
         toolInput: inner.toolInput ? JSON.stringify(inner.toolInput).slice(0, 2000) : undefined,
+        ...imagesField(extracted?.images ?? []),
         codeBlocks: extractCodeBlocks(body),
       })
       return
     }
-    const g = genericMessageFrom(value, msgIndex)
+    const g = genericMessageFrom(value, msgIndex, media, `cursor-${msgIndex}`)
     if (g) {
       g.id = `cursor-${msgIndex++}`
       messages.push(g)

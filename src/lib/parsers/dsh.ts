@@ -5,9 +5,12 @@ import {
   projectFromCwd,
   stripEnvelopes,
   type AgentMessage,
+  type MessageImage,
+  type ParseOptions,
   type ParseResult,
 } from '../types'
 import { contentToText, parseJsonlLines } from './generic'
+import { imagesField, MediaCollector } from './media'
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : null
@@ -28,9 +31,10 @@ function asRecord(value: unknown): Record<string, unknown> | null {
  * rewrite are skipped. Subagent sessions (delegationDepth > 0) are internals of
  * a parent session, so they are not listed as sessions of their own.
  */
-export function parseDsh(text: string, filePath: string): ParseResult {
+export function parseDsh(text: string, filePath: string, options: ParseOptions = {}): ParseResult {
   const messages: AgentMessage[] = []
   const warnings: ParseResult['warnings'] = []
+  const media = new MediaCollector(options.media)
   let cwd = ''
   let explicitTitle = ''
   let startedAt = ''
@@ -39,7 +43,13 @@ export function parseDsh(text: string, filePath: string): ParseResult {
   let pendingThinking = ''
   let subagent = false
 
-  const pushTool = (ts: string | undefined, name: string, input: string, output: string) => {
+  const pushTool = (
+    ts: string | undefined,
+    name: string,
+    input: string,
+    output: string,
+    images: MessageImage[] = [],
+  ) => {
     messages.push({
       id: `dsh-${msgIndex++}`,
       role: 'tool',
@@ -47,6 +57,7 @@ export function parseDsh(text: string, filePath: string): ParseResult {
       timestamp: ts,
       toolName: name,
       toolInput: input.slice(0, 2_000) || undefined,
+      ...imagesField(images),
       codeBlocks: [],
     })
   }
@@ -96,14 +107,17 @@ export function parseDsh(text: string, filePath: string): ParseResult {
     }
 
     if (obj.type === 'user/message' || obj.type === 'user_message') {
-      const body = stripEnvelopes(contentToText(data.content ?? data.text))
-      if (body) {
+      const content = data.content ?? data.text
+      const body = stripEnvelopes(contentToText(content))
+      const extracted = media.collectContent(content, `dsh-${msgIndex}`)
+      if (body || extracted.found > 0) {
         pendingThinking = ''
         messages.push({
           id: `dsh-${msgIndex++}`,
           role: 'user',
           text: body,
           timestamp: ts,
+          ...imagesField(extracted.images),
           codeBlocks: extractCodeBlocks(body),
         })
       }
@@ -113,6 +127,8 @@ export function parseDsh(text: string, filePath: string): ParseResult {
     if (obj.type === 'assistant/message' || obj.type === 'assistant_message') {
       const message = asRecord(data.message) ?? data
       const blocks = Array.isArray(message.content) ? message.content : []
+      const content = blocks.length ? blocks : message.content
+      const extracted = media.collectContent(content, `dsh-${msgIndex}`)
       let body = ''
       for (const raw of blocks) {
         const block = asRecord(raw)
@@ -134,13 +150,14 @@ export function parseDsh(text: string, filePath: string): ParseResult {
         }
       }
       if (!blocks.length) body = contentToText(message.content)
-      if (body.trim() || pendingThinking) {
+      if (body.trim() || pendingThinking || extracted.found > 0) {
         messages.push({
           id: `dsh-${msgIndex++}`,
           role: 'assistant',
           text: body.trim(),
           timestamp: ts,
           thinking: pendingThinking ? pendingThinking.slice(0, 20_000) : undefined,
+          ...imagesField(extracted.images),
           codeBlocks: extractCodeBlocks(body),
         })
         pendingThinking = ''
@@ -151,8 +168,10 @@ export function parseDsh(text: string, filePath: string): ParseResult {
     if (obj.type === 'tool/result' || obj.type === 'tool_result') {
       flushThinking(ts)
       const message = asRecord(data.message) ?? data
-      let output = contentToText(message.content ?? data.content)
+      const content = message.content ?? data.content
+      let output = contentToText(content)
       if (!output && typeof message.output === 'string') output = message.output
+      const extracted = media.collectContent(content, `dsh-${msgIndex}`)
       pushTool(
         ts,
         typeof message.toolName === 'string'
@@ -162,6 +181,7 @@ export function parseDsh(text: string, filePath: string): ParseResult {
             : 'tool',
         '',
         output,
+        extracted.images,
       )
     }
   })

@@ -5,9 +5,12 @@ import {
   projectFromCwd,
   stripEnvelopes,
   type AgentMessage,
+  type MessageImage,
+  type ParseOptions,
   type ParseResult,
 } from '../types'
 import { contentToText, parseJsonlLines } from './generic'
+import { imagesField, MediaCollector } from './media'
 
 /**
  * WorkBuddy — ~/.workbuddy/projects/<project>/<session>.jsonl
@@ -24,13 +27,13 @@ import { contentToText, parseJsonlLines } from './generic'
  * The first user message embeds a large <system-reminder data-role="..."> block
  * with identity/context files; it is stripped so the transcript stays readable.
  */
-export function parseWorkBuddy(text: string, filePath: string): ParseResult {
-  return parseWorkBuddyLike(text, filePath, 'workbuddy', 'WorkBuddy session')
+export function parseWorkBuddy(text: string, filePath: string, options: ParseOptions = {}): ParseResult {
+  return parseWorkBuddyLike(text, filePath, 'workbuddy', 'WorkBuddy session', options)
 }
 
 /** Tencent CodeBuddy Code CLI writes the same transcript format as WorkBuddy. */
-export function parseCodeBuddy(text: string, filePath: string): ParseResult {
-  return parseWorkBuddyLike(text, filePath, 'codebuddy', 'CodeBuddy session')
+export function parseCodeBuddy(text: string, filePath: string, options: ParseOptions = {}): ParseResult {
+  return parseWorkBuddyLike(text, filePath, 'codebuddy', 'CodeBuddy session', options)
 }
 
 function parseWorkBuddyLike(
@@ -38,10 +41,12 @@ function parseWorkBuddyLike(
   filePath: string,
   agent: 'workbuddy' | 'codebuddy',
   fallbackTitle: string,
+  options: ParseOptions = {},
 ): ParseResult {
   const prefix = agent
   const messages: AgentMessage[] = []
   const warnings: ParseResult['warnings'] = []
+  const media = new MediaCollector(options.media)
   let aiTitle = ''
   let cwd = ''
   let startedAt = ''
@@ -49,7 +54,13 @@ function parseWorkBuddyLike(
   let msgIndex = 0
   let pendingThinking = ''
 
-  const pushTool = (ts: string | undefined, name: string, input: string, output: string) => {
+  const pushTool = (
+    ts: string | undefined,
+    name: string,
+    input: string,
+    output: string,
+    images: MessageImage[] = [],
+  ) => {
     messages.push({
       id: `${prefix}-${msgIndex++}`,
       role: 'tool',
@@ -57,6 +68,7 @@ function parseWorkBuddyLike(
       timestamp: ts,
       toolName: name,
       toolInput: input.slice(0, 2_000) || undefined,
+      ...imagesField(images),
       codeBlocks: [],
     })
   }
@@ -112,34 +124,39 @@ function parseWorkBuddyLike(
 
     if (obj.type === 'function_call_result') {
       const output = contentToText(obj.output) || (typeof obj.output === 'string' ? obj.output : '')
-      pushTool(ts, typeof obj.name === 'string' ? obj.name : 'tool', '', output)
+      const extracted = media.collectContent(obj.output, `${prefix}-${msgIndex}`)
+      pushTool(ts, typeof obj.name === 'string' ? obj.name : 'tool', '', output, extracted.images)
       return
     }
 
     if (obj.type !== 'message') return
     const role = obj.role === 'user' ? 'user' : obj.role === 'assistant' ? 'assistant' : null
     if (!role) return
-    const raw = contentToText(obj.content ?? obj.text)
+    const content = obj.content ?? obj.text
+    const raw = contentToText(content)
     const body = role === 'user' ? stripEnvelopes(raw) : raw.trim()
+    const extracted = media.collectContent(content, `${prefix}-${msgIndex}`)
     if (role === 'assistant') {
-      if (body || pendingThinking) {
+      if (body || pendingThinking || extracted.found > 0) {
         messages.push({
           id: `${prefix}-${msgIndex++}`,
           role,
           text: body,
           timestamp: ts,
           thinking: pendingThinking ? pendingThinking.slice(0, 20_000) : undefined,
+          ...imagesField(extracted.images),
           codeBlocks: extractCodeBlocks(body),
         })
         pendingThinking = ''
       }
-    } else if (body) {
+    } else if (body || extracted.found > 0) {
       pendingThinking = ''
       messages.push({
         id: `${prefix}-${msgIndex++}`,
         role,
         text: body,
         timestamp: ts,
+        ...imagesField(extracted.images),
         codeBlocks: extractCodeBlocks(body),
       })
     }

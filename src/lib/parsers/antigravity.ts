@@ -4,9 +4,11 @@ import {
   deriveTitle,
   projectFromCwd,
   type AgentMessage,
+  type ParseOptions,
   type ParseResult,
 } from '../types'
 import { contentToText, genericMessageFrom, parseJsonlLines } from './generic'
+import { imagesField, MediaCollector } from './media'
 
 /**
  * Antigravity / Gemini CLI — ~/.gemini/**\/*.jsonl (shared directory)
@@ -17,9 +19,10 @@ import { contentToText, genericMessageFrom, parseJsonlLines } from './generic'
  * fall back to the generic parser, skip everything else. A file that
  * yields no messages is not an error — it is simply not a session.
  */
-export function parseAntigravity(text: string, filePath: string): ParseResult {
+export function parseAntigravity(text: string, filePath: string, options: ParseOptions = {}): ParseResult {
   const messages: AgentMessage[] = []
   const warnings: ParseResult['warnings'] = []
+  const media = new MediaCollector(options.media)
   let cwd = ''
   let startedAt = ''
   let updatedAt = ''
@@ -47,12 +50,14 @@ export function parseAntigravity(text: string, filePath: string): ParseResult {
         .filter(Boolean)
       const body = textParts.join('\n')
       const role = obj.role === 'user' ? 'user' : 'assistant'
-      if (body) {
+      const extracted = media.collectContent(parts, `antigravity-${msgIndex}`)
+      if (body || extracted.found > 0) {
         messages.push({
           id: `antigravity-${msgIndex++}`,
           role,
           text: body,
           timestamp: ts,
+          ...imagesField(extracted.images),
           codeBlocks: extractCodeBlocks(body),
         })
         return
@@ -75,19 +80,24 @@ export function parseAntigravity(text: string, filePath: string): ParseResult {
         }
       }
     }
-    const plainText = contentToText((obj.message as Record<string, unknown> | undefined)?.content ?? obj.content)
+    const rawContent = (obj.message as Record<string, unknown> | undefined)?.content ?? obj.content
+    const plainText = contentToText(rawContent)
     const roleRaw = typeof obj.role === 'string' ? obj.role.toLowerCase() : ''
-    if ((roleRaw === 'user' || roleRaw === 'assistant') && plainText) {
-      messages.push({
-        id: `antigravity-${msgIndex++}`,
-        role: roleRaw as AgentMessage['role'],
-        text: plainText,
-        timestamp: ts,
-        codeBlocks: extractCodeBlocks(plainText),
-      })
-      return
+    if (roleRaw === 'user' || roleRaw === 'assistant') {
+      const extracted = media.collectContent(rawContent, `antigravity-${msgIndex}`)
+      if (plainText || extracted.found > 0) {
+        messages.push({
+          id: `antigravity-${msgIndex++}`,
+          role: roleRaw as AgentMessage['role'],
+          text: plainText,
+          timestamp: ts,
+          ...imagesField(extracted.images),
+          codeBlocks: extractCodeBlocks(plainText),
+        })
+        return
+      }
     }
-    const g = genericMessageFrom(value, msgIndex)
+    const g = genericMessageFrom(value, msgIndex, media, `antigravity-${msgIndex}`)
     if (g) {
       g.id = `antigravity-${msgIndex++}`
       messages.push(g)

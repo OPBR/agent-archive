@@ -1,11 +1,12 @@
 import { parseWithAgent } from './parsers'
-import type { AgentId, ParseResult } from './types'
+import type { AgentId, ParseOptions, ParseResult } from './types'
 import type { ParseRequest, ParseResponse } from '../workers/parser.worker'
 
 export interface ParseTask {
   agent: AgentId
   text: string
   filePath: string
+  options?: ParseOptions
 }
 
 export interface ParsePool {
@@ -75,6 +76,7 @@ export function createParsePool(size: number = defaultPoolSize()): ParsePool {
         agent: job.task.agent,
         text: job.task.text,
         filePath: job.task.filePath,
+        options: job.task.options,
       }
       // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Worker.postMessage takes a transfer list, not a target origin
       slot.worker.postMessage(request)
@@ -132,7 +134,7 @@ function syncPool(): ParsePool {
   return {
     threaded: false,
     async parse(task) {
-      return parseWithAgent(task.agent, task.text, task.filePath)
+      return parseWithAgent(task.agent, task.text, task.filePath, task.options)
     },
     dispose() {
       /* nothing to release */

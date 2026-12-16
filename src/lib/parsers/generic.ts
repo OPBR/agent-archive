@@ -1,4 +1,5 @@
-import { extractCodeBlocks, safeTimestamp, type AgentMessage } from '../types'
+import { extractCodeBlocks, safeTimestamp, type AgentMessage, type MessageImage } from '../types'
+import { imagesField, type MediaCollector } from './media'
 
 /**
  * Generic fallback: many agent logs, across vendors and versions, eventually
@@ -6,7 +7,12 @@ import { extractCodeBlocks, safeTimestamp, type AgentMessage } from '../types'
  * { message: { role, content } }. This parser is intentionally permissive —
  * it is the last resort before a line is counted as skipped, never a crash.
  */
-export function genericMessageFrom(value: unknown, index: number): AgentMessage | null {
+export function genericMessageFrom(
+  value: unknown,
+  index: number,
+  media?: MediaCollector,
+  ownerId?: string,
+): AgentMessage | null {
   if (!value || typeof value !== 'object') return null
   const obj = value as Record<string, unknown>
   const inner = (
@@ -22,13 +28,22 @@ export function genericMessageFrom(value: unknown, index: number): AgentMessage 
         ? 'assistant'
         : (rawRole as AgentMessage['role'])
 
-  const text = contentToText(inner.content ?? inner.text ?? obj.text)
-  if (!text && !inner.tool_calls && !inner.toolCall) return null
+  const content = inner.content ?? inner.text ?? obj.text
+  const text = contentToText(content)
+  let found = 0
+  let images: MessageImage[] = []
+  if (media) {
+    const extracted = media.collectContent(content, ownerId ?? `generic-${index}`)
+    found = extracted.found
+    images = extracted.images
+  }
+  if (!text && !inner.tool_calls && !inner.toolCall && found === 0) return null
   return {
     id: `generic-${index}`,
     role,
     text,
     timestamp: safeTimestamp(inner.timestamp ?? inner.created_at ?? obj.timestamp),
+    ...imagesField(images),
     codeBlocks: extractCodeBlocks(text),
   }
 }

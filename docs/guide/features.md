@@ -40,6 +40,32 @@ Sessions render as sanitized Markdown with syntax-highlighted code. Tool calls
 and thinking blocks collapse by default, so the conversation stays readable
 while the full detail remains one click away.
 
+The **Conversation only** toggle in the session toolbar hides tool calls and
+tool results so only user prompts, assistant replies, thinking blocks and
+system notes remain. Assistant messages that mix text with a tool call keep
+their text but omit the tool label and tool card. The setting is saved in the
+local browser storage (`aa.hideToolCalls`). It is a view-only filter: it does
+not change search results, sidebar counts, exports or the `includeTools`
+option. If a search jump targets a tool message hidden by the filter, the
+filter turns off automatically and scrolls to the match.
+
+### Images in logs
+
+Images embedded directly in a log (PNG, JPEG, GIF or WebP base64 data in
+common Anthropic, OpenAI, Gemini, OpenCode, WorkBuddy and generic content
+blocks) render as thumbnails inside the message or tool card. Click a thumbnail
+to open a larger preview; close it with the button, the backdrop or `Esc`.
+Images are limited to 4 MiB each, 8 per message and 16 MiB per session;
+anything over a limit shows a placeholder instead.
+
+Only embedded image data is displayed. Remote URLs, local paths, SVG, unknown
+formats, oversized images and images beyond the budgets show an inert
+"not loaded" placeholder. The app does not read local image files and does not
+fetch remote images. Markdown image syntax in message bodies is shown as an
+inert alt-text placeholder, not loaded. Coverage depends on the log format and
+version, so not every agent can recover historical images. Exports stay
+plain text and never embed image data.
+
 Keyboard shortcuts:
 
 | Key | Action |

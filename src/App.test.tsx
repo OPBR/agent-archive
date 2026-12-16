@@ -892,3 +892,258 @@ describe('real-data scanning', () => {
     expect(container.querySelector('.load-sentinel')).toBeNull()
   })
 })
+
+describe('conversation-only filter and images', () => {
+  const PNG_DATA_URL =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgQIAH8k5WQAAAABJRU5ErkJggg=='
+
+  function makeFilterSession(id = 'filter-1'): AgentSession {
+    const messages: AgentMessage[] = [
+      { id: `${id}-q`, role: 'user', text: 'Why did the build fail?', codeBlocks: [] },
+      {
+        id: `${id}-tool-only`,
+        role: 'assistant',
+        text: '',
+        toolName: 'Bash',
+        toolInput: '{"cmd":"pnpm build"}',
+        codeBlocks: [],
+      },
+      { id: `${id}-tool-result`, role: 'tool', text: 'tool output hidden', toolName: 'Bash', codeBlocks: [] },
+      {
+        id: `${id}-mixed`,
+        role: 'assistant',
+        text: 'The import was wrong.',
+        toolName: 'Read',
+        toolInput: '{"file_path":"src/a.ts"}',
+        codeBlocks: [],
+      },
+      {
+        id: `${id}-thinking`,
+        role: 'assistant',
+        text: '',
+        toolName: 'Write',
+        thinking: 'Thinking through the fix',
+        codeBlocks: [],
+      },
+      { id: `${id}-reply`, role: 'assistant', text: 'Fixed it.', codeBlocks: [] },
+      { id: `${id}-note`, role: 'system', text: 'System note here', codeBlocks: [] },
+      {
+        id: `${id}-image`,
+        role: 'user',
+        text: '',
+        images: [
+          {
+            id: `${id}-image-image-0`,
+            status: 'embedded',
+            mime: 'image/png',
+            dataUrl: PNG_DATA_URL,
+            byteLength: 68,
+          },
+        ],
+        codeBlocks: [],
+      },
+    ]
+    return {
+      ...makeSession(id, messages.length, 'Filter session'),
+      messages,
+      messageCount: messages.length,
+      userMessageCount: 2,
+    }
+  }
+
+  it('hides tool calls while keeping prompts, replies, thinking, notes and images', async () => {
+    const session = makeFilterSession()
+    setupRealFile(session)
+    const { container } = await renderDesktopWithSessions([session])
+    await waitFor(() => expect(screen.getByText('Why did the build fail?')).toBeTruthy())
+
+    const toggle = screen.getByRole('button', { name: 'Conversation only' }) as HTMLButtonElement
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+
+    await waitFor(() => expect(screen.getByText('2 tool records hidden')).toBeTruthy())
+    expect(screen.getByText('The import was wrong.')).toBeTruthy()
+    expect(screen.getByText('Thinking through the fix')).toBeTruthy()
+    expect(screen.getByText('Fixed it.')).toBeTruthy()
+    expect(screen.getByText('System note here')).toBeTruthy()
+    expect(screen.queryByText('tool output hidden')).toBeNull()
+    expect(screen.queryByText(/via Read/)).toBeNull()
+    expect(screen.queryByText(/via Write/)).toBeNull()
+    expect(container.querySelectorAll('.tool-card')).toHaveLength(0)
+    expect(container.querySelector('.msg-image-thumb img')?.getAttribute('src')).toBe(PNG_DATA_URL)
+    expect(localStorage.getItem('aa.hideToolCalls')).toBe('true')
+
+    const embeddedLoad = mocks.parse.mock.calls.find(
+      ([task]) => (task as { options?: { media?: string } }).options?.media === 'embedded',
+    )
+    expect(embeddedLoad).toBeTruthy()
+
+    // The viewer filter must not alter the separate export option.
+    mocks.dialogOpen.mockResolvedValue('D:\\exports')
+    const includeTools = screen.getByRole('checkbox', { name: 'Include tool calls in export' }) as HTMLInputElement
+    expect(includeTools.checked).toBe(false)
+    fireEvent.click(includeTools)
+    expect(includeTools.checked).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Export this session' }))
+    await waitFor(() => expect(mocks.writeExport).toHaveBeenCalledTimes(1))
+    const markdown = (mocks.writeExport.mock.calls[0] as [string, string, string])[2]
+    expect(markdown).toContain('🔧 Tool: Bash')
+    expect(markdown).toContain('tool output hidden')
+  })
+
+  it('restores the filter from localStorage and persists changes', async () => {
+    localStorage.setItem('aa.hideToolCalls', 'true')
+    const session = makeFilterSession('persist-1')
+    setupRealFile(session)
+    await renderDesktopWithSessions([session])
+    await waitFor(() => expect(screen.getByText('Why did the build fail?')).toBeTruthy())
+
+    const toggle = screen.getByRole('button', { name: 'Conversation only' }) as HTMLButtonElement
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByText('tool output hidden')).toBeNull()
+
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    await waitFor(() => expect(screen.getByText('tool output hidden')).toBeTruthy())
+    await waitFor(() => expect(localStorage.getItem('aa.hideToolCalls')).toBe('false'))
+  })
+
+  it('shows a dedicated empty state with a way to turn the filter off', async () => {
+    localStorage.setItem('aa.hideToolCalls', 'true')
+    const onlyTools: AgentSession = {
+      ...makeSession('only-tools', 2, 'Only tool calls'),
+      messages: [
+        { id: 'ot-tool', role: 'tool', text: 'tool result', toolName: 'Bash', codeBlocks: [] },
+        {
+          id: 'ot-assistant',
+          role: 'assistant',
+          text: '',
+          toolName: 'Read',
+          toolInput: '{"file_path":"a.ts"}',
+          codeBlocks: [],
+        },
+      ],
+      messageCount: 2,
+      userMessageCount: 0,
+    }
+    setupRealFile(onlyTools)
+    const { container } = await renderDesktopWithSessions([onlyTools])
+
+    await waitFor(() => expect(screen.getByText('Nothing to show in conversation-only view')).toBeTruthy())
+    expect(screen.getByText('2 tool records hidden')).toBeTruthy()
+    expect(container.querySelectorAll('.msg')).toHaveLength(0)
+    const showAll = screen.getByRole('button', { name: 'Show all messages' })
+    fireEvent.click(showAll)
+    await waitFor(() => expect(container.querySelectorAll('.msg')).toHaveLength(2))
+    expect(screen.getByRole('button', { name: 'Conversation only' }).getAttribute('aria-pressed')).toBe('false')
+    await waitFor(() => expect(localStorage.getItem('aa.hideToolCalls')).toBe('false'))
+  })
+
+  it('paginates over visible messages after filtering', async () => {
+    localStorage.setItem('aa.hideToolCalls', 'true')
+    let observerCallback: IntersectionObserverCallback | undefined
+    class FakeIntersectionObserver {
+      constructor(callback: IntersectionObserverCallback) {
+        observerCallback = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return []
+      }
+      root = null
+      rootMargin = ''
+      thresholds = []
+    }
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+
+    const messages: AgentMessage[] = []
+    for (let i = 0; i < 160; i++) {
+      messages.push({ id: `tool-${i}`, role: 'tool', text: `hidden ${i}`, toolName: 'Read', codeBlocks: [] })
+      messages.push({
+        id: `visible-${i}`,
+        role: i % 2 === 0 ? 'user' : 'assistant',
+        text: `Visible message ${i}`,
+        codeBlocks: [],
+      })
+    }
+    const session: AgentSession = {
+      ...makeSession('visible-page', messages.length, 'Visible pagination'),
+      messages,
+      messageCount: messages.length,
+      userMessageCount: 80,
+    }
+    setupRealFile(session)
+    mocks.isDesktop.mockReturnValue(true)
+    mocks.checkForUpdate.mockResolvedValue(null)
+    const { container } = await renderApp()
+
+    await waitFor(() => expect(container.querySelectorAll('.msg').length).toBe(80))
+    expect(screen.getByText('160 tool records hidden')).toBeTruthy()
+    expect(container.querySelector('.load-sentinel')).not.toBeNull()
+    act(() => {
+      observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
+    })
+    await waitFor(() => expect(container.querySelectorAll('.msg').length).toBe(160))
+    expect(container.querySelector('.load-sentinel')).toBeNull()
+  })
+
+  it('turns the filter off when a search hit opens a hidden tool message', async () => {
+    localStorage.setItem('aa.hideToolCalls', 'true')
+    const first: AgentSession = {
+      ...makeSession('first-session', 2, 'First session'),
+      updatedAt: '2026-01-03T00:00:00.000Z',
+    }
+    const second = makeFilterSession('second-session')
+    setupRealFiles([first, second])
+    mocks.isDesktop.mockReturnValue(true)
+    mocks.checkForUpdate.mockResolvedValue(null)
+    mocks.searchMessages.mockResolvedValue([
+      {
+        sessionId: 'second-session',
+        messageId: 'second-session-tool-result',
+        messageIndex: 2,
+        score: 1,
+        snippet: '<mark>needle</mark> hidden tool',
+        title: second.title,
+        agent: second.agent,
+      },
+    ])
+    await renderApp()
+    await waitFor(() => expect(screen.getByText('Message 1')).toBeTruthy())
+    expect(screen.getByRole('button', { name: 'Conversation only' }).getAttribute('aria-pressed')).toBe('true')
+
+    const search = screen.getByRole('textbox', { name: 'Search sessions' })
+    fireEvent.change(search, { target: { value: 'needle' } })
+    await waitFor(() => expect(mocks.searchMessages).toHaveBeenCalledWith('needle', 100), { timeout: 1500 })
+    await waitFor(() => expect(screen.getByText('1 result for “needle”')).toBeTruthy())
+    fireEvent.click(screen.getByText('hidden tool'))
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Conversation only' }).getAttribute('aria-pressed')).toBe('false'),
+    )
+    await waitFor(() => expect(document.getElementById('msg-second-session-tool-result')).not.toBeNull())
+    await waitFor(() => expect(localStorage.getItem('aa.hideToolCalls')).toBe('false'))
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
+  })
+
+  it('parses uncached export sessions without embedded image payloads', async () => {
+    const first = makeFilterSession('cached-1')
+    const second = makeFilterSession('uncached-2')
+    setupRealFiles([first, second])
+    mocks.dialogOpen.mockResolvedValue('D:\\exports')
+    await renderDesktopWithSessions([first, second])
+    await waitFor(() => expect(screen.getByText('Why did the build fail?')).toBeTruthy())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export all (.md)' }))
+    await waitFor(() => expect(mocks.writeExport).toHaveBeenCalledTimes(3))
+    const exportNone = mocks.parse.mock.calls.find(
+      ([task]) =>
+        (task as { filePath?: string }).filePath === second.filePath &&
+        (task as { options?: { media?: string } }).options?.media === 'none',
+    )
+    expect(exportNone).toBeTruthy()
+  })
+})

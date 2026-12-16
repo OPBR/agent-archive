@@ -82,6 +82,22 @@ that folder. Cancelling the picker writes nothing. Existing files with the
 same name are never silently overwritten by a batch: colliding session names get a
 numeric suffix and the index links to the actual filenames.
 
+## Why do some images not display?
+
+Only image data embedded directly in a log is displayed, and only for PNG,
+JPEG, GIF and WebP. Remote links, local file paths, SVG, oversized images and
+images beyond the per-image, per-message or per-session limits show an inert
+"not loaded" placeholder. The app does not read local images or fetch remote
+images, and not every agent log format or version stores image bytes. See
+[Features](/guide/features#images-in-logs).
+
+## What does the Conversation only toggle do?
+
+It hides tool calls, tool results and tool-only turns in the viewer so only
+prompts, replies, thinking blocks and system notes remain. It is saved locally
+and does not change search, sidebar counts or exports. A search jump to a
+hidden tool message turns the filter off automatically.
+
 ## Does it modify my logs?
 
 No. Discovery and parsing are read-only. The app does not delete, rewrite or

@@ -1,4 +1,4 @@
-import type { AgentId, ParseResult } from '../types'
+import type { AgentId, ParseOptions, ParseResult } from '../types'
 import { parseClaudeCode } from './claude'
 import { parseCodex } from './codex'
 import { parseCursor } from './cursor'
@@ -11,7 +11,7 @@ import { parseKimi } from './kimi'
 import { parseGemini } from './gemini'
 import { parseCopilot } from './copilot'
 
-export type Parser = (text: string, filePath: string) => ParseResult
+export type Parser = (text: string, filePath: string, options?: ParseOptions) => ParseResult
 
 /**
  * TypeScript parsers are the single source of truth for every log format.
@@ -34,8 +34,8 @@ export const PARSERS: Record<AgentId, Parser> = {
   copilot: parseCopilot,
 }
 
-export function parseWithAgent(agent: AgentId, text: string, filePath: string): ParseResult {
+export function parseWithAgent(agent: AgentId, text: string, filePath: string, options?: ParseOptions): ParseResult {
   const parse = PARSERS[agent]
   if (!parse) return { session: null, warnings: [], skippedLines: 0 }
-  return parse(text, filePath)
+  return parse(text, filePath, options)
 }

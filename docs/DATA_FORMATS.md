@@ -26,8 +26,9 @@ Recognised lines:
 {"type":"summary","summary":"Investigated the failing test"}
 ```
 
-Handled content blocks: `text`, `thinking`, `tool_use`, `tool_result`.
-Ignored: attachments, hooks, queue bookkeeping, subagent transcripts under
+Handled content blocks: `text`, `thinking`, `tool_use`, `tool_result` and
+embedded `image` blocks (`source.type: "base64"`).
+Ignored: non-image attachments, hooks, queue bookkeeping, subagent transcripts under
 `<session>/subagents/` (filtered during discovery).
 
 ## Codex
@@ -180,6 +181,30 @@ The backend serialises the session row and its turns:
 
 Each stored turn becomes one user and one assistant message. The session summary
 is used as the title when present.
+
+## Images in logs
+
+Image attachments are extracted only from recognised content blocks by the
+shared `MediaCollector` in `src/lib/parsers/media.ts`; parsers never scan
+arbitrary JSON for image-like strings. Recognised shapes include:
+
+- Anthropic `{"type":"image","source":{"type":"base64","media_type":"image/png","data":"..."}}`
+- OpenAI `{"type":"input_image","image_url":"data:image/png;base64,..."}`,
+  `image_url` and `output_image`
+- Gemini `{"inlineData":{"mimeType":"image/png","data":"..."}}` and
+  `inline_data`
+- OpenCode `{"type":"file","mime":"image/png","url":"data:image/png;base64,..."}`
+- generic blocks with an image MIME type and base64 `data`
+
+Only base64 PNG, JPEG, GIF and WebP is accepted; `image/jpg` is normalised to
+`image/jpeg`, and SVG is rejected. Image data is kept only in display loads
+(`ParseOptions.media = 'embedded'`); the default `'none'` mode recognises the
+blocks and produces the same messages but drops attachments. Budgets are 4 MiB
+per image, 8 images per message and 16 MiB per session parse. Remote URLs,
+local paths, SVG, malformed data and over-budget images become placeholders
+without retaining the URL, path or payload. Image-only messages remain valid
+messages with empty text. Summaries, searchable text, the SQLite cache and
+Markdown exports never contain image data.
 
 ## Generic fallback
 

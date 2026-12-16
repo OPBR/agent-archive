@@ -5,9 +5,11 @@ import {
   projectFromCwd,
   stripEnvelopes,
   type AgentMessage,
+  type ParseOptions,
   type ParseResult,
 } from '../types'
 import { contentToText, parseJsonlLines } from './generic'
+import { imagesField, MediaCollector } from './media'
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : null
@@ -28,9 +30,10 @@ function asRecord(value: unknown): Record<string, unknown> | null {
  * so only the loop event stream is used. Subagent sessions live under
  * `agents/<name>/wire.jsonl`; only `agents/main` is listed.
  */
-export function parseKimi(text: string, filePath: string): ParseResult {
+export function parseKimi(text: string, filePath: string, options: ParseOptions = {}): ParseResult {
   const messages: AgentMessage[] = []
   const warnings: ParseResult['warnings'] = []
+  const media = new MediaCollector(options.media)
   let cwd = ''
   let startedAt = ''
   let updatedAt = ''
@@ -80,13 +83,16 @@ export function parseKimi(text: string, filePath: string): ParseResult {
 
     if (obj.type === 'turn.prompt' || obj.type === 'turn.steer') {
       pushAsst(ts)
-      const body = stripEnvelopes(contentToText(obj.input ?? obj.content))
-      if (body) {
+      const content = obj.input ?? obj.content
+      const body = stripEnvelopes(contentToText(content))
+      const extracted = media.collectContent(content, `kimi-${msgIndex}`)
+      if (body || extracted.found > 0) {
         messages.push({
           id: `kimi-${msgIndex++}`,
           role: 'user',
           text: body,
           timestamp: ts,
+          ...imagesField(extracted.images),
           codeBlocks: extractCodeBlocks(body),
         })
       }

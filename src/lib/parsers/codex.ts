@@ -4,9 +4,11 @@ import {
   deriveTitle,
   projectFromCwd,
   type AgentMessage,
+  type ParseOptions,
   type ParseResult,
 } from '../types'
 import { contentToText, genericMessageFrom, parseJsonlLines } from './generic'
+import { imagesField, MediaCollector } from './media'
 
 /**
  * Codex — ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl
@@ -18,9 +20,10 @@ import { contentToText, genericMessageFrom, parseJsonlLines } from './generic'
  *  - { type: 'event_msg', payload: { type: 'agent_message', message } }
  * Unknown payload types are skipped, never fatal.
  */
-export function parseCodex(text: string, filePath: string): ParseResult {
+export function parseCodex(text: string, filePath: string, options: ParseOptions = {}): ParseResult {
   const messages: AgentMessage[] = []
   const warnings: ParseResult['warnings'] = []
+  const media = new MediaCollector(options.media)
   let cwd = ''
   let startedAt = ''
   let updatedAt = ''
@@ -51,8 +54,16 @@ export function parseCodex(text: string, filePath: string): ParseResult {
     if (payload.type === 'message' || payload.type === 'agent_message') {
       const role = payload.role === 'user' ? 'user' : 'assistant'
       const body = contentToText(payload.content) || (typeof payload.message === 'string' ? payload.message : '')
-      if (!body) return
-      push({ id: '', role, text: body, timestamp: ts, codeBlocks: extractCodeBlocks(body) })
+      const extracted = media.collectContent(payload.content, `codex-${msgIndex}`)
+      if (!body && extracted.found === 0) return
+      push({
+        id: '',
+        role,
+        text: body,
+        timestamp: ts,
+        ...imagesField(extracted.images),
+        codeBlocks: extractCodeBlocks(body),
+      })
       return
     }
     if (payload.type === 'function_call') {
@@ -85,7 +96,7 @@ export function parseCodex(text: string, filePath: string): ParseResult {
     }
     // response_item wrapping a plain message object
     if (obj.type === 'response_item' && payload.type === 'message') return
-    const g = genericMessageFrom(value, msgIndex)
+    const g = genericMessageFrom(value, msgIndex, media, `codex-${msgIndex}`)
     if (g) {
       g.id = `codex-${msgIndex++}`
       messages.push(g)

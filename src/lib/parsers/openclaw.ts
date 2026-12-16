@@ -4,9 +4,11 @@ import {
   deriveTitle,
   projectFromCwd,
   type AgentMessage,
+  type ParseOptions,
   type ParseResult,
 } from '../types'
 import { contentToText, parseJsonlLines } from './generic'
+import { imagesField, MediaCollector } from './media'
 
 /**
  * OpenClaw — ~/.openclaw/agents/<agent>/sessions/<id>.jsonl
@@ -16,9 +18,10 @@ import { contentToText, parseJsonlLines } from './generic'
  * Other event types (model_change, thinking_level_change, custom snapshots)
  * carry no conversation text and are skipped.
  */
-export function parseOpenClaw(text: string, filePath: string): ParseResult {
+export function parseOpenClaw(text: string, filePath: string, options: ParseOptions = {}): ParseResult {
   const messages: AgentMessage[] = []
   const warnings: ParseResult['warnings'] = []
+  const media = new MediaCollector(options.media)
   let cwd = ''
   let startedAt = ''
   let updatedAt = ''
@@ -50,13 +53,16 @@ export function parseOpenClaw(text: string, filePath: string): ParseResult {
               ? 'system'
               : null
     if (!role) return
-    const body = contentToText(inner.content ?? inner.text)
-    if (!body) return
+    const content = inner.content ?? inner.text
+    const body = contentToText(content)
+    const extracted = media.collectContent(content, `openclaw-${msgIndex}`)
+    if (!body && extracted.found === 0) return
     messages.push({
       id: `openclaw-${msgIndex++}`,
       role,
       text: body,
       timestamp: ts,
+      ...imagesField(extracted.images),
       codeBlocks: extractCodeBlocks(body),
     })
   })

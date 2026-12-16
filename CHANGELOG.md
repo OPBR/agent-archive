@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Embedded images in agent logs (base64 PNG/JPEG/GIF/WebP in common
+  Anthropic, OpenAI, Gemini, OpenCode, WorkBuddy and generic content blocks)
+  now render as thumbnails in messages and tool cards, with a native preview
+  dialog. Remote URLs, local paths, SVG, malformed and oversized images show
+  inert localized placeholders; the app never reads local image paths or
+  fetches remote images. Budgets are 4 MiB per image, 8 images per message and
+  16 MiB per session. Markdown image syntax renders as an inert alt
+  placeholder, and image data stays out of summaries, search, the SQLite
+  cache and exports. Message parsing defaults to `media: 'none'`; only
+  display loads embedded images, so startup scans stay lean.
+- A persisted **Conversation only** / **只看对话** viewer filter
+  (`aa.hideToolCalls`) that hides tool results and tool-only turns while
+  keeping prompts, replies, thinking blocks, system notes and image-only
+  messages. It is view-only: search, sidebar counts, exports and
+  `includeTools` are unchanged. A search jump to a hidden tool hit turns the
+  filter off automatically and scrolls to the target.
+
 ### Fixed
 
 - Update checks now show version-specific release notes from the release's

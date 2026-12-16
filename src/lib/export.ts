@@ -41,20 +41,24 @@ export function sessionToMarkdown(session: AgentSession, opts: ExportOptions = D
   lines.push('')
   lines.push('---')
   for (const m of session.messages) {
+    const imageMarkers = (m.images ?? []).map(() => '> Image')
     if (m.role === 'tool') {
       if (!opts.includeToolCalls) continue
       lines.push('', `### 🔧 Tool: ${m.toolName ?? 'tool'}`, '')
       if (m.toolInput) lines.push('```json', m.toolInput, '```', '')
       if (m.text) lines.push(m.text, '')
+      if (imageMarkers.length > 0) lines.push(imageMarkers.join('\n'), '')
       continue
     }
     if (m.role === 'system') {
       lines.push('', `> ${m.text}`, '')
+      if (imageMarkers.length > 0) lines.push(imageMarkers.join('\n'), '')
       continue
     }
     const heading = m.role === 'user' ? '## 👤 You' : '## 🤖 Assistant'
     lines.push('', heading, '')
     if (m.text) lines.push(m.text, '')
+    if (imageMarkers.length > 0) lines.push(imageMarkers.join('\n'), '')
     if (m.thinking && opts.includeThinking) {
       lines.push('', '<details><summary>Thinking</summary>', '', m.thinking, '', '</details>', '')
     }

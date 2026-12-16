@@ -66,6 +66,13 @@ Deleting the database is safe. It is rebuilt on the next scan.
   metadata, as with any download. The browser demo and CLI never check for
   updates.
 - **No cloud sync.** Exports are written to a folder you choose.
+- **Images stay local and passive.** Only image data embedded directly in a
+  log is parsed and displayed. The app never opens local image paths found in a
+  log, never fetches remote image URLs, and never uploads image data. Remote,
+  local-path, SVG, oversized and over-budget images render as inert
+  placeholders. Markdown image syntax in message bodies is rendered as an
+  inert text placeholder and creates no image request. Image data is excluded
+  from the SQLite cache, search index, summaries and Markdown exports.
 
 ## Download statistics
 

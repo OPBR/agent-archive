@@ -43,7 +43,12 @@ for (const [name, language] of Object.entries({
 }
 
 function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
 }
 
 function resolveLanguage(lang?: string): string | null {
@@ -74,11 +79,17 @@ const renderer = {
     }
     return `<pre class="code-block"><code class="hljs language-${language ?? 'plaintext'}">${highlighted}</code></pre>`
   },
+  image({ text }: { text: string }): string {
+    // Markdown images are inert: structured, validated attachments are the
+    // only path that may render an <img>, so message text cannot fetch URLs.
+    return `<span class="md-image-placeholder">${escapeHtml(text.trim() || 'image')}</span>`
+  },
 }
 marked.use({ renderer })
 
 /** Render Markdown to sanitized HTML. Content is the user's own local logs, but we sanitize anyway. */
 export function renderMarkdown(md: string): string {
   const html = marked.parse(md, { async: false }) as string
-  return DOMPurify.sanitize(html, { ADD_ATTR: ['target'] })
+  // Also strip raw HTML <img>/<picture> so they cannot bypass the inert image rule.
+  return DOMPurify.sanitize(html, { ADD_ATTR: ['target'], FORBID_TAGS: ['img', 'image', 'picture'] })
 }

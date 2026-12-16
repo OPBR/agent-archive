@@ -67,7 +67,9 @@ desktop app and the standalone CLI.
    after a successful file listing.
 5. Selecting a session loads its full messages on demand (LRU of eight
    conversations); the cache holds summaries plus searchable text, not the
-   complete parsed JSON.
+   complete parsed JSON or image data. Display loads parse with
+   `media: 'embedded'`; scans, CLI and exports parse with `media: 'none'`, so
+   image payloads never enter summaries, search rows or the on-disk cache.
 6. Search calls `search_messages`, which queries message-level FTS5 and
    returns a safe snippet. The CLI keeps the in-memory search.
 7. Export is generated in TypeScript and written by `write_export` into a
@@ -118,7 +120,11 @@ rendered in Rust: HTML is escaped first, then sentinels become `<mark>`.
 ## Contracts
 
 - `AgentSession` and `AgentMessage` in `src/lib/types.ts` are the boundary
-  between parsers, UI, search, export and the FTS row shape.
+  between parsers, UI, search, export and the FTS row shape. `AgentMessage`
+  may carry `images` attachments; `ParseOptions.media` defaults to `'none'`
+  and only display loads request `'embedded'`. Both modes produce identical
+  message IDs, order and counts, and image payloads are excluded from
+  summaries, searchable text and exports.
 - The cache snapshot JSON mirrors the frontend `SessionSummary` shape: Rust
   serializes the `session_id` column as `id` (covered by a Rust test).
 - `ParseResult` carries `session | null`, warnings and a skipped-line count.
@@ -136,7 +142,15 @@ rendered in Rust: HTML is escaped first, then sentinels become `<mark>`.
 - **No path traversal in export.** `write_export` rejects filenames
   containing `/`, `\` or `..`.
 - **Markdown is sanitized.** DOMPurify runs before rendering; raw HTML from
-  logs is not trusted.
+  logs is not trusted. Markdown image syntax renders as an inert
+  alt-text placeholder, and `img`/`image`/`picture` tags are stripped.
+- **Images are passive and budgeted.** `src/lib/parsers/media.ts` accepts only
+  embedded base64 PNG/JPEG/GIF/WebP data with magic-byte checks, capped at
+  4 MiB per image, 8 images per message and 16 MiB per session parse. Remote
+  URLs, local paths, SVG, malformed data and over-budget images become
+  placeholders that keep no URL, path or payload. Only validated embedded data
+  URLs reach `<img>`; placeholders are inert text. The viewer filter in
+  `src/lib/viewerFilter.ts` is view-only and persisted in localStorage.
 - **No outbound network by default.** v0.1.0 has no HTTP client. Starting
   with v0.1.1, the Tauri updater plugin makes HTTPS requests only for the
   update manifest: manually in v0.1.1/v0.1.2, and starting with v0.2.0 once silently at each launch plus manual check/install (ADR 0004).

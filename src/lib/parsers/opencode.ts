@@ -4,8 +4,10 @@ import {
   deriveTitle,
   projectFromCwd,
   type AgentMessage,
+  type ParseOptions,
   type ParseResult,
 } from '../types'
+import { imagesField, MediaCollector } from './media'
 
 interface OpenCodePart {
   type?: string
@@ -47,7 +49,7 @@ function toolOutput(value: unknown): string {
  * rows are OpenCode's own schema; text, reasoning and tool parts map directly
  * onto Agent Archive's message model.
  */
-export function parseOpenCode(text: string, filePath: string): ParseResult {
+export function parseOpenCode(text: string, filePath: string, options: ParseOptions = {}): ParseResult {
   let payload: OpenCodePayload
   try {
     payload = JSON.parse(text) as OpenCodePayload
@@ -65,6 +67,7 @@ export function parseOpenCode(text: string, filePath: string): ParseResult {
   }
 
   const messages: AgentMessage[] = []
+  const media = new MediaCollector(options.media)
   let msgIndex = 0
   const rawMessages = Array.isArray(payload.messages) ? payload.messages : []
 
@@ -87,13 +90,16 @@ export function parseOpenCode(text: string, filePath: string): ParseResult {
 
     const body = textParts.join('\n')
     const thinking = reasoningParts.join('\n\n')
-    if (body || thinking) {
+    const parts = Array.isArray(m.parts) ? m.parts : []
+    const extracted = media.collectContent(parts, `opencode-${m.id ?? msgIndex}`)
+    if (body || thinking || extracted.found > 0) {
       messages.push({
         id: `opencode-${m.id ?? msgIndex++}`,
         role,
         text: body,
         timestamp: ts,
         thinking: thinking || undefined,
+        ...imagesField(extracted.images),
         codeBlocks: extractCodeBlocks(body),
       })
     }

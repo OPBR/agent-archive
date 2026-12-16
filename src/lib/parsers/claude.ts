@@ -4,9 +4,11 @@ import {
   deriveTitle,
   projectFromCwd,
   type AgentMessage,
+  type ParseOptions,
   type ParseResult,
 } from '../types'
 import { contentToText, genericMessageFrom, parseJsonlLines } from './generic'
+import { imagesField, MediaCollector } from './media'
 
 /**
  * Claude Code — ~/.claude/projects/<encoded-project>/*.jsonl
@@ -20,9 +22,10 @@ import { contentToText, genericMessageFrom, parseJsonlLines } from './generic'
  *    present, since it is far better than guessing from the first prompt.
  * Everything else (attachments, hooks, queue bookkeeping) is skipped.
  */
-export function parseClaudeCode(text: string, filePath: string): ParseResult {
+export function parseClaudeCode(text: string, filePath: string, options: ParseOptions = {}): ParseResult {
   const messages: AgentMessage[] = []
   const warnings: ParseResult['warnings'] = []
+  const media = new MediaCollector(options.media)
   const toolNameById = new Map<string, string>()
   let aiTitle = ''
   let cwd = ''
@@ -55,7 +58,7 @@ export function parseClaudeCode(text: string, filePath: string): ParseResult {
     }
     const msg = obj.message
     if (!msg || typeof msg !== 'object') {
-      const g = genericMessageFrom(value, msgIndex)
+      const g = genericMessageFrom(value, msgIndex, media, `claude-${msgIndex}`)
       if (g) {
         g.id = `claude-${msgIndex++}`
         messages.push(g)
@@ -93,24 +96,30 @@ export function parseClaudeCode(text: string, filePath: string): ParseResult {
         })
       } else if (b.type === 'tool_result') {
         const toolId = typeof b.tool_use_id === 'string' ? b.tool_use_id : undefined
+        const id = `claude-${msgIndex++}`
+        const extracted = media.collectContent(b.content, id)
         messages.push({
-          id: `claude-${msgIndex++}`,
+          id,
           role: 'tool',
           text: contentToText(b.content),
           timestamp: ts,
           toolName: toolId ? (toolNameById.get(toolId) ?? 'tool result') : 'tool result',
+          ...imagesField(extracted.images),
           codeBlocks: [],
         })
       }
     }
     const body = textParts.join('\n')
-    if (body || thinking) {
+    const nextId = `claude-${msgIndex}`
+    const extracted = media.collectContent(content, nextId)
+    if (body || thinking || extracted.found > 0) {
       messages.push({
         id: `claude-${msgIndex++}`,
         role,
         text: body,
         timestamp: ts,
         thinking,
+        ...imagesField(extracted.images),
         codeBlocks: extractCodeBlocks(body),
       })
     }

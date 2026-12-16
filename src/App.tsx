@@ -27,7 +27,14 @@ import { setTrayLocale } from './lib/tray'
 import { isWindowsDesktop } from './lib/window'
 import { isExternalHref, openExternalHref } from './lib/open'
 import { AgentIcon } from './components/AgentIcon'
+import { MessageImages } from './components/MessageImages'
 import { TitleBar } from './components/TitleBar'
+import {
+  filterVisibleMessages,
+  initialHideToolCalls,
+  isHiddenByConversationFilter,
+  persistHideToolCalls,
+} from './lib/viewerFilter'
 import './styles.css'
 
 type ScanStatus =
@@ -82,13 +89,16 @@ const MessageItem = memo(function MessageItem({
   message: m,
   t,
   locale,
+  hideTools = false,
 }: {
   message: AgentSession['messages'][number]
   t: TFn
   locale: string
+  hideTools?: boolean
 }) {
   if (m.role === 'tool') {
-    if (!m.toolName && !m.text && !m.toolInput) return null
+    if (hideTools) return null
+    if (!m.toolName && !m.text && !m.toolInput && !m.images?.length) return null
     return (
       <div className="msg" id={`msg-${m.id}`}>
         <details className="tool-card">
@@ -97,10 +107,14 @@ const MessageItem = memo(function MessageItem({
           </summary>
           {m.toolInput && <pre>{m.toolInput}</pre>}
           {m.text && <div dangerouslySetInnerHTML={{ __html: renderMarkdown(m.text) }} />}
+          {m.images && m.images.length > 0 && <MessageImages images={m.images} t={t} />}
         </details>
       </div>
     )
   }
+  const hasImages = (m.images?.length ?? 0) > 0
+  const showToolCard = !hideTools && Boolean(m.toolName)
+  const showNoText = !m.text && !m.thinking && !hasImages && !(hideTools && m.toolName) && !showToolCard
   return (
     <div className={`msg ${m.role}`} id={`msg-${m.id}`}>
       <div className="msg-head">
@@ -112,7 +126,7 @@ const MessageItem = memo(function MessageItem({
               : `🤖 ${t('roleAssistant')}`}
         </span>
         {m.timestamp && <span className="msg-time">{formatDate(m.timestamp, locale)}</span>}
-        {m.toolName && <span className="msg-time">{t('via', { name: m.toolName })}</span>}
+        {m.toolName && !hideTools && <span className="msg-time">{t('via', { name: m.toolName })}</span>}
       </div>
       {m.thinking && (
         <details className="thinking" style={{ marginBottom: 8 }}>
@@ -122,18 +136,19 @@ const MessageItem = memo(function MessageItem({
       )}
       {m.text ? (
         <MessageBody text={m.text} />
-      ) : m.toolName ? (
+      ) : showToolCard ? (
         <details className="tool-card" open>
           <summary>
             🔧 {t('tool')}: {m.toolName}
           </summary>
           {m.toolInput && <pre>{m.toolInput}</pre>}
         </details>
-      ) : m.thinking ? null : (
+      ) : showNoText ? (
         <div className="msg-body" style={{ color: 'var(--muted)' }}>
           {t('noText')}
         </div>
-      )}
+      ) : null}
+      {hasImages && <MessageImages images={m.images} t={t} />}
     </div>
   )
 })
@@ -151,42 +166,72 @@ function ConversationView({
   jumpTo,
   t,
   locale,
+  hideTools,
+  onShowAll,
 }: {
   session: AgentSession
   jumpTo: string | null
   t: TFn
   locale: string
+  hideTools: boolean
+  onShowAll: () => void
 }) {
   const [visible, setVisible] = useState(INITIAL_MESSAGES)
   const sentinelRef = useRef<HTMLDivElement>(null)
-  const jumpIndex = jumpTo ? session.messages.findIndex((m) => m.id === jumpTo) : -1
+  const { messages, hiddenCount } = useMemo(
+    () => (hideTools ? filterVisibleMessages(session.messages) : { messages: session.messages, hiddenCount: 0 }),
+    [hideTools, session.messages],
+  )
+  const jumpIndex = jumpTo ? messages.findIndex((m) => m.id === jumpTo) : -1
   const supported = typeof IntersectionObserver !== 'undefined'
   const shown = supported
-    ? Math.min(session.messages.length, Math.max(visible, jumpIndex >= 0 ? jumpIndex + 1 : 0))
-    : session.messages.length
+    ? Math.min(messages.length, Math.max(visible, jumpIndex >= 0 ? jumpIndex + 1 : 0))
+    : messages.length
 
   useEffect(() => {
-    if (!supported || shown >= session.messages.length) return
+    if (!supported || shown >= messages.length) return
     const el = sentinelRef.current
     if (!el) return
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          setVisible((current) => Math.min(session.messages.length, current + MESSAGE_BATCH))
+          setVisible((current) => Math.min(messages.length, current + MESSAGE_BATCH))
         }
       },
       { rootMargin: '800px 0px' },
     )
     observer.observe(el)
     return () => observer.disconnect()
-  }, [supported, shown, session.messages.length])
+  }, [supported, shown, messages.length])
+
+  if (hideTools && messages.length === 0) {
+    return (
+      <>
+        <div className="viewer-filter-status" role="status" aria-live="polite">
+          {t('hiddenToolRecords', { n: hiddenCount })}
+        </div>
+        <div className="empty filter-empty">
+          <h2>{t('filteredEmptyTitle')}</h2>
+          <p>{t('filteredEmptyBody')}</p>
+          <button className="btn" onClick={onShowAll}>
+            {t('showAllMessages')}
+          </button>
+        </div>
+      </>
+    )
+  }
 
   return (
     <>
-      {session.messages.slice(0, shown).map((m) => (
-        <MessageItem key={m.id} message={m} t={t} locale={locale} />
+      {hideTools && (
+        <div className="viewer-filter-status" role="status" aria-live="polite">
+          {t('hiddenToolRecords', { n: hiddenCount })}
+        </div>
+      )}
+      {messages.slice(0, shown).map((m) => (
+        <MessageItem key={m.id} message={m} t={t} locale={locale} hideTools={hideTools} />
       ))}
-      {shown < session.messages.length && <div ref={sentinelRef} className="load-sentinel" aria-hidden="true" />}
+      {shown < messages.length && <div ref={sentinelRef} className="load-sentinel" aria-hidden="true" />}
     </>
   )
 }
@@ -287,8 +332,10 @@ export default function App() {
   const [agentFilter, setAgentFilter] = useState<AgentId | 'all'>('all')
   const [theme, setTheme] = useState<'light' | 'dark'>(initialTheme)
   const [includeTools, setIncludeTools] = useState(false)
+  const [hideToolCalls, setHideToolCalls] = useState(initialHideToolCalls)
   const [scanStatus, setScanStatus] = useState<ScanStatus>(null)
   const [jumpTo, setJumpTo] = useState<string | null>(null)
+  const jumpToRef = useRef<string | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
   const [exportNotice, setExportNotice] = useState<string | null>(null)
   const [exportBusy, setExportBusy] = useState(false)
@@ -376,6 +423,10 @@ export default function App() {
     document.title = 'Agent Archive'
     void setTrayLocale(lang)
   }, [lang])
+
+  useEffect(() => {
+    persistHideToolCalls(hideToolCalls)
+  }, [hideToolCalls])
 
   // Links inside transcripts must never navigate the webview. Opening a URL in
   // place replaces the whole app with the target page (and there is no browser
@@ -669,9 +720,15 @@ export default function App() {
           agent: selectedSummary.agent,
           text,
           filePath: selectedSummary.filePath,
+          options: { media: 'embedded' },
         })
         if (loadToken.current !== token) return
         if (result.session) {
+          const targetId = jumpToRef.current
+          if (hideToolCalls && targetId) {
+            const target = result.session.messages.find((m) => m.id === targetId)
+            if (target && isHiddenByConversationFilter(target)) setHideToolCalls(false)
+          }
           setLoadedSessions((prev) => rememberSession(prev, selectedId, result.session!, selectedId))
         }
       } catch (e) {
@@ -685,7 +742,7 @@ export default function App() {
         }
       }
     })()
-  }, [selectedId, selectedSummary, loadedSessions, getPool])
+  }, [selectedId, selectedSummary, loadedSessions, getPool, hideToolCalls])
 
   const ensureSession = useCallback(
     async (summary: SessionSummary, opts?: { remember?: boolean }): Promise<AgentSession | null> => {
@@ -696,6 +753,8 @@ export default function App() {
         agent: summary.agent,
         text,
         filePath: summary.filePath,
+        // Exports never need image payloads; keep them out of memory and the LRU.
+        options: { media: opts?.remember === false ? 'none' : 'embedded' },
       })
       if (!result.session) return null
       // Batch exports must not touch React state per session: on large
@@ -821,6 +880,7 @@ export default function App() {
 
   const selectSession = useCallback((id: string) => {
     setSelectedId(id)
+    jumpToRef.current = null
     setJumpTo(null)
     setLoadError(null)
   }, [])
@@ -909,6 +969,7 @@ export default function App() {
         searchRef.current?.focus()
       } else if (e.key === 'Escape') {
         setQuery('')
+        jumpToRef.current = null
         setJumpTo(null)
       } else if ((e.key === 'j' || e.key === 'k') && filtered.length > 0) {
         e.preventDefault()
@@ -925,9 +986,14 @@ export default function App() {
   }, [filtered, selectedId, selectedSummary, exportOne, selectSession, updateFlow.open])
 
   // The conversation may still be loading when a search hit is opened; retry
-  // for a few frames until the target message is in the DOM.
+  // for a few frames until the target message is in the DOM. Skip while the
+  // filter hides the target; turning the filter off re-runs this effect.
   useEffect(() => {
     if (!jumpTo || !selectedSession) return
+    if (hideToolCalls) {
+      const target = selectedSession.messages.find((m) => m.id === jumpTo)
+      if (target && isHiddenByConversationFilter(target)) return
+    }
     let attempts = 0
     let frame = 0
     const tryScroll = () => {
@@ -940,10 +1006,14 @@ export default function App() {
     }
     tryScroll()
     return () => cancelAnimationFrame(frame)
-  }, [jumpTo, selectedSession])
+  }, [jumpTo, selectedSession, hideToolCalls])
 
   const openHit = (hit: ResultView) => {
+    const cached = loadedSessions.get(hit.sessionId)
+    const target = hit.messageId ? cached?.messages.find((m) => m.id === hit.messageId) : undefined
+    if (hideToolCalls && target && isHiddenByConversationFilter(target)) setHideToolCalls(false)
     setSelectedId(hit.sessionId)
+    jumpToRef.current = hit.messageId || null
     setJumpTo(hit.messageId || null)
     setQuery('')
     setLoadError(null)
@@ -1212,6 +1282,15 @@ export default function App() {
         <main className="main">
           <div className="toolbar">
             <h2>{selectedSummary ? selectedSummary.title : 'Agent Archive'}</h2>
+            <button
+              type="button"
+              className={`chip viewer-toggle ${hideToolCalls ? 'active' : ''}`}
+              aria-pressed={hideToolCalls}
+              title={t('conversationOnlyHint')}
+              onClick={() => setHideToolCalls((current) => !current)}
+            >
+              {t('conversationOnly')}
+            </button>
             <label className="tool-check">
               <input type="checkbox" checked={includeTools} onChange={(e) => setIncludeTools(e.target.checked)} />
               {t('includeTools')}
@@ -1344,6 +1423,8 @@ export default function App() {
                     jumpTo={jumpTo}
                     t={t}
                     locale={locale}
+                    hideTools={hideToolCalls}
+                    onShowAll={() => setHideToolCalls(false)}
                   />
                 )}
               </div>

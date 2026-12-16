@@ -119,6 +119,35 @@ export const AGENTS: Record<
 
 export type MessageRole = 'user' | 'assistant' | 'tool' | 'system'
 
+export type ImageMime = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
+
+export type ImagePlaceholderStatus = 'remote' | 'local' | 'unsupported' | 'too-large' | 'limit'
+
+export type MessageImage =
+  | {
+      id: string
+      status: 'embedded'
+      mime: ImageMime
+      /** Canonical `data:<mime>;base64,...` URL. Validated and size-bounded. */
+      dataUrl: string
+      /** Decoded byte length, used for display metadata and session budgets. */
+      byteLength: number
+      alt?: string
+    }
+  | {
+      id: string
+      /** Unrenderable image references never keep a URL or local path. */
+      status: ImagePlaceholderStatus
+      alt?: string
+    }
+
+export type ParseMediaMode = 'none' | 'embedded'
+
+export interface ParseOptions {
+  /** `none` for scans/CLI/export; `embedded` only for visible conversations. */
+  media?: ParseMediaMode
+}
+
 export interface CodeBlock {
   lang: string
   code: string
@@ -136,6 +165,8 @@ export interface AgentMessage {
   toolInput?: string
   /** Thinking / reasoning text, if the log carries it separately. */
   thinking?: string
+  /** Image attachments extracted only when the parser runs in embedded mode. */
+  images?: MessageImage[]
   codeBlocks: CodeBlock[]
 }
 

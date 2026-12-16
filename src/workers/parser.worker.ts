@@ -1,5 +1,5 @@
 import { parseWithAgent } from '../lib/parsers'
-import type { AgentId, ParseResult } from '../lib/types'
+import type { AgentId, ParseOptions, ParseResult } from '../lib/types'
 
 /**
  * Parser worker: keeps JSON parsing off the UI thread. The main thread
@@ -12,6 +12,7 @@ export interface ParseRequest {
   agent: AgentId
   text: string
   filePath: string
+  options?: ParseOptions
 }
 
 export interface ParseResponse {
@@ -26,10 +27,10 @@ const scope = globalThis as unknown as {
 }
 
 scope.addEventListener('message', (event) => {
-  const { id, agent, text, filePath } = event.data
+  const { id, agent, text, filePath, options } = event.data
   let response: ParseResponse
   try {
-    response = { id, result: parseWithAgent(agent, text, filePath) }
+    response = { id, result: parseWithAgent(agent, text, filePath, options) }
   } catch (error) {
     response = { id, error: error instanceof Error ? error.message : String(error) }
   }

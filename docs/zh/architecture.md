@@ -61,7 +61,9 @@ Agent Archive 是一个 Tauri 2 应用：前端使用 React，后端是一层轻
 4. 结果分批写入 SQLite（`cache_sessions`）并合并到侧栏摘要；文件列表成功
    返回后，用 `prune_cache` 删除已消失的来源。
 5. 选中会话时才按需加载完整消息（LRU 保留 8 个会话）；缓存保存摘要和可搜索
-   文本，不持久化完整解析 JSON。
+   文本，不持久化完整解析 JSON 或图片数据。显示加载使用 `media: 'embedded'`
+   解析；扫描、CLI 和导出使用 `media: 'none'`，因此图片数据不会进入摘要、
+   搜索行或磁盘缓存。
 6. 搜索调用 `search_messages`，查询消息级 FTS5 并返回安全片段。CLI 仍使用
    内存搜索。
 7. 导出由 TypeScript 生成，再由 `write_export` 写入用户选择的目录。批量导出会
@@ -104,7 +106,10 @@ CLI 完全绕过 Tauri：`discoverSessions()` 使用 Node API 遍历 `$HOME` 下
 ## 契约
 
 - `src/lib/types.ts` 中的 `AgentSession` 和 `AgentMessage` 是解析器、UI、
-  搜索、导出与 FTS 行结构之间的边界。
+  搜索、导出与 FTS 行结构之间的边界。`AgentMessage` 可以携带 `images`
+  附件；`ParseOptions.media` 默认为 `'none'`，只有显示加载请求 `'embedded'`。
+  两种模式产生完全相同的消息 ID、顺序和数量，图片数据不会进入摘要、可搜索
+  文本和导出。
 - 缓存快照 JSON 与前端 `SessionSummary` 结构一致：Rust 把 `session_id` 列
   序列化为 `id`（有 Rust 测试覆盖）。
 - `ParseResult` 包含 `session | null`、警告和被跳过的行数。任何解析器都不
@@ -120,7 +125,14 @@ CLI 完全绕过 Tauri：`discoverSessions()` 使用 Node API 遍历 `$HOME` 下
   以及只读的 OpenCode/Copilot SQLite 数据库。
 - **导出路径无穿越。** `write_export` 拒绝包含 `/`、`\` 或 `..` 的文件名。
 - **Markdown 经过清理。** 渲染前运行 DOMPurify；日志中的原始 HTML 不被
-  信任。
+  信任。Markdown 图片语法会渲染为惰性的替代文本占位，`img`/`image`/`picture`
+  标签会被移除。
+- **图片被动且受预算限制。** `src/lib/parsers/media.ts` 只接受内嵌的 base64
+  PNG/JPEG/GIF/WebP 数据并校验文件头，单图 4 MiB、单消息 8 张、单次会话解析
+  16 MiB。远程链接、本地路径、SVG、非法数据和超预算图片都会变为不保留 URL、
+  路径或数据的占位。只有通过校验的内嵌 data URL 会进入 `<img>`，占位只是惰性
+  文本。`src/lib/viewerFilter.ts` 中的查看过滤只影响显示，状态保存在
+  localStorage。
 - **默认没有对外网络。** v0.1.0 没有 HTTP 客户端。从 v0.1.1 起，Tauri
   updater 插件只为更新清单发出 HTTPS 请求：v0.1.1/v0.1.2 仅手动检查时请求，
   v0.2.0 起每次启动静默请求一次，并在手动检查/安装时再次请求

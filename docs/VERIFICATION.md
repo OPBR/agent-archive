@@ -8,6 +8,60 @@ description: Dated checks for the desktop app, CLI, tooling, docs site and relea
 This file records what was actually run and observed, so claims in the README
 stay honest. Dates are local to the maintainer's machine.
 
+## 2026-12-15 — embedded log images and conversation-only viewer filter
+
+Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build
+Tools, vitest 5.1.2. Only synthetic base64 fixtures were used; no real logs,
+screenshots, personal paths or secrets are recorded here. No Rust, CSP or
+SQLite schema changes were made.
+
+| Area | Command / check | Result |
+|---|---|---|
+| Quality gate | `pnpm check` | pass; 171/171 Vitest tests in 20 files, lint, format, types and `versions:check` (`0.2.2`) |
+| Web build | `pnpm build` | pass; main JS 511.82 KB (162.68 KB gzip), CSS 19.72 KB (4.95 KB gzip), parser worker 28.48 KB |
+| Docs | `pnpm docs:build` | pass with dead-link checking; updated EN/ZH features, privacy, FAQ, architecture, data formats, changelog and this log build |
+| Rust | `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | pass; 12/12 tests |
+
+Changed automated coverage:
+
+- `src/lib/parsers/media.test.ts` covers Anthropic, OpenAI, Gemini, OpenCode
+  and generic image shapes; identical message IDs/counts between
+  `media: 'none'` and `'embedded'`; image-only messages; images nested in tool
+  results; parser integration for Codex, Gemini and OpenCode; remote, local,
+  SVG, malformed, oversized, per-message and per-session-budget placeholders
+  retaining no URL/path/payload; malformed input never throwing; summaries,
+  searchable text and export text excluding image data.
+- `src/lib/markdown.test.ts` asserts Markdown image syntax and raw
+  `img`/`picture` tags produce no image element and no URL leak while normal
+  Markdown and code still render.
+- `src/lib/viewerFilter.test.ts` covers hiding tool results and tool-only
+  assistant turns, keeping prompts/replies/thinking/system notes/image-only
+  messages, non-mutation and localStorage persistence.
+- `src/components/MessageImages.test.tsx` covers embedded `<img>` rendering,
+  inert placeholders with no `<img>`, load-error fallback, preview dialog
+  open/close, focus restoration and backdrop close.
+- `src/App.test.tsx` covers the filter hiding tool cards and tool-only turns
+  while keeping replies, thinking, system notes and images; embedded parse
+  mode for selected sessions; filter persistence; the dedicated filtered
+  empty state; pagination over filtered messages; search jumps to hidden tool
+  targets turning the filter off and scrolling; export-all parsing uncached
+  sessions with `media: 'none'` without changing `includeTools`.
+
+Not yet verified for this change:
+
+- Real desktop manual checks on a Tauri build with synthetic embedded, remote,
+  local-path and oversized logs: thumbnail rendering, preview dialog focus and
+  Esc/backdrop close, CSP with no violations, and no image network requests in
+  the webview network panel.
+- Progressive rendering, scroll position and memory/IPC behavior for long
+  image-heavy sessions in a real desktop build (only jsdom logic tests ran).
+- Browser/desktop visual review of thumbnail grids, placeholders and the
+  preview dialog in light and dark themes, plus the toolbar toggle at narrow
+  widths (only jsdom component tests ran).
+- Confirmation on a real machine that restarting after the `PARSER_VERSION`
+  bump rescans once while cached summaries stay visible and search stays
+  healthy.
+
 ## 2026-12-15 — localized per-release update notes and macOS quarantine docs
 
 Environment: Windows 11 Pro, Node 24, pnpm 12.5.1, Rust stable with MSVC Build

@@ -1,5 +1,13 @@
-import { extractCodeBlocks, safeTimestamp, deriveTitle, type AgentMessage, type ParseResult } from '../types'
+import {
+  extractCodeBlocks,
+  safeTimestamp,
+  deriveTitle,
+  type AgentMessage,
+  type ParseOptions,
+  type ParseResult,
+} from '../types'
 import { contentToText, parseJsonlLines } from './generic'
+import { imagesField, MediaCollector } from './media'
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : null
@@ -10,6 +18,7 @@ interface GeminiMessage {
   timestamp?: unknown
   type?: unknown
   content?: unknown
+  parts?: unknown
   toolCalls?: unknown
 }
 
@@ -25,10 +34,11 @@ interface GeminiMessage {
  * prompts and gemini/model for replies. `info` entries are CLI housekeeping
  * (auth banners, retry notices) and are skipped.
  */
-export function parseGemini(text: string, filePath: string): ParseResult {
+export function parseGemini(text: string, filePath: string, options: ParseOptions = {}): ParseResult {
   const raw = collectMessages(text)
   const messages: AgentMessage[] = []
   const warnings: ParseResult['warnings'] = []
+  const media = new MediaCollector(options.media)
   let startedAt = ''
   let updatedAt = ''
   let msgIndex = 0
@@ -50,13 +60,16 @@ export function parseGemini(text: string, filePath: string): ParseResult {
             : null
     if (!role) continue
 
-    const body = contentToText(m.content).trim()
-    if (body) {
+    const content = m.content ?? m.parts
+    const body = contentToText(content).trim()
+    const extracted = media.collectContent(content, `gemini-${msgIndex}`)
+    if (body || extracted.found > 0) {
       messages.push({
         id: `gemini-${msgIndex++}`,
         role,
         text: body,
         timestamp: ts,
+        ...imagesField(extracted.images),
         codeBlocks: extractCodeBlocks(body),
       })
     }
