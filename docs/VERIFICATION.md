@@ -23,6 +23,7 @@ Environment: GitHub Actions `ubuntu-latest`, workflow runs `49709654902`
 | Execute workflow | Actions run `49726999381` (`dry_run=false`) | pass in 51s; deleted 110 objects, reclaimed 1.04 GiB; post-delete check verified `latest.json` still points to `v0.2.4` and old objects are gone |
 | Workflow layout | `.github/workflows/prune-mirror.yml` | defaults to `dry_run=true`; only runs `--execute` when `dry_run=false`; checks R2 secrets before running |
 | Public mirror after prune | Public HEAD checks | `latest.json` is still `0.2.4` with 15 platforms; current and previous version assets (`v0.2.4`, `v0.2.3`) return `200`; `v0.2.2` asset returns `404`; stable aliases return `200` |
+| Automatic prune wiring | Actions run `49728238844` (`mirror-release.yml`, `mode=manifest`, tag `v0.2.4`) | pass; after the mirror step, **Prune old R2 release assets (keep 4)** ran with `--keep 4 --execute`, kept `v0.2.4, v0.2.3`, deleted 0 objects, and left public `latest.json` at `0.2.4` |
 
 ## 2026-12-16 — v0.2.4 release
 
