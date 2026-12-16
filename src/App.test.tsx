@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   openExternalHref: vi.fn<(href: string) => Promise<void>>(),
   minimize: vi.fn<() => Promise<void>>(),
   toggleMaximize: vi.fn<() => Promise<void>>(),
+  startDragging: vi.fn<() => Promise<void>>(),
   close: vi.fn<() => Promise<void>>(),
   isMaximized: vi.fn<() => Promise<boolean>>(),
   onResized: vi.fn<(cb: () => void) => Promise<() => void>>(),
@@ -68,6 +69,7 @@ vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     minimize: mocks.minimize,
     toggleMaximize: mocks.toggleMaximize,
+    startDragging: mocks.startDragging,
     close: mocks.close,
     isMaximized: mocks.isMaximized,
     onResized: mocks.onResized,
@@ -255,6 +257,7 @@ beforeEach(() => {
   mocks.onResized.mockResolvedValue(() => {})
   mocks.minimize.mockResolvedValue(undefined)
   mocks.toggleMaximize.mockResolvedValue(undefined)
+  mocks.startDragging.mockResolvedValue(undefined)
   mocks.close.mockResolvedValue(undefined)
 
   URL.createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:mock')
@@ -352,9 +355,21 @@ describe('custom Windows title bar', () => {
     const minimize = screen.getByRole('button', { name: 'Minimize' })
     const maximize = screen.getByRole('button', { name: 'Maximize' })
     const close = screen.getByRole('button', { name: 'Close to tray' })
-    expect(minimize.closest('header')?.hasAttribute('data-tauri-drag-region')).toBe(true)
-    expect(maximize.hasAttribute('data-tauri-drag-region')).toBe(false)
-    expect(close.hasAttribute('data-tauri-drag-region')).toBe(false)
+    const header = minimize.closest('header')!
+    const brand = screen.getByText('Agent Archive', { selector: '.titlebar-brand span' })
+
+    fireEvent.mouseDown(header, { button: 0, detail: 1 })
+    expect(mocks.startDragging).toHaveBeenCalledTimes(1)
+    fireEvent.mouseDown(brand, { button: 0, detail: 1 })
+    expect(mocks.startDragging).toHaveBeenCalledTimes(2)
+    fireEvent.mouseDown(minimize, { button: 0, detail: 1 })
+    expect(mocks.startDragging).toHaveBeenCalledTimes(2)
+    fireEvent.mouseDown(header, { button: 2, detail: 1 })
+    expect(mocks.startDragging).toHaveBeenCalledTimes(2)
+    fireEvent.mouseDown(header, { button: 0, detail: 2 })
+    expect(mocks.toggleMaximize).toHaveBeenCalledTimes(1)
+    expect(mocks.startDragging).toHaveBeenCalledTimes(2)
+    mocks.toggleMaximize.mockClear()
 
     fireEvent.click(minimize)
     expect(mocks.minimize).toHaveBeenCalledTimes(1)

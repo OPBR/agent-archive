@@ -1,13 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { TFunc } from '../lib/i18n'
 
 /**
- * Frameless Windows title bar. `data-tauri-drag-region` enables dragging,
- * double-click maximize and Windows 11 snap layouts; the control buttons sit
- * outside those regions. Closing the window routes through the backend's
- * CloseRequested handler, which hides to the tray.
+ * Frameless Windows title bar. Dragging is handled explicitly with
+ * `startDragging()` on primary mousedown instead of relying on the injected
+ * `data-tauri-drag-region` hit-testing, and double-click toggles maximize.
+ * Closing the window routes through the backend's CloseRequested handler,
+ * which hides to the tray.
  */
+function startDraggingWindow() {
+  void getCurrentWindow()
+    .startDragging()
+    .catch(() => {})
+}
+
 function minimizeWindow() {
   void getCurrentWindow()
     .minimize()
@@ -31,6 +38,7 @@ export function TitleBar({ t }: { t: TFunc }) {
 
   useEffect(() => {
     let active = true
+    let timer: ReturnType<typeof setTimeout> | undefined
     const win = getCurrentWindow()
     const sync = async () => {
       try {
@@ -41,9 +49,17 @@ export function TitleBar({ t }: { t: TFunc }) {
       }
     }
     void sync()
-    const unlisten = win.onResized(() => void sync())
+    const scheduleSync = () => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        timer = undefined
+        void sync()
+      }, 100)
+    }
+    const unlisten = win.onResized(scheduleSync)
     return () => {
       active = false
+      if (timer) clearTimeout(timer)
       void (async () => {
         try {
           const off = await unlisten
@@ -55,13 +71,24 @@ export function TitleBar({ t }: { t: TFunc }) {
     }
   }, [])
 
+  const handleMouseDown = (event: ReactMouseEvent<HTMLElement>) => {
+    if (event.button !== 0) return
+    if ((event.target as HTMLElement).closest('button')) return
+    event.preventDefault()
+    if (event.detail === 2) {
+      toggleMaximizeWindow()
+      return
+    }
+    startDraggingWindow()
+  }
+
   const maximizeLabel = maximized ? t('windowRestore') : t('windowMaximize')
 
   return (
-    <header className="titlebar" data-tauri-drag-region>
-      <div className="titlebar-brand" data-tauri-drag-region>
-        <img className="titlebar-logo" src="/logo.png" alt="" width={18} height={18} data-tauri-drag-region />
-        <span data-tauri-drag-region>Agent Archive</span>
+    <header className="titlebar" onMouseDown={handleMouseDown}>
+      <div className="titlebar-brand">
+        <img className="titlebar-logo" src="/logo.png" alt="" width={18} height={18} draggable={false} />
+        <span>Agent Archive</span>
       </div>
       <div className="titlebar-controls">
         <button
