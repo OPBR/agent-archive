@@ -1,4 +1,4 @@
-import { marked } from 'marked'
+import { marked, type Token, type Tokens } from 'marked'
 import DOMPurify from 'dompurify'
 import hljs from 'highlight.js/lib/core'
 import bash from 'highlight.js/lib/languages/bash'
@@ -64,6 +64,19 @@ marked.setOptions({
   breaks: true,
 })
 
+function tableCellClass(align: Tokens.TableCell['align']): string {
+  return align === 'left' || align === 'center' || align === 'right' ? ` class="md-align-${align}"` : ''
+}
+
+function renderTableCell(
+  parser: { parseInline(tokens: Token[]): string },
+  cell: Tokens.TableCell,
+  header: boolean,
+): string {
+  const tag = header ? 'th' : 'td'
+  return `<${tag}${tableCellClass(cell.align)}><div class="md-table-cell">${parser.parseInline(cell.tokens)}</div></${tag}>`
+}
+
 const renderer = {
   code({ text, lang }: { text: string; lang?: string }): string {
     const language = resolveLanguage(lang)
@@ -84,6 +97,14 @@ const renderer = {
     // only path that may render an <img>, so message text cannot fetch URLs.
     return `<span class="md-image-placeholder">${escapeHtml(text.trim() || 'image')}</span>`
   },
+  table(this: { parser: { parseInline(tokens: Token[]): string } }, token: Tokens.Table): string {
+    const head = token.header.map((cell) => renderTableCell(this.parser, cell, true)).join('')
+    const body = token.rows
+      .map((row) => `<tr>${row.map((cell) => renderTableCell(this.parser, cell, false)).join('')}</tr>`)
+      .join('')
+    const bodyHtml = body ? `<tbody>${body}</tbody>` : ''
+    return `<div class="md-table-wrap" tabindex="0"><table><thead><tr>${head}</tr></thead>${bodyHtml}</table></div>`
+  },
 }
 marked.use({ renderer })
 
@@ -91,5 +112,5 @@ marked.use({ renderer })
 export function renderMarkdown(md: string): string {
   const html = marked.parse(md, { async: false }) as string
   // Also strip raw HTML <img>/<picture> so they cannot bypass the inert image rule.
-  return DOMPurify.sanitize(html, { ADD_ATTR: ['target'], FORBID_TAGS: ['img', 'image', 'picture'] })
+  return DOMPurify.sanitize(html, { ADD_ATTR: ['target', 'tabindex'], FORBID_TAGS: ['img', 'image', 'picture'] })
 }

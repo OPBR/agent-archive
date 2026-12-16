@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Improved Markdown table layout: tables render in a focusable horizontal
+  scroll container with readable cell widths, wrapped long cells, header
+  styling, alignment classes and subtle row striping instead of squeezing all
+  columns into the message width. Sanitization and inert image handling are
+  unchanged.
+
 - A toolbar button to collapse and expand the sidebar, with the preference
   saved locally under `aa.sidebarCollapsed`. A close button on the scan status
   notice dismisses the current scan progress/result until the next scan starts.

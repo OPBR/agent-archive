@@ -42,7 +42,10 @@ still building, results can be incomplete and the app says so.
 
 Sessions render as sanitized Markdown with syntax-highlighted code. Tool calls
 and thinking blocks collapse by default, so the conversation stays readable
-while the full detail remains one click away.
+while the full detail remains one click away. Markdown tables keep comfortable
+column widths: long cells wrap at a reasonable width, short columns are not
+compressed, and wide tables scroll horizontally inside the message instead of
+squeezing every column.
 
 The **Conversation only** toggle in the session toolbar hides tool calls and
 tool results so only user prompts, assistant replies, thinking blocks and
