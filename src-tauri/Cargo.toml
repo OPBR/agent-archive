@@ -1,6 +1,6 @@
 [package]
 name = "agent-archive"
-version = "0.2.3"
+version = "0.2.4"
 description = "Agent Archive — local-first archive for AI coding-agent conversations"
 authors = ["Agent Archive contributors"]
 license = "MIT"
