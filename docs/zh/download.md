@@ -9,7 +9,7 @@ Agent Archive 支持 Windows、macOS 和 Linux。Cloudflare 镜像提供的文�
 GitHub Release 资产完全一致；镜像用于提升下载速度和稳定性，GitHub Releases
 仍然是备用入口。
 
-当前版本为 **v0.2.2**。安装包尚未签名，Windows SmartScreen 和 macOS
+当前版本为 **v0.2.3**。安装包尚未签名，Windows SmartScreen 和 macOS
 Gatekeeper 会在首次启动时提示。如果 macOS 提示 Agent Archive 已损坏，请把
 应用移到 `/Applications`，并用
 `xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"` 清除隔离
@@ -19,11 +19,11 @@ Gatekeeper 会在首次启动时提示。如果 macOS 提示 Agent Archive 已�
 
 | 平台 | Cloudflare 镜像 | GitHub 备用 |
 |---|---|---|
-| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.2.2) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.2.2) | [v0.2.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.2) |
-| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.2.2) | [v0.2.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.2) |
-| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.2.2) | [v0.2.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.2) |
-| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.2.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.2.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.2.2) | [v0.2.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.2) |
-| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.2.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.2.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.2.2) | [v0.2.2 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.2) |
+| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.2.3) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.2.3) | [v0.2.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.3) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.2.3) | [v0.2.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.3) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.2.3) | [v0.2.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.3) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.2.3) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.2.3) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.2.3) | [v0.2.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.3) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.2.3) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.2.3) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.2.3) | [v0.2.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.2.3) |
 
 `/agent-archive/latest/` 链接始终指向最新正式版本。链接中的 `?v=` 后缀用于
 绕过缓存，避免浏览器继续复用发布前缓存的旧安装包；如需安装旧版本，请使用
