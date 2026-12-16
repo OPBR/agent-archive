@@ -91,12 +91,15 @@ images beyond the per-image, per-message or per-session limits show an inert
 images, and not every agent log format or version stores image bytes. See
 [Features](/guide/features#images-in-logs).
 
-## What does the Conversation only toggle do?
+## What do the viewer filter toggles do?
 
-It hides tool calls, tool results and tool-only turns in the viewer so only
-prompts, replies, thinking blocks and system notes remain. It is saved locally
-and does not change search, sidebar counts or exports. A search jump to a
-hidden tool message turns the filter off automatically.
+**Conversation only** hides tool calls, tool results and tool-only turns in the
+viewer so only prompts, replies, thinking blocks and system notes remain.
+**Hide thinking** is a separate toggle that hides AI thinking blocks and
+removes thinking-only messages entirely without leaving an empty bubble. Both
+are saved locally, can be combined, and do not change search, sidebar counts or
+exports. A search jump to a message hidden by active filters turns the
+relevant filters off automatically.
 
 ## Does it modify my logs?
 

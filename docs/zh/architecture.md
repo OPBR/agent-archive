@@ -131,8 +131,9 @@ CLI 完全绕过 Tauri：`discoverSessions()` 使用 Node API 遍历 `$HOME` 下
   PNG/JPEG/GIF/WebP 数据并校验文件头，单图 4 MiB、单消息 8 张、单次会话解析
   16 MiB。远程链接、本地路径、SVG、非法数据和超预算图片都会变为不保留 URL、
   路径或数据的占位。只有通过校验的内嵌 data URL 会进入 `<img>`，占位只是惰性
-  文本。`src/lib/viewerFilter.ts` 中的查看过滤只影响显示，状态保存在
-  localStorage。
+  文本。`src/lib/viewerFilter.ts` 中的查看过滤（**只看对话**
+  `aa.hideToolCalls` 与 **隐藏思考** `aa.hideThinking`）只影响显示，可以组合
+  使用，状态保存在 localStorage。
 - **默认没有对外网络。** v0.1.0 没有 HTTP 客户端。从 v0.1.1 起，Tauri
   updater 插件只为更新清单发出 HTTPS 请求：v0.1.1/v0.1.2 仅手动检查时请求，
   v0.2.0 起每次启动静默请求一次，并在手动检查/安装时再次请求

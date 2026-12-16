@@ -1030,7 +1030,7 @@ describe('conversation-only filter and images', () => {
     setupRealFile(onlyTools)
     const { container } = await renderDesktopWithSessions([onlyTools])
 
-    await waitFor(() => expect(screen.getByText('Nothing to show in conversation-only view')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Nothing to show with the current filters')).toBeTruthy())
     expect(screen.getByText('2 tool records hidden')).toBeTruthy()
     expect(container.querySelectorAll('.msg')).toHaveLength(0)
     const showAll = screen.getByRole('button', { name: 'Show all messages' })
@@ -1126,6 +1126,313 @@ describe('conversation-only filter and images', () => {
     )
     await waitFor(() => expect(document.getElementById('msg-second-session-tool-result')).not.toBeNull())
     await waitFor(() => expect(localStorage.getItem('aa.hideToolCalls')).toBe('false'))
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
+  })
+
+  function makeThinkingSession(id = 'thinking-1'): AgentSession {
+    const messages: AgentMessage[] = [
+      { id: `${id}-q`, role: 'user', text: 'Explain the fix', codeBlocks: [] },
+      { id: `${id}-pure-thought`, role: 'assistant', text: '', thinking: 'Secret reasoning', codeBlocks: [] },
+      { id: `${id}-mixed`, role: 'assistant', text: 'Visible answer', thinking: 'More reasoning', codeBlocks: [] },
+      {
+        id: `${id}-tool-thought`,
+        role: 'assistant',
+        text: '',
+        toolName: 'Write',
+        thinking: 'Tool reasoning',
+        codeBlocks: [],
+      },
+      { id: `${id}-tool-result`, role: 'tool', text: 'tool output', toolName: 'Bash', codeBlocks: [] },
+      { id: `${id}-note`, role: 'system', text: 'System note', codeBlocks: [] },
+      {
+        id: `${id}-image`,
+        role: 'user',
+        text: '',
+        images: [
+          {
+            id: `${id}-image-image-0`,
+            status: 'embedded',
+            mime: 'image/png',
+            dataUrl: PNG_DATA_URL,
+            byteLength: 68,
+          },
+        ],
+        codeBlocks: [],
+      },
+    ]
+    return {
+      ...makeSession(id, messages.length, 'Thinking session'),
+      messages,
+      messageCount: messages.length,
+      userMessageCount: 2,
+    }
+  }
+
+  it('hides thinking independently while keeping text, tools, notes and images', async () => {
+    const session = makeThinkingSession()
+    setupRealFile(session)
+    const { container } = await renderDesktopWithSessions([session])
+    await waitFor(() => expect(screen.getByText('Explain the fix')).toBeTruthy())
+
+    const toggle = screen.getByRole('button', { name: 'Hide thinking' }) as HTMLButtonElement
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Conversation only' }).getAttribute('aria-pressed')).toBe('false')
+    expect(container.querySelectorAll('.thinking')).toHaveLength(3)
+
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    await waitFor(() => expect(screen.getByText('3 thinking records hidden')).toBeTruthy())
+    expect(container.querySelectorAll('.thinking')).toHaveLength(0)
+    expect(screen.queryByText('Secret reasoning')).toBeNull()
+    expect(screen.queryByText('More reasoning')).toBeNull()
+    expect(screen.queryByText('Tool reasoning')).toBeNull()
+    expect(screen.queryByText('Explain the fix')).toBeTruthy()
+    expect(screen.getByText('Visible answer')).toBeTruthy()
+    expect(screen.getByText('tool output')).toBeTruthy()
+    expect(screen.getByText('System note')).toBeTruthy()
+    expect(container.querySelector('.msg-image-thumb img')?.getAttribute('src')).toBe(PNG_DATA_URL)
+    expect(container.querySelector('#msg-thinking-1-pure-thought')).toBeNull()
+    expect(container.querySelectorAll('.msg')).toHaveLength(6)
+    expect(localStorage.getItem('aa.hideThinking')).toBe('true')
+    expect(localStorage.getItem('aa.hideToolCalls')).toBe('false')
+
+    mocks.dialogOpen.mockResolvedValue('D:\\exports')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Include tool calls in export' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export this session' }))
+    await waitFor(() => expect(mocks.writeExport).toHaveBeenCalledTimes(1))
+    const markdown = (mocks.writeExport.mock.calls[0] as [string, string, string])[2]
+    expect(markdown).toContain('🔧 Tool: Bash')
+    expect(markdown).toContain('tool output')
+    expect(markdown).not.toContain('Secret reasoning')
+
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    await waitFor(() => expect(container.querySelectorAll('.thinking')).toHaveLength(3))
+    expect(screen.queryByText('3 thinking records hidden')).toBeNull()
+    await waitFor(() => expect(localStorage.getItem('aa.hideThinking')).toBe('false'))
+  })
+
+  it('restores hide thinking from localStorage independently', async () => {
+    localStorage.setItem('aa.hideThinking', 'true')
+    const session = makeThinkingSession('restore-thinking')
+    setupRealFile(session)
+    await renderDesktopWithSessions([session])
+    await waitFor(() => expect(screen.getByText('Explain the fix')).toBeTruthy())
+
+    const thinkingToggle = screen.getByRole('button', { name: 'Hide thinking' }) as HTMLButtonElement
+    const toolsToggle = screen.getByRole('button', { name: 'Conversation only' }) as HTMLButtonElement
+    expect(thinkingToggle.getAttribute('aria-pressed')).toBe('true')
+    expect(toolsToggle.getAttribute('aria-pressed')).toBe('false')
+    await waitFor(() => expect(screen.getByText('3 thinking records hidden')).toBeTruthy())
+    expect(screen.getByText('tool output')).toBeTruthy()
+
+    fireEvent.click(thinkingToggle)
+    await waitFor(() => expect(localStorage.getItem('aa.hideThinking')).toBe('false'))
+    expect(toolsToggle.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('combines hide thinking with conversation-only counts', async () => {
+    localStorage.setItem('aa.hideToolCalls', 'true')
+    localStorage.setItem('aa.hideThinking', 'true')
+    const session = makeThinkingSession('combined-thinking')
+    setupRealFile(session)
+    const { container } = await renderDesktopWithSessions([session])
+    await waitFor(() => expect(screen.getByText('Explain the fix')).toBeTruthy())
+
+    const toolsToggle = screen.getByRole('button', { name: 'Conversation only' }) as HTMLButtonElement
+    const thinkingToggle = screen.getByRole('button', { name: 'Hide thinking' }) as HTMLButtonElement
+    expect(toolsToggle.getAttribute('aria-pressed')).toBe('true')
+    expect(thinkingToggle.getAttribute('aria-pressed')).toBe('true')
+    await waitFor(() => expect(screen.getByText('2 tool records hidden · 3 thinking records hidden')).toBeTruthy())
+    expect(container.querySelectorAll('.msg')).toHaveLength(4)
+    expect(container.querySelectorAll('.thinking')).toHaveLength(0)
+    expect(container.querySelector('#msg-combined-thinking-pure-thought')).toBeNull()
+    expect(container.querySelector('#msg-combined-thinking-tool-thought')).toBeNull()
+    expect(screen.queryByText('tool output')).toBeNull()
+    expect(screen.getByText('Visible answer')).toBeTruthy()
+    expect(screen.getByText('System note')).toBeTruthy()
+
+    fireEvent.click(toolsToggle)
+    expect(toolsToggle.getAttribute('aria-pressed')).toBe('false')
+    expect(thinkingToggle.getAttribute('aria-pressed')).toBe('true')
+    await waitFor(() => expect(screen.getByText('3 thinking records hidden')).toBeTruthy())
+    expect(screen.getByText('tool output')).toBeTruthy()
+    await waitFor(() => expect(localStorage.getItem('aa.hideToolCalls')).toBe('false'))
+    expect(localStorage.getItem('aa.hideThinking')).toBe('true')
+  })
+
+  it('shows a generic empty state when combined filters hide every message', async () => {
+    localStorage.setItem('aa.hideToolCalls', 'true')
+    localStorage.setItem('aa.hideThinking', 'true')
+    const hiddenOnly: AgentSession = {
+      ...makeSession('only-hidden', 2, 'Only hidden'),
+      messages: [
+        { id: 'oh-tool', role: 'tool', text: 'tool result', toolName: 'Bash', codeBlocks: [] },
+        { id: 'oh-thought', role: 'assistant', text: '', thinking: 'Hidden reasoning', codeBlocks: [] },
+      ],
+      messageCount: 2,
+      userMessageCount: 0,
+    }
+    setupRealFile(hiddenOnly)
+    const { container } = await renderDesktopWithSessions([hiddenOnly])
+
+    await waitFor(() => expect(screen.getByText('Nothing to show with the current filters')).toBeTruthy())
+    expect(screen.getByText('1 tool record hidden · 1 thinking record hidden')).toBeTruthy()
+    expect(container.querySelectorAll('.msg')).toHaveLength(0)
+    expect(container.querySelectorAll('.thinking')).toHaveLength(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show all messages' }))
+    await waitFor(() => expect(container.querySelectorAll('.msg')).toHaveLength(2))
+    expect(screen.getByRole('button', { name: 'Conversation only' }).getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('button', { name: 'Hide thinking' }).getAttribute('aria-pressed')).toBe('false')
+    await waitFor(() => {
+      expect(localStorage.getItem('aa.hideToolCalls')).toBe('false')
+      expect(localStorage.getItem('aa.hideThinking')).toBe('false')
+    })
+  })
+
+  it('paginates over visible messages after hiding thinking', async () => {
+    localStorage.setItem('aa.hideThinking', 'true')
+    let observerCallback: IntersectionObserverCallback | undefined
+    class FakeIntersectionObserver {
+      constructor(callback: IntersectionObserverCallback) {
+        observerCallback = callback
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return []
+      }
+      root = null
+      rootMargin = ''
+      thresholds = []
+    }
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
+
+    const messages: AgentMessage[] = []
+    for (let i = 0; i < 160; i++) {
+      messages.push({ id: `thought-${i}`, role: 'assistant', text: '', thinking: `Reason ${i}`, codeBlocks: [] })
+      messages.push({
+        id: `visible-${i}`,
+        role: i % 2 === 0 ? 'user' : 'assistant',
+        text: `Visible message ${i}`,
+        codeBlocks: [],
+      })
+    }
+    const session: AgentSession = {
+      ...makeSession('thinking-page', messages.length, 'Thinking pagination'),
+      messages,
+      messageCount: messages.length,
+      userMessageCount: 80,
+    }
+    setupRealFile(session)
+    mocks.isDesktop.mockReturnValue(true)
+    mocks.checkForUpdate.mockResolvedValue(null)
+    const { container } = await renderApp()
+
+    await waitFor(() => expect(container.querySelectorAll('.msg').length).toBe(80))
+    expect(screen.getByText('160 thinking records hidden')).toBeTruthy()
+    expect(container.querySelector('.load-sentinel')).not.toBeNull()
+    act(() => {
+      observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
+    })
+    await waitFor(() => expect(container.querySelectorAll('.msg').length).toBe(160))
+    expect(container.querySelector('.load-sentinel')).toBeNull()
+  })
+
+  it('turns off hide thinking when a search hit opens a cached thinking-only message', async () => {
+    localStorage.setItem('aa.hideThinking', 'true')
+    const session = makeThinkingSession('cached-think')
+    setupRealFile(session)
+    mocks.isDesktop.mockReturnValue(true)
+    mocks.checkForUpdate.mockResolvedValue(null)
+    mocks.searchMessages.mockResolvedValue([
+      {
+        sessionId: session.id,
+        messageId: 'cached-think-pure-thought',
+        messageIndex: 1,
+        score: 1,
+        snippet: '<mark>needle</mark> hidden thought',
+        title: session.title,
+        agent: session.agent,
+      },
+    ])
+    await renderApp()
+    await waitFor(() => expect(screen.getByText('Explain the fix')).toBeTruthy())
+    expect(screen.getByRole('button', { name: 'Hide thinking' }).getAttribute('aria-pressed')).toBe('true')
+
+    const search = screen.getByRole('textbox', { name: 'Search sessions' })
+    fireEvent.change(search, { target: { value: 'needle' } })
+    await waitFor(() => expect(mocks.searchMessages).toHaveBeenCalledWith('needle', 100), { timeout: 1500 })
+    await waitFor(() => expect(screen.getByText('1 result for “needle”')).toBeTruthy())
+    fireEvent.click(screen.getByText('hidden thought'))
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Hide thinking' }).getAttribute('aria-pressed')).toBe('false'),
+    )
+    await waitFor(() => expect(document.getElementById('msg-cached-think-pure-thought')).not.toBeNull())
+    await waitFor(() => expect(localStorage.getItem('aa.hideThinking')).toBe('false'))
+    expect(screen.getByRole('button', { name: 'Conversation only' }).getAttribute('aria-pressed')).toBe('false')
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
+  })
+
+  it('turns off both filters when a search hit opens a jointly hidden message', async () => {
+    localStorage.setItem('aa.hideToolCalls', 'true')
+    localStorage.setItem('aa.hideThinking', 'true')
+    const first: AgentSession = {
+      ...makeSession('first-joint', 2, 'First joint session'),
+      updatedAt: '2026-01-03T00:00:00.000Z',
+    }
+    const second: AgentSession = {
+      ...makeSession('second-joint', 2, 'Second joint session'),
+      messages: [
+        { id: 'second-joint-q', role: 'user', text: 'Second prompt', codeBlocks: [] },
+        {
+          id: 'second-joint-target',
+          role: 'assistant',
+          text: '',
+          toolName: 'Write',
+          thinking: 'Joint hidden thought',
+          codeBlocks: [],
+        },
+      ],
+      messageCount: 2,
+      userMessageCount: 1,
+    }
+    setupRealFiles([first, second])
+    mocks.isDesktop.mockReturnValue(true)
+    mocks.checkForUpdate.mockResolvedValue(null)
+    mocks.searchMessages.mockResolvedValue([
+      {
+        sessionId: 'second-joint',
+        messageId: 'second-joint-target',
+        messageIndex: 1,
+        score: 1,
+        snippet: '<mark>needle</mark> joint hidden target',
+        title: second.title,
+        agent: second.agent,
+      },
+    ])
+    await renderApp()
+    await waitFor(() => expect(screen.getByText('Message 1')).toBeTruthy())
+
+    const search = screen.getByRole('textbox', { name: 'Search sessions' })
+    fireEvent.change(search, { target: { value: 'needle' } })
+    await waitFor(() => expect(mocks.searchMessages).toHaveBeenCalledWith('needle', 100), { timeout: 1500 })
+    await waitFor(() => expect(screen.getByText('1 result for “needle”')).toBeTruthy())
+    fireEvent.click(screen.getByText('joint hidden target'))
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Conversation only' }).getAttribute('aria-pressed')).toBe('false')
+      expect(screen.getByRole('button', { name: 'Hide thinking' }).getAttribute('aria-pressed')).toBe('false')
+    })
+    await waitFor(() => expect(document.getElementById('msg-second-joint-target')).not.toBeNull())
+    expect(screen.getByText('Joint hidden thought')).toBeTruthy()
+    await waitFor(() => {
+      expect(localStorage.getItem('aa.hideToolCalls')).toBe('false')
+      expect(localStorage.getItem('aa.hideThinking')).toBe('false')
+    })
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
   })
 

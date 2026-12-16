@@ -149,8 +149,10 @@ rendered in Rust: HTML is escaped first, then sentinels become `<mark>`.
   4 MiB per image, 8 images per message and 16 MiB per session parse. Remote
   URLs, local paths, SVG, malformed data and over-budget images become
   placeholders that keep no URL, path or payload. Only validated embedded data
-  URLs reach `<img>`; placeholders are inert text. The viewer filter in
-  `src/lib/viewerFilter.ts` is view-only and persisted in localStorage.
+  URLs reach `<img>`; placeholders are inert text. The viewer filters in
+  `src/lib/viewerFilter.ts` (**Conversation only** / `aa.hideToolCalls` and
+  **Hide thinking** / `aa.hideThinking`) are view-only, can be combined and
+  are persisted in localStorage.
 - **No outbound network by default.** v0.1.0 has no HTTP client. Starting
   with v0.1.1, the Tauri updater plugin makes HTTPS requests only for the
   update manifest: manually in v0.1.1/v0.1.2, and starting with v0.2.0 once silently at each launch plus manual check/install (ADR 0004).

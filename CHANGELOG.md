@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A persisted **Hide thinking** / **隐藏思考** viewer toggle
+  (`aa.hideThinking`) independent of **Conversation only**. It hides AI
+  thinking blocks and removes thinking-only messages entirely so no blank
+  bubbles remain; messages with text, images or a visible tool card keep that
+  content. The status line reports hidden tool and thinking records
+  separately, the shared empty state clears both filters, and a search jump to
+  a hidden target turns off the filters hiding it. Search, sidebar counts,
+  exports and `includeTools` are unchanged.
+
 ## [0.2.3] - 2026-12-16
 
 ### Added

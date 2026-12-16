@@ -49,6 +49,16 @@ not change search results, sidebar counts, exports or the `includeTools`
 option. If a search jump targets a tool message hidden by the filter, the
 filter turns off automatically and scrolls to the match.
 
+The **Hide thinking** toggle sits next to it and is saved separately in local
+storage (`aa.hideThinking`). It hides AI thinking blocks from messages and
+removes thinking-only messages entirely instead of leaving an empty bubble;
+messages that also have text, images or a visible tool card keep that content.
+Both toggles can be combined. The status line reports hidden tool records and
+thinking records separately; when the active filters hide every message, the
+empty state offers **Show all messages**, which turns both filters off.
+Searching still indexes thinking text and tool content, and jumping to a
+hidden target turns off the filters that hide it.
+
 ### Images in logs
 
 Images embedded directly in a log (PNG, JPEG, GIF or WebP base64 data in
