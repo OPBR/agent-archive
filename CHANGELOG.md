@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-16
+
 ### Added
 
 - Improved Markdown table layout: tables render in a focusable horizontal
@@ -14,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   styling, alignment classes and subtle row striping instead of squeezing all
   columns into the message width. Sanitization and inert image handling are
   unchanged.
+- Widened the centered conversation and search-result area from `820px` to
+  `1040px` for wider tables and code blocks.
 
 - A toolbar button to collapse and expand the sidebar, with the preference
   saved locally under `aa.sidebarCollapsed`. A close button on the scan status
@@ -304,7 +308,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/OPBR/agent-archive/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/OPBR/agent-archive/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/OPBR/agent-archive/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/OPBR/agent-archive/compare/v0.2.1...v0.2.2
