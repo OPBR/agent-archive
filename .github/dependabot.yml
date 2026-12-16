@@ -12,8 +12,8 @@ updates:
         patterns: ['*']
         update-types: [minor, patch]
     ignore:
-      # Match the minimum supported Node.js major (22.12+) rather than
-      # jumping to whatever @types/node major Dependabot finds first.
+      # Keep @types/node on the Node 24 runtime line used by CI instead of
+      # jumping to newer major type definitions (for example Node 26).
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
 
