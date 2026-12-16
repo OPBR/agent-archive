@@ -8,25 +8,21 @@ description: Dated checks for the desktop app, CLI, tooling, docs site and relea
 This file records what was actually run and observed, so claims in the README
 stay honest. Dates are local to the maintainer's machine.
 
-## 2026-12-16 — R2 mirror prune workflow dry run
+## 2026-12-16 — R2 mirror prune workflow
 
-Environment: GitHub Actions `ubuntu-latest`, run `49709654902` on commit
-`317047f` (`workflow_dispatch`: `keep=2`, `dry_run=true`). No objects were
-deleted.
+Environment: GitHub Actions `ubuntu-latest`, workflow runs `49709654902`
+(dry run) and `49726999381` (execute) on commit `317047f`, both with
+`keep=2`.
 
 | Area | Check | Result |
 |---|---|---|
 | Unit tests | `scripts/prune-mirror.test.mjs` | 7/7 pass; ListObjectsV2 XML pagination/escaping, key parsing, semver sort, keep/current-tag protection, deletion guards |
 | Quality gate | `pnpm check`, `pnpm build`, `pnpm docs:build` | pass; 190/190 Vitest tests in 21 files, versions `0.2.4` |
-| Dry-run workflow | Actions run `49709654902` | pass in 32s; `latest.json` current tag `v0.2.4`; kept `v0.2.4, v0.2.3` |
+| Dry-run workflow | Actions run `49709654902` (`dry_run=true`) | pass in 32s; `latest.json` current tag `v0.2.4`; kept `v0.2.4, v0.2.3` |
 | Deletion plan | Workflow log | delete `v0.2.2`, `v0.2.1`, `v0.2.0`, `v0.1.2`, `v0.1.1`; 110 objects, `1122010502` bytes (1.04 GiB); dry run deleted nothing |
+| Execute workflow | Actions run `49726999381` (`dry_run=false`) | pass in 51s; deleted 110 objects, reclaimed 1.04 GiB; post-delete check verified `latest.json` still points to `v0.2.4` and old objects are gone |
 | Workflow layout | `.github/workflows/prune-mirror.yml` | defaults to `dry_run=true`; only runs `--execute` when `dry_run=false`; checks R2 secrets before running |
-
-Not yet verified for this change:
-
-- The `dry_run=false` execution path against R2 (real deletes and the
-  post-delete verification re-list). It should be run only after reviewing
-  the dry-run plan above.
+| Public mirror after prune | Public HEAD checks | `latest.json` is still `0.2.4` with 15 platforms; current and previous version assets (`v0.2.4`, `v0.2.3`) return `200`; `v0.2.2` asset returns `404`; stable aliases return `200` |
 
 ## 2026-12-16 — v0.2.4 release
 
