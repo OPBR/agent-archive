@@ -25,6 +25,36 @@ Environment: GitHub Actions `ubuntu-latest`, workflow runs `49709654902`
 | Public mirror after prune | Public HEAD checks | `latest.json` is still `0.2.4` with 15 platforms; current and previous version assets (`v0.2.4`, `v0.2.3`) return `200`; `v0.2.2` asset returns `404`; stable aliases return `200` |
 | Automatic prune wiring | Actions run `49728238844` (`mirror-release.yml`, `mode=manifest`, tag `v0.2.4`) | pass; after the mirror step, **Prune old R2 release assets (keep 4)** ran with `--keep 4 --execute`, kept `v0.2.4, v0.2.3`, deleted 0 objects, and left public `latest.json` at `0.2.4` |
 
+## 2026-12-16 — v0.2.5 release
+
+Environment: Windows 11 Pro, Node 24, pnpm 12.5.1. Release assets were built
+and signed in GitHub Actions; checks below used the public release and mirror.
+No real logs, screenshots, personal paths or secrets are recorded here.
+
+| Area | Check | Result |
+|---|---|---|
+| Release gate | `pnpm check`, `pnpm build`, `pnpm docs:build`, Rust fmt/clippy/test | pass; 198/198 Vitest tests in 22 files, versions `0.2.5`, Rust 12/12 |
+| Release workflow | Actions run `49735851180` (tag `v0.2.5`) | all five platform build jobs and `mirror-assets` succeeded; draft release has 23 assets |
+| Draft verification | Release body and `latest.json` | body is `docs/releases/v0.2.5.md`; manifest version `0.2.5` with 15 platform entries, 10 unique assets, every signature present, and `notes_i18n.en`/`notes_i18n.zh` match the English and Chinese release pages |
+| Publish | `gh release edit v0.2.5 --draft=false` | published 2026-12-16 06:44 UTC |
+| Mirror workflow | Actions run `49737509786` | pass; public `latest.json` is version `0.2.5`, all 10 unique URLs are under `https://dl.opbr.xyz/agent-archive/releases/v0.2.5/`, 15 platform entries, all signatures present |
+| Automatic prune step | Same mirror workflow log | **Prune old R2 release assets (keep 4)** ran with `--keep 4 --execute`; current tag `v0.2.5`; kept `v0.2.5, v0.2.4, v0.2.3`; deleted 0 objects |
+| Versioned assets | HEAD all 10 unique manifest URLs | all `200` with expected content lengths |
+| Stable aliases | HEAD all 10 `latest/<file>` links with `?v=0.2.5` | all `200` |
+| Cache headers | Public mirror | `latest.json` `no-cache, max-age=60`; versioned asset `public, max-age=31536000, immutable`; alias `public, max-age=300` |
+| GitHub manifest | `releases/tag/v0.2.5` `latest.json` | version `0.2.5`, 15 platform entries, all 10 unique URLs rewritten to `dl.opbr.xyz` |
+| CI | Actions run `49735846067` | pass on `chore(release): prepare v0.2.5` |
+| Live docs | `/download`, `/guide/features`, `/zh/download`, `/releases/v0.2.5`, `/zh/releases/v0.2.5` | all `200`; download pages show `0.2.5`; release pages contain the Chinese and English notes |
+
+Not yet verified for this release:
+
+- Real desktop manual checks on the installed v0.2.5 build of the Windows
+  title bar dragging fix, collapsible sidebar, dismissible scan status notice,
+  `1040px` reading width and Markdown table visual layout/horizontal scrolling
+  (covered by jsdom tests and build checks only).
+- The other desktop image/filter checks listed as not yet verified in the
+  2026-12-15 entry remain pending.
+
 ## 2026-12-16 — v0.2.4 release
 
 Environment: Windows 11 Pro, Node 24, pnpm 12.5.1. Release assets were built
