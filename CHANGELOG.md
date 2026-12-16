@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A manual **Prune old R2 mirror releases** workflow and
+  `scripts/prune-mirror.mjs` maintenance script. It defaults to a dry run,
+  keeps the newest `keep` semver tags plus the live `latest.json` version, and
+  only deletes old `agent-archive/releases/<old-tag>/` objects while leaving
+  the manifest, stable aliases and other projects in the shared bucket
+  untouched.
+
 ## [0.2.4] - 2026-12-16
 
 ### Added

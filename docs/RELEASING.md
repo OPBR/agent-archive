@@ -225,6 +225,31 @@ complete until it recovers, although GitHub assets remain available for manual
 download. Run the backfill with `mode=all` and verify before relying on
 `dl.opbr.xyz` links.
 
+### Pruning old release assets
+
+The in-app updater only reads the current `latest.json`, so versioned objects
+under `agent-archive/releases/<old-tag>/` are not needed after the stable
+aliases and manifest move on. Old GitHub Releases remain available as the
+fallback. Run the manual workflow to inspect or reclaim R2 space:
+
+```bash
+# Dry run (default): list old tags and releasable bytes, delete nothing
+gh workflow run prune-mirror.yml --repo OPBR/agent-archive \
+  -f keep=2 -f dry_run=true
+
+# Execute only after reviewing the dry-run output
+gh workflow run prune-mirror.yml --repo OPBR/agent-archive \
+  -f keep=2 -f dry_run=false
+```
+
+The script keeps the newest `keep` semver tags plus the tag referenced by the
+live `agent-archive/latest.json`, protects non-semver tag prefixes, and only
+deletes keys under `agent-archive/releases/<old-tag>/`. It never touches
+`agent-archive/latest.json`, `agent-archive/latest/*` aliases, or any other
+prefix in the shared bucket. Locally, `pnpm mirror:prune --keep 2` prints the
+same plan (dry run by default); add `--execute` to delete, with the four R2
+environment variables set.
+
 ### R2 mirror verification
 
 ```bash

@@ -1,0 +1,77 @@
+name: Prune old R2 mirror releases
+
+# Manual maintenance workflow. Defaults to a dry run that only prints the
+# deletion plan. Execution only removes old `agent-archive/releases/<tag>/`
+# objects; it never touches latest.json, stable aliases or other projects in
+# the shared bucket, and always keeps the current manifest tag.
+on:
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: Number of newest release tags to keep (the live latest.json tag is always kept)
+        required: true
+        default: '2'
+        type: string
+      dry_run:
+        description: Only print the deletion plan; set to false to delete old release objects
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prune-mirror-r2
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: Prune R2 mirror releases
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check R2 mirror secrets
+        shell: bash
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          for name in R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name must be set in repository secrets."
+              exit 1
+            fi
+          done
+
+      - name: Run R2 prune
+        env:
+          KEEP: ${{ inputs.keep }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        shell: bash
+        run: |
+          args=(--keep "$KEEP")
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run: no R2 objects will be deleted."
+          else
+            args+=(--execute)
+          fi
+          node scripts/prune-mirror.mjs "${args[@]}"
