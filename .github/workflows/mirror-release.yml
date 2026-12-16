@@ -78,3 +78,12 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: node scripts/mirror-release.mjs --mode "$MODE" --tag "$TAG"
+
+      - name: Prune old R2 release assets (keep 4)
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'manifest' || inputs.mode == 'all'))
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: node scripts/prune-mirror.mjs --keep 4 --execute

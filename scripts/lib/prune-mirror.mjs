@@ -100,7 +100,7 @@ export function formatBytes(bytes) {
  * referenced by the live latest.json). Non-semver tags and objects outside
  * `<prefix>/releases/` are never selected for deletion.
  */
-export function buildPrunePlan({ objects, prefix = 'agent-archive', keep = 2, currentTag = null }) {
+export function buildPrunePlan({ objects, prefix = 'agent-archive', keep = 4, currentTag = null }) {
   const base = normalizePrefix(prefix)
   if (!Number.isInteger(keep) || keep < 0) throw new Error('keep must be a non-negative integer')
   const groups = new Map()

@@ -10,7 +10,7 @@ import {
 } from './lib/prune-mirror.mjs'
 
 function parseArgs(argv) {
-  const args = { keep: 2, execute: false, prefix: process.env.MIRROR_PREFIX || DEFAULT_PREFIX }
+  const args = { keep: 4, execute: false, prefix: process.env.MIRROR_PREFIX || DEFAULT_PREFIX }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === '--keep') {

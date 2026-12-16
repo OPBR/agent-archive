@@ -10,7 +10,7 @@ on:
       keep:
         description: Number of newest release tags to keep (the live latest.json tag is always kept)
         required: true
-        default: '2'
+        default: '4'
         type: string
       dry_run:
         description: Only print the deletion plan; set to false to delete old release objects

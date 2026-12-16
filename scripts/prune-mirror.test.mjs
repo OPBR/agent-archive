@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   assertDeletableReleaseObject,
@@ -133,6 +134,14 @@ describe('prune-mirror helpers', () => {
 
     expect(() => buildPrunePlan({ objects, prefix: PREFIX, keep: -1, currentTag: 'v0.2.4' })).toThrow(/non-negative/)
     expect(() => buildPrunePlan({ objects, prefix: PREFIX, keep: 1.5, currentTag: 'v0.2.4' })).toThrow(/non-negative/)
+  })
+
+  it('wires automatic pruning with keep=4 after mirror publication', () => {
+    const mirror = fs.readFileSync(new URL('../.github/workflows/mirror-release.yml', import.meta.url), 'utf8')
+    expect(mirror).toContain('node scripts/prune-mirror.mjs --keep 4 --execute')
+    expect(mirror).toContain("github.event_name == 'release'")
+    const manual = fs.readFileSync(new URL('../.github/workflows/prune-mirror.yml', import.meta.url), 'utf8')
+    expect(manual).toContain("default: '4'")
   })
 
   it('refuses unsafe deletion targets', () => {

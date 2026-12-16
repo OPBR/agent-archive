@@ -16,12 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `startDragging()` on primary mousedown, disables native drag on the logo and
   throttles maximize-state syncs while the window is resized.
 
-- A manual **Prune old R2 mirror releases** workflow and
-  `scripts/prune-mirror.mjs` maintenance script. It defaults to a dry run,
-  keeps the newest `keep` semver tags plus the live `latest.json` version, and
-  only deletes old `agent-archive/releases/<old-tag>/` objects while leaving
-  the manifest, stable aliases and other projects in the shared bucket
-  untouched.
+- A **Prune old R2 mirror releases** workflow and
+  `scripts/prune-mirror.mjs` maintenance script. The mirror release workflow
+  now runs it automatically after each successful manifest update with
+  `--keep 4 --execute`, retaining the newest four semver release tags plus the
+  live `latest.json` version; the separate manual workflow remains
+  dry-run-by-default for ad-hoc cleanup. Only old
+  `agent-archive/releases/<old-tag>/` objects are deleted, leaving the
+  manifest, stable aliases and other projects in the shared bucket untouched.
 
 ## [0.2.4] - 2026-12-16
 
