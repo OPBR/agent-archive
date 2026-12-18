@@ -25,18 +25,23 @@ jobs:
           - name: macOS Apple Silicon
             platform: macos-latest
             args: '--target aarch64-apple-darwin'
+            triple: aarch64-apple-darwin
           - name: macOS Intel
             platform: macos-latest
             args: '--target x86_64-apple-darwin'
+            triple: x86_64-apple-darwin
           - name: Linux x64
             platform: ubuntu-22.04
             args: ''
+            triple: x86_64-unknown-linux-gnu
           - name: Linux arm64
             platform: ubuntu-22.04-arm
             args: ''
+            triple: aarch64-unknown-linux-gnu
           - name: Windows x64
             platform: windows-latest
             args: ''
+            triple: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7
@@ -80,6 +85,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_ENV_TARGET_TRIPLE: ${{ matrix.triple }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'Agent Archive ${{ github.ref_name }}'

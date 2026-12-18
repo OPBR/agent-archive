@@ -23,9 +23,11 @@ pnpm tauri:dev        # desktop app against real local logs
 pnpm check            # oxlint, oxfmt --check, tsc, vitest, version sync
 ```
 
-If you changed Rust:
+If you changed Rust, build the CLI sidecar first (Tauri's build script expects
+`src-tauri/binaries/aa-<target-triple>` on a fresh checkout):
 
 ```bash
+pnpm cli:build:sidecar
 cd src-tauri
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings

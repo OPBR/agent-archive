@@ -27,9 +27,11 @@ pnpm docs:dev         # local preview at http://localhost:5173
 pnpm docs:build       # production build; fails on dead links
 ```
 
-If you changed Rust:
+If you changed Rust, build the CLI sidecar first (Tauri's build script expects
+`src-tauri/binaries/aa-<target-triple>` on a fresh checkout):
 
 ```bash
+pnpm cli:build:sidecar
 cd src-tauri
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
