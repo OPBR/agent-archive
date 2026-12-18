@@ -8,6 +8,7 @@
   --accent: #d97757;
   --accent-soft: #fdf0ec;
   --code-bg: #1e1e1e;
+  --code-text: #f2f2f2;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.05);
   --radius: 12px;
   --scrollbar-thumb: rgba(26, 26, 24, 0.22);
@@ -26,6 +27,7 @@
   --accent: #e08a6d;
   --accent-soft: #2e211d;
   --code-bg: #141414;
+  --code-text: #f2f2f2;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
   --scrollbar-thumb: rgba(236, 236, 234, 0.18);
   --scrollbar-thumb-hover: rgba(224, 138, 109, 0.8);
@@ -1277,9 +1279,94 @@ code {
   user-select: text;
 }
 
-.resume-actions {
+.resume-actions,
+.mcp-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
+}
+
+.mcp-dialog {
+  width: min(820px, calc(100vw - 32px));
+  max-height: min(86vh, 900px);
+}
+
+.mcp-body {
+  overflow-y: auto;
+  text-align: left;
+}
+
+.mcp-cli-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 12px 0;
+}
+
+.mcp-cli-row code {
+  word-break: break-all;
+}
+
+.mcp-client {
+  border-top: 1px solid var(--border);
+  padding: 14px 0;
+}
+
+.mcp-client-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.mcp-client-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mcp-snippet {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--code-bg, rgba(127, 127, 127, 0.12));
+  color: var(--code-text);
+  overflow-x: auto;
+  font-size: 12px;
+  line-height: 1.5;
+  user-select: text;
+}
+
+.mcp-note {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.mcp-error {
+  margin: 8px 0;
+  color: #b42318;
+  font-size: 13px;
+}
+
+[data-theme='dark'] .mcp-error {
+  color: #f97066;
+}
+
+.mcp-notice {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.mcp-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 13px;
 }

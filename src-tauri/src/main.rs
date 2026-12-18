@@ -1513,6 +1513,664 @@ async fn open_in_terminal(cwd: String, command: String) -> Result<(), String> {
         .map_err(|e| format!("terminal task failed: {e}"))?
 }
 
+fn mcp_cli_candidates(app: &AppHandle) -> Vec<PathBuf> {
+    let name = if cfg!(windows) { "aa.exe" } else { "aa" };
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("."));
+    let mut candidates = vec![exe_dir.join(name)];
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        candidates.push(resource_dir.join(name));
+        candidates.push(resource_dir.join("binaries").join(name));
+    }
+    candidates.push(exe_dir.join("binaries").join(name));
+    // Development runs from src-tauri/target/debug; the standalone build and
+    // sidecar live in the repository root.
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let repo_root = manifest_dir.parent().map(Path::to_path_buf);
+    if let Some(root) = &repo_root {
+        candidates.push(root.join("dist-cli").join(name));
+        candidates.push(root.join("src-tauri").join("binaries").join(name));
+        if let Ok(entries) = fs::read_dir(root.join("src-tauri").join("binaries")) {
+            for entry in entries.flatten() {
+                let file = entry.path();
+                let file_name = file.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                let sidecar_name = file_name.starts_with("aa-")
+                    && if cfg!(windows) {
+                        file_name.ends_with(".exe")
+                    } else {
+                        !file_name.contains('.')
+                    };
+                if sidecar_name {
+                    candidates.push(file);
+                }
+            }
+        }
+    }
+    candidates
+}
+
+fn find_mcp_cli(app: &AppHandle) -> Option<PathBuf> {
+    mcp_cli_candidates(app)
+        .into_iter()
+        .find(|path| path.is_file())
+}
+
+fn executable_file(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        meta.is_file() && meta.permissions().mode() & 0o111 != 0
+    }
+    #[cfg(not(unix))]
+    {
+        meta.is_file()
+    }
+}
+
+fn find_on_path(name: &str, path_var: Option<&std::ffi::OsStr>) -> bool {
+    let Some(paths) = path_var else {
+        return false;
+    };
+    let extensions: Vec<String> = if cfg!(windows) {
+        let from_env = std::env::var("PATHEXT").unwrap_or_default();
+        let mut exts: Vec<String> = from_env
+            .split(';')
+            .filter(|ext| !ext.is_empty())
+            .map(|ext| ext.to_ascii_lowercase())
+            .collect();
+        for fallback in [".exe", ".cmd", ".bat", ".ps1"] {
+            if !exts.iter().any(|ext| ext == fallback) {
+                exts.push(fallback.to_string());
+            }
+        }
+        exts
+    } else {
+        Vec::new()
+    };
+    for dir in std::env::split_paths(paths) {
+        if extensions.is_empty() {
+            if executable_file(&dir.join(name)) {
+                return true;
+            }
+        } else {
+            for ext in &extensions {
+                if executable_file(&dir.join(format!("{name}{ext}"))) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+fn command_on_path(name: &str) -> bool {
+    let path_var = std::env::var_os("PATH");
+    find_on_path(name, path_var.as_deref())
+}
+
+fn detect_mcp_clients_blocking() -> Vec<String> {
+    let home = home_dir();
+    let mut found = Vec::new();
+    if command_on_path("claude") {
+        found.push("claude");
+    }
+    if command_on_path("codex") {
+        found.push("codex");
+    }
+    // The desktop app is installed as an application, not necessarily a CLI.
+    if home.join(".cursor").is_dir() {
+        found.push("grok-desktop");
+    }
+    if command_on_path("grok") {
+        found.push("grok");
+    }
+    if command_on_path("opencode") {
+        found.push("opencode");
+    }
+    if command_on_path("kimi") {
+        found.push("kimi");
+    }
+    if command_on_path("gemini") {
+        found.push("gemini");
+    }
+    if command_on_path("copilot") {
+        found.push("copilot");
+    }
+    found.into_iter().map(str::to_string).collect()
+}
+
+#[tauri::command]
+fn detect_mcp_clients() -> Vec<String> {
+    detect_mcp_clients_blocking()
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpConnectResult {
+    path: String,
+    config_path: String,
+    mode: String,
+    backed_up: bool,
+    changed: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpDisconnectResult {
+    config_path: String,
+    backed_up: bool,
+    changed: bool,
+}
+
+fn mcp_stable_cli_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_local_data_dir()
+        .or_else(|_| app.path().app_data_dir())
+        .map_err(|e| format!("cannot resolve app data dir: {e}"))?
+        .join("bin");
+    fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    let name = if cfg!(windows) { "aa.exe" } else { "aa" };
+    Ok(dir.join(name))
+}
+
+fn mcp_prepare_cli_blocking(app: &AppHandle) -> Result<String, String> {
+    let source = find_mcp_cli(app).ok_or_else(|| {
+        "bundled aa executable not found; build it with pnpm cli:build:sidecar".to_string()
+    })?;
+    let target = mcp_stable_cli_path(app)?;
+    let needs_copy = match (fs::metadata(&source), fs::metadata(&target)) {
+        (Ok(src), Ok(dst)) => {
+            dst.len() != src.len()
+                || match (src.modified(), dst.modified()) {
+                    (Ok(src_time), Ok(dst_time)) => src_time > dst_time,
+                    _ => true,
+                }
+        }
+        (Ok(_), Err(_)) => true,
+        _ => false,
+    };
+    if needs_copy {
+        let tmp = target.with_file_name(format!(
+            "{}.tmp",
+            target.file_name().and_then(|n| n.to_str()).unwrap_or("aa")
+        ));
+        fs::copy(&source, &tmp).map_err(|e| format!("cannot copy aa executable: {e}"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755));
+        }
+        if target.exists() {
+            if let Err(e) = fs::remove_file(&target) {
+                let _ = fs::remove_file(&tmp);
+                if target.is_file() {
+                    // A client may be running the stable executable (common on
+                    // Windows). Keep the working older copy instead of failing
+                    // the whole connect flow.
+                    return Ok(target.to_string_lossy().to_string());
+                }
+                return Err(format!("cannot replace {}: {e}", target.display()));
+            }
+        }
+        if let Err(e) = fs::rename(&tmp, &target) {
+            let _ = fs::remove_file(&tmp);
+            if target.is_file() {
+                return Ok(target.to_string_lossy().to_string());
+            }
+            return Err(format!("cannot install aa executable: {e}"));
+        }
+    }
+    Ok(target.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn mcp_prepare_cli(app: AppHandle) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || mcp_prepare_cli_blocking(&app))
+        .await
+        .map_err(|e| format!("mcp prepare task failed: {e}"))?
+}
+
+fn agent_home(home: &Path, var: &str, default_parts: &[&str]) -> PathBuf {
+    if home == home_dir() {
+        if let Some(value) = std::env::var_os(var) {
+            return PathBuf::from(value);
+        }
+    }
+    let mut path = home.to_path_buf();
+    for part in default_parts {
+        path = path.join(part);
+    }
+    path
+}
+
+fn grok_home_for(home: &Path) -> PathBuf {
+    if home == home_dir() {
+        if let Some(value) = std::env::var_os("GROK_HOME") {
+            return PathBuf::from(value);
+        }
+    }
+    home.join(".grok")
+}
+
+/// Returns (config path, writer mode). Only known client config locations are
+/// ever written to.
+fn mcp_config_target(client_id: &str, home: &Path) -> Result<(PathBuf, &'static str), String> {
+    match client_id {
+        "claude" => {
+            let path = if home == home_dir() {
+                std::env::var_os("CLAUDE_CONFIG_DIR")
+                    .map(|d| PathBuf::from(d).join(".claude.json"))
+                    .unwrap_or_else(|| home.join(".claude.json"))
+            } else {
+                home.join(".claude.json")
+            };
+            Ok((path, "json"))
+        }
+        "codex" => Ok((home.join(".codex").join("config.toml"), "toml")),
+        "grok-desktop" => Ok((home.join(".cursor").join("mcp.json"), "json")),
+        "grok" => Ok((grok_home_for(home).join("config.toml"), "toml")),
+        "opencode" => {
+            if home == home_dir() {
+                if let Some(file) = std::env::var_os("OPENCODE_CONFIG") {
+                    return Ok((PathBuf::from(file), "opencode"));
+                }
+            }
+            let dir = if home == home_dir() {
+                if let Some(dir) = std::env::var_os("OPENCODE_CONFIG_DIR") {
+                    PathBuf::from(dir)
+                } else {
+                    std::env::var_os("XDG_CONFIG_HOME")
+                        .map(PathBuf::from)
+                        .unwrap_or_else(|| home.join(".config"))
+                        .join("opencode")
+                }
+            } else {
+                home.join(".config").join("opencode")
+            };
+            for name in ["opencode.jsonc", "opencode.json", "config.json"] {
+                let candidate = dir.join(name);
+                if candidate.is_file() {
+                    return Ok((candidate, "opencode"));
+                }
+            }
+            Ok((dir.join("opencode.json"), "opencode"))
+        }
+        "kimi" => Ok((
+            agent_home(home, "KIMI_CODE_HOME", &[".kimi-code"]).join("mcp.json"),
+            "json",
+        )),
+        "gemini" => Ok((home.join(".gemini").join("settings.json"), "json")),
+        "copilot" => Ok((
+            agent_home(home, "COPILOT_HOME", &[".copilot"]).join("mcp-config.json"),
+            "json",
+        )),
+        _ => Err(format!("unsupported MCP client: {client_id}")),
+    }
+}
+
+fn backup_config_file(path: &Path) -> Result<bool, String> {
+    if !path.is_file() {
+        return Ok(false);
+    }
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "invalid config filename".to_string())?;
+    let backup = path.with_file_name(format!("{name}.bak"));
+    fs::copy(path, &backup).map_err(|e| format!("cannot back up {}: {e}", path.display()))?;
+    Ok(true)
+}
+
+fn write_text_atomic(path: &Path, content: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+    }
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "invalid config filename".to_string())?;
+    let tmp = path.with_file_name(format!("{name}.aa-tmp"));
+    fs::write(&tmp, content).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+    #[cfg(windows)]
+    if path.exists() {
+        // Stage the old file instead of deleting it first, so a failed swap
+        // cannot leave the user without a config file.
+        let old = path.with_file_name(format!("{name}.aa-old"));
+        let _ = fs::remove_file(&old);
+        if let Err(e) = fs::rename(path, &old) {
+            let _ = fs::remove_file(&tmp);
+            return Err(format!("cannot replace {}: {e}", path.display()));
+        }
+        if let Err(e) = fs::rename(&tmp, path) {
+            let _ = fs::rename(&old, path);
+            let _ = fs::remove_file(&tmp);
+            return Err(format!("cannot replace {}: {e}", path.display()));
+        }
+        let _ = fs::remove_file(&old);
+        return Ok(());
+    }
+    fs::rename(&tmp, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("cannot replace {}: {e}", path.display())
+    })
+}
+
+fn read_config_json(path: &Path) -> Result<serde_json::Map<String, Value>, String> {
+    if !path.exists() {
+        return Ok(serde_json::Map::new());
+    }
+    let text =
+        fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    if text.trim().is_empty() {
+        return Ok(serde_json::Map::new());
+    }
+    let value: Value = serde_json::from_str(&text).map_err(|e| {
+        format!(
+            "{} is not valid JSON ({e}); copy the snippet manually",
+            path.display()
+        )
+    })?;
+    value
+        .as_object()
+        .cloned()
+        .ok_or_else(|| format!("{} must contain a JSON object", path.display()))
+}
+
+fn json_entry(cli_path: &str) -> Value {
+    json!({ "command": cli_path, "args": ["mcp"] })
+}
+
+fn json_merge_server(
+    root: &mut serde_json::Map<String, Value>,
+    _client_id: &str,
+    cli_path: &str,
+    remove: bool,
+) -> bool {
+    let servers = root
+        .entry("mcpServers".to_string())
+        .or_insert_with(|| json!({}));
+    let Some(servers) = servers.as_object_mut() else {
+        return false;
+    };
+    if remove {
+        return servers.remove("agent-archive").is_some();
+    }
+    servers.insert("agent-archive".to_string(), json_entry(cli_path));
+    true
+}
+
+fn json_has_server(root: &serde_json::Map<String, Value>, _client_id: &str) -> bool {
+    root.get("mcpServers")
+        .and_then(Value::as_object)
+        .is_some_and(|servers| servers.contains_key("agent-archive"))
+}
+
+const TOML_HEADER: &str = "[mcp_servers.agent-archive]";
+
+fn toml_has_server(text: &str) -> bool {
+    text.lines().any(|line| line.trim() == TOML_HEADER)
+}
+
+fn toml_remove_server(text: &str) -> (String, bool) {
+    let mut out: Vec<&str> = Vec::new();
+    let mut skipping = false;
+    let mut removed = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed == TOML_HEADER {
+            skipping = true;
+            removed = true;
+            continue;
+        }
+        if skipping {
+            if trimmed.starts_with('[') {
+                skipping = false;
+            } else {
+                continue;
+            }
+        }
+        out.push(line);
+    }
+    let mut result = out.join("\n");
+    if !result.is_empty() && !result.ends_with('\n') {
+        result.push('\n');
+    }
+    (result, removed)
+}
+
+fn toml_merge_server(text: &str, cli_path: &str) -> String {
+    let (mut base, _) = toml_remove_server(text);
+    while base.ends_with("\n\n") {
+        base.pop();
+    }
+    if !base.is_empty() && !base.ends_with('\n') {
+        base.push('\n');
+    }
+    if !base.is_empty() {
+        base.push('\n');
+    }
+    base.push_str(&format!(
+        "{TOML_HEADER}\ncommand = {}\nargs = [\"mcp\"]\n",
+        serde_json::to_string(cli_path).unwrap_or_else(|_| "\"aa\"".to_string())
+    ));
+    base
+}
+
+fn mcp_connect_blocking(app: &AppHandle, client_id: &str) -> Result<McpConnectResult, String> {
+    let cli_path = mcp_prepare_cli_blocking(app)?;
+    let home = home_dir();
+    let (config_path, mode) = mcp_config_target(client_id, &home)?;
+    let config_display = config_path.to_string_lossy().to_string();
+    let backed_up = backup_config_file(&config_path)?;
+    let changed = match mode {
+        "opencode" => {
+            return Err("OpenCode JSONC configs are edited by the app's JSONC editor".to_string())
+        }
+        "json" => {
+            let mut root = read_config_json(&config_path)?;
+            if json_merge_server(&mut root, client_id, &cli_path, false) {
+                let text = serde_json::to_string_pretty(&Value::Object(root))
+                    .map_err(|e| e.to_string())?;
+                write_text_atomic(&config_path, &format!("{text}\n"))?;
+                true
+            } else {
+                return Err(format!(
+                    "{} has an incompatible shape; copy the snippet manually",
+                    config_path.display()
+                ));
+            }
+        }
+        "toml" => {
+            let text = if config_path.exists() {
+                fs::read_to_string(&config_path)
+                    .map_err(|e| format!("cannot read {}: {e}", config_path.display()))?
+            } else {
+                String::new()
+            };
+            let next = toml_merge_server(&text, &cli_path);
+            write_text_atomic(&config_path, &next)?;
+            true
+        }
+        _ => return Err("unsupported config format".to_string()),
+    };
+    Ok(McpConnectResult {
+        path: cli_path,
+        config_path: config_display,
+        mode: mode.to_string(),
+        backed_up,
+        changed,
+    })
+}
+
+fn mcp_disconnect_blocking(client_id: &str) -> Result<McpDisconnectResult, String> {
+    let home = home_dir();
+    let (config_path, mode) = mcp_config_target(client_id, &home)?;
+    let config_display = config_path.to_string_lossy().to_string();
+    if !config_path.exists() {
+        return Ok(McpDisconnectResult {
+            config_path: config_display,
+            backed_up: false,
+            changed: false,
+        });
+    }
+    let backed_up = backup_config_file(&config_path)?;
+    let changed = match mode {
+        "opencode" => {
+            return Err("OpenCode JSONC configs are edited by the app's JSONC editor".to_string())
+        }
+        "json" => {
+            let mut root = read_config_json(&config_path)?;
+            if json_merge_server(&mut root, client_id, "", true) {
+                let text = serde_json::to_string_pretty(&Value::Object(root))
+                    .map_err(|e| e.to_string())?;
+                write_text_atomic(&config_path, &format!("{text}\n"))?;
+                true
+            } else {
+                false
+            }
+        }
+        "toml" => {
+            let text = fs::read_to_string(&config_path)
+                .map_err(|e| format!("cannot read {}: {e}", config_path.display()))?;
+            let (next, removed) = toml_remove_server(&text);
+            if removed {
+                write_text_atomic(&config_path, &next)?;
+            }
+            removed
+        }
+        _ => return Err("unsupported config format".to_string()),
+    };
+    Ok(McpDisconnectResult {
+        config_path: config_display,
+        backed_up,
+        changed,
+    })
+}
+
+fn mcp_connection_state_blocking(client_id: &str) -> Result<bool, String> {
+    let home = home_dir();
+    let (config_path, mode) = mcp_config_target(client_id, &home)?;
+    if !config_path.exists() {
+        return Ok(false);
+    }
+    match mode {
+        "opencode" => Err("OpenCode state is checked by the app's JSONC editor".to_string()),
+        "json" => {
+            let text = fs::read_to_string(&config_path)
+                .map_err(|e| format!("cannot read {}: {e}", config_path.display()))?;
+            let value: Value = match serde_json::from_str(&text) {
+                Ok(v) => v,
+                Err(_) => return Ok(false),
+            };
+            Ok(value
+                .as_object()
+                .is_some_and(|root| json_has_server(root, client_id)))
+        }
+        "toml" => {
+            let text = fs::read_to_string(&config_path)
+                .map_err(|e| format!("cannot read {}: {e}", config_path.display()))?;
+            Ok(toml_has_server(&text))
+        }
+        _ => Ok(false),
+    }
+}
+
+#[tauri::command]
+async fn mcp_connect_client(app: AppHandle, client_id: String) -> Result<McpConnectResult, String> {
+    tauri::async_runtime::spawn_blocking(move || mcp_connect_blocking(&app, &client_id))
+        .await
+        .map_err(|e| format!("mcp connect task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn mcp_disconnect_client(client_id: String) -> Result<McpDisconnectResult, String> {
+    tauri::async_runtime::spawn_blocking(move || mcp_disconnect_blocking(&client_id))
+        .await
+        .map_err(|e| format!("mcp disconnect task failed: {e}"))?
+}
+
+#[tauri::command]
+fn mcp_connection_state(client_id: String) -> Result<bool, String> {
+    mcp_connection_state_blocking(&client_id)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpClientConfigInfo {
+    path: String,
+    exists: bool,
+    content: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpWriteConfigResult {
+    path: String,
+    backed_up: bool,
+}
+
+fn mcp_read_client_config_blocking(client_id: &str) -> Result<McpClientConfigInfo, String> {
+    let home = home_dir();
+    let (path, _) = mcp_config_target(client_id, &home)?;
+    let exists = path.is_file();
+    let content = if exists {
+        Some(
+            fs::read_to_string(&path)
+                .map_err(|e| format!("cannot read {}: {e}", path.display()))?,
+        )
+    } else {
+        None
+    };
+    Ok(McpClientConfigInfo {
+        path: path.to_string_lossy().to_string(),
+        exists,
+        content,
+    })
+}
+
+fn mcp_write_client_config_blocking(
+    client_id: &str,
+    content: &str,
+) -> Result<McpWriteConfigResult, String> {
+    if content.len() > 5 * 1024 * 1024 {
+        return Err("config content is unexpectedly large".to_string());
+    }
+    let home = home_dir();
+    let (path, _) = mcp_config_target(client_id, &home)?;
+    let backed_up = backup_config_file(&path)?;
+    write_text_atomic(&path, content)?;
+    Ok(McpWriteConfigResult {
+        path: path.to_string_lossy().to_string(),
+        backed_up,
+    })
+}
+
+#[tauri::command]
+async fn mcp_read_client_config(client_id: String) -> Result<McpClientConfigInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || mcp_read_client_config_blocking(&client_id))
+        .await
+        .map_err(|e| format!("mcp read config task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn mcp_write_client_config(
+    client_id: String,
+    content: String,
+) -> Result<McpWriteConfigResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        mcp_write_client_config_blocking(&client_id, &content)
+    })
+    .await
+    .map_err(|e| format!("mcp write config task failed: {e}"))?
+}
+
 struct TrayState {
     show_item: MenuItem<tauri::Wry>,
     quit_item: MenuItem<tauri::Wry>,
@@ -1632,6 +2290,13 @@ fn main() {
             search_messages,
             write_export,
             open_in_terminal,
+            detect_mcp_clients,
+            mcp_prepare_cli,
+            mcp_connect_client,
+            mcp_disconnect_client,
+            mcp_connection_state,
+            mcp_read_client_config,
+            mcp_write_client_config,
             set_tray_locale
         ])
         .build(tauri::generate_context!())
@@ -1973,5 +2638,103 @@ mod tests {
         assert_eq!(fallback.quit, "Quit");
     }
 
+    #[test]
+    fn mcp_json_merge_adds_preserves_and_removes_only_our_entry() {
+        let mut root = serde_json::json!({
+            "theme": "dark",
+            "mcpServers": { "other": { "command": "other" } }
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        assert!(json_merge_server(&mut root, "claude", "/bin/aa", false));
+        assert!(json_has_server(&root, "claude"));
+        assert_eq!(root["theme"], "dark");
+        assert!(root["mcpServers"].get("other").is_some());
+        assert_eq!(root["mcpServers"]["agent-archive"]["args"][0], "mcp");
+        assert!(json_merge_server(&mut root, "claude", "", true));
+        assert!(!json_has_server(&root, "claude"));
+        assert!(root["mcpServers"].get("other").is_some());
+    }
 
+    #[test]
+    fn mcp_toml_merge_replaces_only_our_table() {
+        let original = "model = \"x\"\n\n[mcp_servers.other]\ncommand = \"other\"\n";
+        let merged = toml_merge_server(original, "/bin/aa");
+        assert!(merged.contains("model = \"x\""));
+        assert!(merged.contains("[mcp_servers.other]"));
+        assert!(merged.contains("[mcp_servers.agent-archive]"));
+        assert!(merged.contains("command = \"/bin/aa\""));
+        assert!(toml_has_server(&merged));
+        let again = toml_merge_server(&merged, "/bin/aa");
+        assert_eq!(again.matches(TOML_HEADER).count(), 1);
+        let (removed, changed) = toml_remove_server(&again);
+        assert!(changed);
+        assert!(!toml_has_server(&removed));
+        assert!(removed.contains("[mcp_servers.other]"));
+        assert!(removed.contains("model = \"x\""));
+    }
+
+    #[test]
+    fn find_on_path_checks_platform_executable_names() {
+        let dir =
+            std::env::temp_dir().join(format!("agent-archive-path-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file_name = if cfg!(windows) {
+            "demo-tool.cmd"
+        } else {
+            "demo-tool"
+        };
+        fs::write(dir.join(file_name), "x").unwrap();
+        let joined = std::env::join_paths([dir.as_os_str()]).unwrap();
+        assert!(find_on_path("demo-tool", Some(joined.as_os_str())));
+        assert!(!find_on_path("missing-tool", Some(joined.as_os_str())));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mcp_config_targets_are_allow_listed_under_home() {
+        let home = std::env::temp_dir().join("agent-archive-mcp-config-test");
+        let (claude, mode) = mcp_config_target("claude", &home).unwrap();
+        assert_eq!(mode, "json");
+        assert_eq!(claude, home.join(".claude.json"));
+        let (codex, mode) = mcp_config_target("codex", &home).unwrap();
+        assert_eq!(mode, "toml");
+        assert_eq!(codex, home.join(".codex").join("config.toml"));
+        let (grok, mode) = mcp_config_target("grok", &home).unwrap();
+        assert_eq!(mode, "toml");
+        assert_eq!(grok, home.join(".grok").join("config.toml"));
+        let (kimi, _) = mcp_config_target("kimi", &home).unwrap();
+        assert_eq!(kimi, home.join(".kimi-code").join("mcp.json"));
+        let opencode_dir = home.join(".config").join("opencode");
+        fs::create_dir_all(&opencode_dir).unwrap();
+        fs::write(opencode_dir.join("opencode.jsonc"), "{}").unwrap();
+        let (opencode, mode) = mcp_config_target("opencode", &home).unwrap();
+        assert_eq!(mode, "opencode");
+        assert_eq!(opencode, opencode_dir.join("opencode.jsonc"));
+        assert!(mcp_config_target("unknown", &home).is_err());
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn mcp_atomic_write_and_backup_round_trip() {
+        let dir = std::env::temp_dir().join(format!(
+            "agent-archive-mcp-write-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("mcp.json");
+        assert!(!backup_config_file(&path).unwrap());
+        write_text_atomic(&path, "{\"a\":1}\n").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"a\":1}\n");
+        assert!(backup_config_file(&path).unwrap());
+        write_text_atomic(&path, "{\"a\":2}\n").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"a\":2}\n");
+        assert_eq!(
+            fs::read_to_string(dir.join("mcp.json.bak")).unwrap(),
+            "{\"a\":1}\n"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

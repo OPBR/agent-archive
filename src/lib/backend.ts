@@ -83,6 +83,59 @@ export function openInTerminal(cwd: string, command: string): Promise<void> {
   return invoke<void>('open_in_terminal', { cwd, command })
 }
 
+export function detectMcpClients(): Promise<string[]> {
+  return invoke<string[]>('detect_mcp_clients')
+}
+
+export function mcpPrepareCli(): Promise<string> {
+  return invoke<string>('mcp_prepare_cli')
+}
+
+export interface McpConnectResult {
+  path: string
+  configPath: string
+  mode: string
+  backedUp: boolean
+  changed: boolean
+}
+
+export interface McpDisconnectResult {
+  configPath: string
+  backedUp: boolean
+  changed: boolean
+}
+
+export function mcpConnectClient(clientId: string): Promise<McpConnectResult> {
+  return invoke<McpConnectResult>('mcp_connect_client', { clientId })
+}
+
+export function mcpDisconnectClient(clientId: string): Promise<McpDisconnectResult> {
+  return invoke<McpDisconnectResult>('mcp_disconnect_client', { clientId })
+}
+
+export function mcpConnectionState(clientId: string): Promise<boolean> {
+  return invoke<boolean>('mcp_connection_state', { clientId })
+}
+
+export interface McpClientConfigInfo {
+  path: string
+  exists: boolean
+  content: string | null
+}
+
+export interface McpWriteConfigResult {
+  path: string
+  backedUp: boolean
+}
+
+export function mcpReadClientConfig(clientId: string): Promise<McpClientConfigInfo> {
+  return invoke<McpClientConfigInfo>('mcp_read_client_config', { clientId })
+}
+
+export function mcpWriteClientConfig(clientId: string, content: string): Promise<McpWriteConfigResult> {
+  return invoke<McpWriteConfigResult>('mcp_write_client_config', { clientId, content })
+}
+
 /** Convert a cached summary into the write payload sent back after parsing. */
 export function sessionWrite(
   summary: SessionSummary,

@@ -18,6 +18,13 @@ const mocks = vi.hoisted(() => ({
   dialogOpen: vi.fn<(options: Record<string, unknown>) => Promise<string | null>>(),
   writeExport: vi.fn<(dir: string, filename: string, content: string) => Promise<string>>(),
   openInTerminal: vi.fn<(cwd: string, command: string) => Promise<void>>(),
+  detectMcpClients: vi.fn<() => Promise<string[]>>(),
+  mcpPrepareCli: vi.fn<() => Promise<string>>(),
+  mcpConnectClient: vi.fn<(clientId: string) => Promise<unknown>>(),
+  mcpDisconnectClient: vi.fn<(clientId: string) => Promise<unknown>>(),
+  mcpConnectionState: vi.fn<(clientId: string) => Promise<boolean>>(),
+  mcpReadClientConfig: vi.fn<(clientId: string) => Promise<unknown>>(),
+  mcpWriteClientConfig: vi.fn<(clientId: string, content: string) => Promise<unknown>>(),
   listLogFiles: vi.fn<() => Promise<SourceFile[]>>(),
   readLogFile: vi.fn<(path: string) => Promise<string>>(),
   loadCacheSnapshot: vi.fn<() => Promise<CacheSnapshot>>(),
@@ -44,6 +51,13 @@ vi.mock('./lib/backend', () => ({
   searchMessages: mocks.searchMessages,
   writeExport: mocks.writeExport,
   openInTerminal: mocks.openInTerminal,
+  detectMcpClients: mocks.detectMcpClients,
+  mcpPrepareCli: mocks.mcpPrepareCli,
+  mcpConnectClient: mocks.mcpConnectClient,
+  mcpDisconnectClient: mocks.mcpDisconnectClient,
+  mcpConnectionState: mocks.mcpConnectionState,
+  mcpReadClientConfig: mocks.mcpReadClientConfig,
+  mcpWriteClientConfig: mocks.mcpWriteClientConfig,
 }))
 
 vi.mock('./lib/parsePool', () => ({

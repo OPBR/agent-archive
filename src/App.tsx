@@ -4,8 +4,15 @@ import { AGENTS, type AgentId, type AgentSession, type SessionSummary, type Sour
 import { PARSER_VERSION, mergeSummaries, reconcile, searchableText, sessionToSummary } from './lib/cache'
 import {
   cacheSessions,
+  detectMcpClients,
   listLogFiles,
   loadCacheSnapshot,
+  mcpConnectClient,
+  mcpConnectionState,
+  mcpDisconnectClient,
+  mcpPrepareCli,
+  mcpReadClientConfig,
+  mcpWriteClientConfig,
   openInTerminal,
   pruneCache,
   readLogFile,
@@ -29,6 +36,9 @@ import { isWindowsDesktop } from './lib/window'
 import { isExternalHref, openExternalHref } from './lib/open'
 import { initialSidebarCollapsed, persistSidebarCollapsed } from './lib/sidebarState'
 import { copyCommand, currentPlatform, resumeCommand } from './lib/resume'
+import { MCP_CLIENT_IDS, mcpClients } from './lib/mcpClients'
+import { inspectOpenCodeConfig, updateOpenCodeConfig, type OpenCodeVariant } from './lib/openCodeConfig'
+import { inspectMcpServersConfig, updateMcpServersConfig } from './lib/mcpJsonConfig'
 import { AgentIcon } from './components/AgentIcon'
 import { MessageImages } from './components/MessageImages'
 import { TitleBar } from './components/TitleBar'
@@ -63,6 +73,7 @@ interface ResultView {
 
 const MAX_LOADED_SESSIONS = 8
 const AGENT_IDS = Object.keys(AGENTS) as AgentId[]
+const JSON_MCP_CLIENTS = new Set(['claude', 'grok-desktop', 'kimi', 'gemini', 'copilot'])
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -378,6 +389,16 @@ export default function App() {
   const [exportError, setExportError] = useState<string | null>(null)
   const [exportNotice, setExportNotice] = useState<string | null>(null)
   const [exportBusy, setExportBusy] = useState(false)
+  const [mcpOpen, setMcpOpen] = useState(false)
+  const [mcpCli, setMcpCli] = useState<string | null>(null)
+  const [mcpDetected, setMcpDetected] = useState<Set<string>>(new Set())
+  const [mcpOpencode, setMcpOpencode] = useState<{ path: string; variant: OpenCodeVariant } | null>(null)
+  const [mcpConnected, setMcpConnected] = useState<Set<string>>(new Set())
+  const [mcpConfirmId, setMcpConfirmId] = useState<string | null>(null)
+  const [mcpBusy, setMcpBusy] = useState<string | null>(null)
+  const [mcpError, setMcpError] = useState<string | null>(null)
+  const [mcpNotice, setMcpNotice] = useState<string | null>(null)
+  const [mcpCopied, setMcpCopied] = useState<string | null>(null)
   const [progressStore] = useState(createExportProgressStore)
   const [updateFlow, dispatchUpdate] = useReducer(updateFlowReducer, initialUpdateFlow)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -403,6 +424,12 @@ export default function App() {
     const timer = window.setTimeout(() => setExportNotice(null), 8000)
     return () => window.clearTimeout(timer)
   }, [exportNotice])
+
+  useEffect(() => {
+    if (!mcpCopied) return
+    const timer = window.setTimeout(() => setMcpCopied(null), 2000)
+    return () => window.clearTimeout(timer)
+  }, [mcpCopied])
 
   const t = useMemo(() => createT(lang), [lang])
   const locale = localeFor(lang)
@@ -466,6 +493,159 @@ export default function App() {
     const copied = await copyCommand(selectedResume.command)
     setExportNotice(copied ? t('resumeCopied') : t('resumeFailed'))
   }, [selectedResume, t])
+
+  const openMcpPanel = useCallback(async () => {
+    if (!isDesktop()) return
+    setMcpOpen(true)
+    setMcpError(null)
+    setMcpNotice(null)
+    setMcpConfirmId(null)
+    try {
+      const path = await mcpPrepareCli()
+      setMcpCli(path)
+      const [detected, opencodeInfo, states] = await Promise.all([
+        detectMcpClients(),
+        mcpReadClientConfig('opencode').catch(() => null),
+        Promise.all(
+          MCP_CLIENT_IDS.map(async (id) => {
+            if (id === 'opencode') return [id, null] as const
+            try {
+              if (JSON_MCP_CLIENTS.has(id)) {
+                const info = await mcpReadClientConfig(id)
+                return [id, inspectMcpServersConfig(info.content).connected] as const
+              }
+              return [id, await mcpConnectionState(id)] as const
+            } catch {
+              return [id, false] as const
+            }
+          }),
+        ),
+      ])
+      const inspection = inspectOpenCodeConfig(opencodeInfo?.content)
+      setMcpOpencode(opencodeInfo ? { path: opencodeInfo.path, variant: inspection.variant } : null)
+      setMcpDetected(new Set(detected))
+      setMcpConnected(
+        new Set([
+          ...states.filter(([, ok]) => ok === true).map(([id]) => id),
+          ...(inspection.connected ? ['opencode'] : []),
+        ]),
+      )
+    } catch (e) {
+      // Keep manual snippets useful even when the bundled CLI is missing
+      // (for example a direct `tauri dev` run without building the sidecar).
+      setMcpCli('aa')
+      setMcpDetected(new Set())
+      setMcpOpencode(null)
+      setMcpConnected(new Set())
+      setMcpError(errorMessage(e))
+    }
+  }, [])
+
+  const connectMcp = useCallback(
+    async (id: string) => {
+      setMcpBusy(id)
+      setMcpError(null)
+      setMcpNotice(null)
+      setMcpConfirmId(null)
+      try {
+        if (id === 'opencode') {
+          const path = await mcpPrepareCli()
+          const info = await mcpReadClientConfig('opencode')
+          const updated = updateOpenCodeConfig(info.content, path, 'connect')
+          const written = updated.changed ? await mcpWriteClientConfig('opencode', updated.text) : null
+          const configPath = written?.path ?? info.path
+          setMcpCli(path)
+          setMcpOpencode({ path: configPath, variant: updated.variant })
+          setMcpConnected((prev) => new Set(prev).add('opencode'))
+          setMcpNotice(`${t('mcpConnected', { path: configPath })} ${t('mcpRestartHint')}`)
+          return
+        }
+        if (JSON_MCP_CLIENTS.has(id)) {
+          const path = await mcpPrepareCli()
+          const info = await mcpReadClientConfig(id)
+          const updated = updateMcpServersConfig(info.content, path, 'connect')
+          const written = updated.changed ? await mcpWriteClientConfig(id, updated.text) : null
+          const configPath = written?.path ?? info.path
+          setMcpCli(path)
+          setMcpConnected((prev) => new Set(prev).add(id))
+          setMcpNotice(`${t('mcpConnected', { path: configPath })} ${t('mcpRestartHint')}`)
+          return
+        }
+        const result = await mcpConnectClient(id)
+        setMcpCli(result.path)
+        setMcpConnected((prev) => new Set(prev).add(id))
+        setMcpNotice(`${t('mcpConnected', { path: result.configPath })} ${t('mcpRestartHint')}`)
+      } catch (e) {
+        setMcpError(t('mcpConnectFailed', { error: errorMessage(e) }))
+      } finally {
+        setMcpBusy(null)
+      }
+    },
+    [t],
+  )
+
+  const disconnectMcp = useCallback(
+    async (id: string) => {
+      setMcpBusy(id)
+      setMcpError(null)
+      setMcpNotice(null)
+      try {
+        if (id === 'opencode') {
+          const info = await mcpReadClientConfig('opencode')
+          const updated = updateOpenCodeConfig(info.content, '', 'disconnect')
+          if (updated.changed) await mcpWriteClientConfig('opencode', updated.text)
+          setMcpOpencode({ path: info.path, variant: updated.variant })
+          setMcpConnected((prev) => {
+            const next = new Set(prev)
+            next.delete('opencode')
+            return next
+          })
+          setMcpNotice(t('mcpDisconnected', { path: info.path }))
+          return
+        }
+        if (JSON_MCP_CLIENTS.has(id)) {
+          const info = await mcpReadClientConfig(id)
+          const updated = updateMcpServersConfig(info.content, '', 'disconnect')
+          if (updated.changed) await mcpWriteClientConfig(id, updated.text)
+          setMcpConnected((prev) => {
+            const next = new Set(prev)
+            next.delete(id)
+            return next
+          })
+          setMcpNotice(t('mcpDisconnected', { path: info.path }))
+          return
+        }
+        const result = await mcpDisconnectClient(id)
+        setMcpConnected((prev) => {
+          const next = new Set(prev)
+          next.delete(id)
+          return next
+        })
+        setMcpNotice(t('mcpDisconnected', { path: result.configPath }))
+      } catch (e) {
+        setMcpError(t('mcpDisconnectFailed', { error: errorMessage(e) }))
+      } finally {
+        setMcpBusy(null)
+      }
+    },
+    [t],
+  )
+
+  const mcpEntries = useMemo(
+    () =>
+      mcpCli
+        ? mcpClients(mcpCli, currentPlatform(), {
+            openCodeVariant: mcpOpencode?.variant,
+            openCodeConfigPath: mcpOpencode?.path,
+          })
+        : [],
+    [mcpCli, mcpOpencode],
+  )
+
+  const copyMcp = useCallback(async (key: string, text: string) => {
+    const ok = await copyCommand(text)
+    if (ok) setMcpCopied(key)
+  }, [])
 
   // Union of discovered files and cached summaries: sources with zero
   // sessions still count as detected, and cached rows keep their chip
@@ -1355,6 +1535,14 @@ export default function App() {
               >
                 {t('checkUpdates')}
               </button>
+              <button
+                className="linklike"
+                onClick={() => void openMcpPanel()}
+                disabled={!isDesktop()}
+                title={isDesktop() ? undefined : t('mcpDesktopOnly')}
+              >
+                {t('connectAgents')}
+              </button>
             </div>
             {updateFlow.hint && (
               <div className="update-card" role="status" aria-live="polite">
@@ -1563,6 +1751,122 @@ export default function App() {
             )}
           </div>
         </main>
+
+        {mcpOpen && (
+          <div
+            className="update-overlay"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMcpOpen(false)
+            }}
+          >
+            <div
+              className="update-dialog mcp-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="mcp-dialog-title"
+            >
+              <div className="update-header">
+                <div className="update-heading">
+                  <h3 id="mcp-dialog-title">{t('mcpTitle')}</h3>
+                </div>
+                <button
+                  type="button"
+                  className="update-close"
+                  onClick={() => setMcpOpen(false)}
+                  aria-label={t('mcpClose')}
+                  title={t('mcpClose')}
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                    <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" strokeWidth="1.3" />
+                  </svg>
+                </button>
+              </div>
+              <div className="update-body mcp-body">
+                <p>{t('mcpIntro')}</p>
+                <div className="mcp-cli-row">
+                  <span className="update-version-label">{t('mcpCliPathLabel')}</span>
+                  <code>{mcpCli ?? '…'}</code>
+                </div>
+                {mcpError && (
+                  <p className="mcp-error" role="alert">
+                    {mcpError}
+                  </p>
+                )}
+                {mcpNotice && (
+                  <p className="mcp-notice" role="status">
+                    {mcpNotice}
+                  </p>
+                )}
+                {mcpEntries.map((entry) => {
+                  const connected = mcpConnected.has(entry.id)
+                  const busy = mcpBusy === entry.id
+                  const detected = mcpDetected.has(entry.id)
+                  return (
+                    <div className="mcp-client" key={entry.id}>
+                      <div className="mcp-client-head">
+                        <strong>{entry.name}</strong>
+                        <span className="mcp-client-meta">
+                          {mcpDetected.has(entry.id) ? t('mcpDetected') : t('mcpManual')}
+                          {connected ? ` · ${t('mcpConnectedBadge')}` : ''} · <code>{entry.configPath}</code>
+                        </span>
+                      </div>
+                      <pre className="mcp-snippet">{entry.snippet}</pre>
+                      {entry.noteKey && (
+                        <p className="mcp-note">
+                          {t(
+                            entry.noteKey === 'openCodeV1'
+                              ? 'mcpNoteOpenCodeV1'
+                              : entry.noteKey === 'openCodeV2'
+                                ? 'mcpNoteOpenCodeV2'
+                                : 'mcpNoteGeneric',
+                          )}
+                        </p>
+                      )}
+                      {mcpConfirmId === entry.id && (
+                        <div className="mcp-confirm">
+                          <span>{t('mcpConfirmConnect', { path: entry.configPath })}</span>
+                          <div className="mcp-actions">
+                            <button className="btn primary" disabled={busy} onClick={() => void connectMcp(entry.id)}>
+                              {busy ? t('mcpBusy') : t('mcpConfirm')}
+                            </button>
+                            <button className="btn" onClick={() => setMcpConfirmId(null)}>
+                              {t('mcpCancel')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      <div className="mcp-actions">
+                        {entry.connectable &&
+                          (connected ? (
+                            <button className="btn" disabled={busy} onClick={() => void disconnectMcp(entry.id)}>
+                              {busy ? t('mcpBusy') : t('mcpDisconnect')}
+                            </button>
+                          ) : (
+                            <button
+                              className="btn primary"
+                              disabled={busy || !detected}
+                              title={!detected ? t('mcpNotDetectedHint') : undefined}
+                              onClick={() => setMcpConfirmId(entry.id)}
+                            >
+                              {t('mcpConnect')}
+                            </button>
+                          ))}
+                        {entry.command && (
+                          <button className="btn" onClick={() => void copyMcp(`${entry.id}:command`, entry.command!)}>
+                            {mcpCopied === `${entry.id}:command` ? t('mcpCopied') : t('mcpCopyCommand')}
+                          </button>
+                        )}
+                        <button className="btn" onClick={() => void copyMcp(`${entry.id}:config`, entry.snippet)}>
+                          {mcpCopied === `${entry.id}:config` ? t('mcpCopied') : t('mcpCopyConfig')}
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        )}
 
         {updateFlow.open && (
           <div className="update-overlay">
