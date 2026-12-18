@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-18
+
+### Added
+
+- **Package manager installation.** Windows builds can be installed with
+  `winget install OPBR.AgentArchive` or Scoop, and macOS builds with
+  `brew install --cask opbr/tap/agent-archive`. A dedicated workflow updates
+  the Scoop bucket, Homebrew tap and winget manifest on each published release.
+- **Extra release assets.** Windows portable zip
+  (`agent-archive-<version>-windows-x64-portable.zip`), standalone `aa` CLI
+  binaries for every supported platform and `SHA256SUMS.txt`.
+- **Agent installation skill.** `skills/agent-archive/SKILL.md` and helper
+  install scripts guide coding agents through installing Agent Archive and
+  connecting the local read-only MCP server. The skill is served at
+  `/skills/agent-archive/SKILL.md` and documented at `/guide/skill`.
+- **LLM and search discovery.** Generated `/llms.txt`, `/llms-full.txt` and
+  `/llms-zh.txt`, explicit `robots.txt`, JSON-LD structured data, per-page
+  canonical URLs, hreflang links, Open Graph metadata and missing page
+  descriptions.
+- **Release-gated docs deployment.** Vercel production docs deploy from the
+  release workflow via a Deploy Hook after a GitHub Release is published, while
+  pull-request previews continue automatically.
+
+### Changed
+
+- Home, download and README pages now lead with package-manager commands and
+  link to the agent skill and LLM-friendly documentation.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added
@@ -358,7 +386,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/OPBR/agent-archive/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/OPBR/agent-archive/compare/v0.2.5...v0.3.0
 [0.2.5]: https://github.com/OPBR/agent-archive/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/OPBR/agent-archive/compare/v0.2.3...v0.2.4
