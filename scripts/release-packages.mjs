@@ -120,10 +120,16 @@ export function renderHomebrewCask({ version, armHash, intelHash }) {
 
   app "Agent Archive.app"
 
+  postflight do
+    system_command "/usr/bin/xattr",
+                   args:         ["-dr", "com.apple.quarantine", "#{appdir}/Agent Archive.app"],
+                   must_succeed: false
+  end
+
   caveats <<~EOS
-    Agent Archive is not currently code-signed or notarized. If macOS blocks
-    first launch, right-click the app and choose Open, or allow it in System
-    Settings > Privacy & Security. If macOS reports the app as damaged, run:
+    Agent Archive is not currently code-signed or notarized. Homebrew clears
+    the quarantine flag for this app so it can open without the "damaged"
+    warning. Direct DMG downloads still need:
       xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"
   EOS
 

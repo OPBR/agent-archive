@@ -25,6 +25,8 @@ describe('package manifests', () => {
     expect(cask).toContain('intel: "intelhash"')
     expect(cask).toContain('Agent.Archive_#{version}_#{arch}.dmg')
     expect(cask).toContain('xattr -dr com.apple.quarantine')
+    expect(cask).toContain('postflight do')
+    expect(cask).toContain('system_command "/usr/bin/xattr"')
     expect(cask).toContain('app "Agent Archive.app"')
   })
 
