@@ -13,6 +13,8 @@ import { discoverSessions } from '../src/lib/discover'
 import { searchSessions } from '../src/lib/search'
 import { exportFileName, indexMarkdown, sessionToMarkdown } from '../src/lib/export'
 import { AGENTS } from '../src/lib/types'
+import { startMcpServer } from './mcp'
+import { APP_VERSION } from '../src/lib/version'
 
 function flag(args: string[], name: string): string | undefined {
   const i = args.indexOf(name)
@@ -22,6 +24,20 @@ function flag(args: string[], name: string): string | undefined {
 async function main() {
   const args = process.argv.slice(2)
   const cmd = args[0] ?? 'scan'
+  if (cmd === 'mcp') {
+    await startMcpServer(flag(args, '--home'))
+    return
+  }
+  if (cmd === 'help' || cmd === '--help' || cmd === '-h') {
+    console.log(
+      'Agent Archive CLI (read-only)\n\nUsage:\n  aa scan [--home <dir>] [--json]\n  aa search <query> [--home <dir>]\n  aa export [--out <dir>] [--include-tools] [--home <dir>]\n  aa mcp [--home <dir>]',
+    )
+    return
+  }
+  if (cmd === '--version' || cmd === '-V') {
+    console.log(APP_VERSION)
+    return
+  }
   const home = flag(args, '--home')
   const { sessions, filesSeen, filesParsed, skippedLines, errors } = await discoverSessions(home)
 
@@ -38,7 +54,7 @@ async function main() {
       }
       if (sessions.length === 0)
         console.log(
-          'No sessions found. The CLI reads file-based logs (Claude Code, Codex, Cursor, WorkBuddy, CodeBuddy, OpenClaw, Kimi, Gemini CLI). OpenCode, DeepSeek Harness and Copilot are supported in the desktop app.',
+          'No sessions found. The CLI reads Claude Code, Codex, Grok Build desktop/CLI, WorkBuddy, CodeBuddy, OpenClaw, Kimi, Gemini CLI, OpenCode, DeepSeek Harness and GitHub Copilot CLI logs.',
         )
       for (const e of errors) console.error(`warn: ${e}`)
     }
@@ -71,7 +87,7 @@ async function main() {
     return
   }
 
-  console.error(`Unknown command: ${cmd}\nUsage: scan | search <query> | export [--out <dir>] [--include-tools]`)
+  console.error(`Unknown command: ${cmd}\nUsage: scan | search <query> | export [--out <dir>] [--include-tools] | mcp`)
   process.exitCode = 1
 }
 

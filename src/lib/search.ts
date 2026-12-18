@@ -1,4 +1,4 @@
-import type { AgentSession } from './types'
+import type { AgentMessage, AgentSession } from './types'
 
 export interface SearchHit {
   sessionId: string
@@ -83,13 +83,24 @@ function snippetFor(text: string, terms: string[], radius = 60): string {
  * additionally matches arbitrary substrings. Searches prompts,
  * assistant replies, tool names, tool inputs and thinking text.
  */
-export function searchSessions(sessions: AgentSession[], query: string, limit = 100): SearchHit[] {
+export interface SearchResultSet {
+  hits: SearchHit[]
+  total: number
+}
+
+export function searchSessionsDetailed(
+  sessions: AgentSession[],
+  query: string,
+  limit = 100,
+  messageFilter?: (message: AgentMessage, session: AgentSession) => boolean,
+): SearchResultSet {
   const terms = tokenize(query)
-  if (terms.length === 0) return []
+  if (terms.length === 0) return { hits: [], total: 0 }
   const hits: SearchHit[] = []
   for (const session of sessions) {
     for (let messageIndex = 0; messageIndex < session.messages.length; messageIndex++) {
       const m = session.messages[messageIndex]!
+      if (messageFilter && !messageFilter(m, session)) continue
       const haystack = [m.text, m.toolName ?? '', m.toolInput ?? '', m.thinking ?? ''].join('\n')
       const lower = haystack.toLowerCase()
       let matched = 0
@@ -106,5 +117,15 @@ export function searchSessions(sessions: AgentSession[], query: string, limit = 
       })
     }
   }
-  return hits.toSorted((a, b) => b.score - a.score).slice(0, limit)
+  const total = hits.length
+  return { hits: hits.toSorted((a, b) => b.score - a.score).slice(0, limit), total }
+}
+
+export function searchSessions(
+  sessions: AgentSession[],
+  query: string,
+  limit = 100,
+  messageFilter?: (message: AgentMessage, session: AgentSession) => boolean,
+): SearchHit[] {
+  return searchSessionsDetailed(sessions, query, limit, messageFilter).hits
 }

@@ -1,5 +1,8 @@
 node_modules/
 dist/
+build-cli/
+dist-cli/
+src-tauri/binaries/
 coverage/
 .vitest/
 .vercel/
