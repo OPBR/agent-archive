@@ -68,6 +68,13 @@ The version must match in three files:
     aliases and `latest.json`, re-reads the public manifest, and then rewrites
     the GitHub `latest.json` to R2 URLs. Confirm the workflow passed and run
     the checks in "R2 mirror verification" below.
+- The same event runs `.github/workflows/package-manifests.yml`, which updates
+  `OPBR/scoop-bucket` (`bucket/agent-archive.json`), `OPBR/homebrew-tap`
+  (`Casks/agent-archive.rb`) and opens an `OPBR.AgentArchive` PR against
+  `microsoft/winget-pkgs` from `OPBR/winget-pkgs`. It requires secrets
+  `RELEASE_BOT_TOKEN` and `WINGET_TOKEN`. The release must include the Windows
+  portable zip, standalone `aa` platform binaries and `SHA256SUMS.txt`
+  (produced by `scripts/release-extras.mjs` and `scripts/release-checksums.mjs`).
 12. The same event runs `.github/workflows/docs-release.yml`, which POSTs to
     the Vercel Deploy Hook secret so the documentation site is rebuilt only
     after a release is public. `vercel.json` disables automatic production

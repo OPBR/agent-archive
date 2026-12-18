@@ -100,6 +100,11 @@ jobs:
           uploadUpdaterJson: false
           args: ${{ matrix.args }}
 
+      - name: Publish standalone CLI and portable archive
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/release-extras.mjs --triple "${{ matrix.triple }}" --tag "${{ github.ref_name }}"
+
   mirror-assets:
     name: Mirror release assets to R2
     needs: build
@@ -139,6 +144,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: node scripts/updater-manifest.mjs --tag "$TAG"
+
+      - name: Generate and upload SHA256SUMS
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: node scripts/release-checksums.mjs --tag "$TAG"
 
       - name: Upload versioned assets to R2
         env:

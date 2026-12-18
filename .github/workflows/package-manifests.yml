@@ -1,0 +1,52 @@
+name: Update package manifests
+
+# After a GitHub Release is published, update the Scoop bucket, Homebrew tap and
+# open the winget manifest PR. Existing release assets are hashed directly.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (for example v0.3.1)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-manifests-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  manifests:
+    name: Update Scoop, Homebrew and winget manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Check package manifest secrets
+        env:
+          RELEASE_BOT_TOKEN: ${{ secrets.RELEASE_BOT_TOKEN }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          for name in RELEASE_BOT_TOKEN WINGET_TOKEN; do
+            if [ -z "${!name}" ]; then
+              echo "::error::$name must be set in repository secrets."
+              exit 1
+            fi
+          done
+
+      - name: Publish package manifests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_BOT_TOKEN: ${{ secrets.RELEASE_BOT_TOKEN }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          WINGET_FORK: OPBR/winget-pkgs
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: node scripts/release-packages.mjs --tag "$TAG"
