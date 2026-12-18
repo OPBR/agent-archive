@@ -71,6 +71,26 @@ Rust: `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`,
 - `docs/` — VitePress site (English guide + Chinese entry), architecture,
   data formats, decisions and release process
 
+## Docs deployment and releases
+
+- The documentation site (`archive.opbr.xyz`) is hosted on Vercel from `main`.
+- `vercel.json` sets `git.deploymentEnabled.main = false`, so pushes to `main`
+  do not deploy production docs automatically. Pull-request preview deployments
+  still work. Do not re-enable automatic production deploys on `main` without
+  an explicit decision: feature docs used to go live before a matching app
+  release.
+- `.github/workflows/docs-release.yml` POSTs to the Vercel Deploy Hook stored in
+  the GitHub secret `VERCEL_DEPLOY_HOOK_URL` when a GitHub Release is published,
+  and can be dispatched manually with
+  `gh workflow run docs-release.yml` after post-release docs fixes.
+- The Deploy Hook is named `release-docs`, targets the `main` branch, and is
+  configured in Vercel under project **Settings → Git → Deploy Hooks**.
+- Release checklist: `docs/RELEASING.md`. Version-specific files
+  (`CHANGELOG.md`, release notes, download links, roadmap status) belong in the
+  `chore(release): prepare vX.Y.Z` commit. The `vX.Y.Z` tag triggers installer
+  drafts; publishing the GitHub Release triggers both R2 manifest promotion
+  (`mirror-release.yml`) and the docs deployment (`docs-release.yml`).
+
 ## Change discipline
 
 - Match the surrounding style. TypeScript: no semicolons, single quotes,
