@@ -1,3 +1,8 @@
+---
+title: MCP and resume
+description: Connect a local read-only stdio MCP server so Claude Code, Codex, Grok Build, OpenCode, Kimi Code, Gemini CLI and GitHub Copilot CLI can search past local sessions, and resume sessions in your terminal.
+---
+
 # Local read-only MCP server
 
 Agent Archive can serve your local archive to coding agents through a local,

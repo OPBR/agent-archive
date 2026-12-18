@@ -15,6 +15,8 @@ export const ROUTE_PAIRS = [
   ['guide/features', 'zh/guide/features'],
   ['guide/privacy', 'zh/guide/privacy'],
   ['guide/agents', 'zh/guide/agents'],
+  ['guide/mcp', 'zh/guide/mcp'],
+  ['guide/skill', 'zh/guide/skill'],
   ['guide/cli', 'zh/guide/cli'],
   ['guide/faq', 'zh/faq'],
   ['guide/roadmap', 'zh/guide/roadmap'],

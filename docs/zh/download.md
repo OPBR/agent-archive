@@ -15,6 +15,24 @@ Gatekeeper 会在首次启动时提示。如果 macOS 提示 Agent Archive 已�
 `xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"` 清除隔离
 属性；详见[快速开始](/zh/guide/getting-started#安装)。
 
+## 包管理器
+
+```powershell
+# Windows
+winget install --id OPBR.AgentArchive -e
+
+# Windows（Scoop）
+scoop bucket add opbr https://github.com/OPBR/scoop-bucket
+scoop install agent-archive
+```
+
+```bash
+# macOS
+brew install --cask opbr/tap/agent-archive
+```
+
+也可以让编程智能体通过[安装 Skill](/zh/guide/skill) 自动安装并接入 MCP。
+
 ## 安装包
 
 | 平台 | Cloudflare 镜像 | GitHub 备用 |
@@ -24,6 +42,10 @@ Gatekeeper 会在首次启动时提示。如果 macOS 提示 Agent Archive 已�
 | macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.3.0) | [v0.3.0 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.3.0) |
 | Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.3.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.3.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.3.0) | [v0.3.0 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.3.0) |
 | Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.3.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.3.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.3.0) | [v0.3.0 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.3.0) |
+
+发布资产还包括 `agent-archive-<version>-windows-x64-portable.zip`、Windows/macOS/Linux
+独立 `aa` CLI 二进制和 `SHA256SUMS.txt`，可在
+[GitHub 发布页](https://github.com/OPBR/agent-archive/releases)查看。
 
 `/agent-archive/latest/` 链接始终指向最新正式版本。链接中的 `?v=` 后缀用于
 绕过缓存，避免浏览器继续复用发布前缓存的旧安装包；如需安装旧版本，请使用

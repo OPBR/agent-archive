@@ -1,6 +1,7 @@
 ---
 layout: home
 title: Local-first AI coding session archive
+description: Local-first, open-source archive for Claude Code, Codex, Grok Build (Cursor), OpenCode, Kimi, Gemini CLI and Copilot session logs. Search, resume, export and connect a read-only MCP server, with no cloud or telemetry.
 
 hero:
   name: Agent Archive
@@ -40,6 +41,27 @@ features:
     title: English and 简体中文
     details: A complete bilingual interface with a persisted language choice.
 ---
+
+## Install
+
+```powershell
+# Windows
+winget install --id OPBR.AgentArchive -e
+
+# Windows (Scoop)
+scoop bucket add opbr https://github.com/OPBR/scoop-bucket
+scoop install agent-archive
+```
+
+```bash
+# macOS
+brew install --cask opbr/tap/agent-archive
+```
+
+Linux packages and direct downloads are on the [download page](/download).
+You can also let your coding agent install and connect everything with the
+[Agent installation skill](/guide/skill), or connect a local read-only
+[MCP server](/guide/mcp).
 
 ## See it in action
 

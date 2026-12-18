@@ -1,11 +1,32 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 import { buildLocaleRedirectScript } from './locale-redirect'
+import { buildPageSeo } from './seo'
 
 const githubUrl = 'https://github.com/OPBR/agent-archive'
 const siteUrl = process.env.DOCS_SITE_URL || 'https://archive.opbr.xyz'
+const siteName = 'Agent Archive'
 const description =
   'Local-first, open-source archive for AI coding-agent conversations. Search, resume and export Claude Code, Codex, Grok Build (formerly Cursor), OpenCode and other agent sessions without cloud, telemetry or writes to source logs.'
 const ogImage = `${githubUrl}/raw/main/docs/assets/screenshot.png`
+const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }
+const docsRoot = fileURLToPath(new URL('..', import.meta.url))
+const softwareJsonLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'SoftwareApplication',
+  name: siteName,
+  description,
+  softwareVersion: pkg.version,
+  applicationCategory: 'DeveloperApplication',
+  operatingSystem: 'Windows, macOS, Linux',
+  url: siteUrl,
+  downloadUrl: `${siteUrl}/download`,
+  codeRepository: githubUrl,
+  license: 'https://github.com/OPBR/agent-archive/blob/main/LICENSE',
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  sameAs: [githubUrl],
+})
 
 const guideSidebar = [
   {
@@ -16,6 +37,7 @@ const guideSidebar = [
       { text: 'Updating', link: '/guide/updates' },
       { text: 'Features', link: '/guide/features' },
       { text: 'MCP and resume', link: '/guide/mcp' },
+      { text: 'Install with an agent', link: '/guide/skill' },
       { text: 'Privacy and data', link: '/guide/privacy' },
       { text: 'Supported agents', link: '/guide/agents' },
       { text: 'Command line', link: '/guide/cli' },
@@ -47,6 +69,7 @@ const zhSidebar = [
       { text: '更新应用', link: '/zh/guide/updates' },
       { text: '功能概览', link: '/zh/guide/features' },
       { text: 'MCP 与 resume', link: '/zh/guide/mcp' },
+      { text: '通过 Agent 安装', link: '/zh/guide/skill' },
       { text: '隐私与数据', link: '/zh/guide/privacy' },
       { text: '支持的智能体', link: '/zh/guide/agents' },
       { text: '命令行', link: '/zh/guide/cli' },
@@ -81,14 +104,25 @@ export default defineConfig({
     ['meta', { name: 'theme-color', content: '#5B5BD6' }],
     ['meta', { name: 'msvalidate.01', content: 'D6A99E57FA34FB57CC3FD6958575A610' }],
     ['meta', { property: 'og:type', content: 'website' }],
-    ['meta', { property: 'og:title', content: 'Agent Archive' }],
-    ['meta', { property: 'og:description', content: description }],
     ['meta', { property: 'og:image', content: ogImage }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
-    ['meta', { name: 'twitter:title', content: 'Agent Archive' }],
-    ['meta', { name: 'twitter:description', content: description }],
     ['meta', { name: 'twitter:image', content: ogImage }],
+    ['link', { rel: 'alternate', type: 'text/markdown', href: '/llms.txt', title: 'LLM-friendly docs' }],
+    ['script', { type: 'application/ld+json' }, softwareJsonLd],
   ],
+  transformHead({ pageData }) {
+    const title = pageData.frontmatter.title || pageData.title || siteName
+    const pageDescription = pageData.frontmatter.description || description
+    return buildPageSeo({
+      relativePath: pageData.relativePath,
+      title,
+      description: pageDescription,
+      siteUrl,
+      siteName,
+      image: ogImage,
+      docsRoot,
+    }).map((tag) => [tag.tag, tag.attrs, tag.children ?? ''])
+  },
   locales: {
     root: {
       label: 'English',

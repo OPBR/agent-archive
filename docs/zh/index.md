@@ -1,6 +1,7 @@
 ---
 layout: home
 title: 本地优先的 AI 编程会话归档
+description: 本地优先、开源的多智能体会话归档：支持 Claude Code、Codex、Grok Build（原 Cursor）、OpenCode、Kimi Code、Gemini CLI、GitHub Copilot CLI 等，支持搜索、resume、导出和只读 MCP 服务，无云端和遥测。
 
 hero:
   name: Agent Archive
@@ -41,6 +42,25 @@ features:
     details: 完整的简体中文和英文界面，语言选择会被记住。
 ---
 
+## 安装
+
+```powershell
+# Windows
+winget install --id OPBR.AgentArchive -e
+
+# Windows（Scoop）
+scoop bucket add opbr https://github.com/OPBR/scoop-bucket
+scoop install agent-archive
+```
+
+```bash
+# macOS
+brew install --cask opbr/tap/agent-archive
+```
+
+Linux 安装包和直接下载见[下载页](/zh/download)。也可以让编程智能体通过
+[安装 Skill](/zh/guide/skill) 自动完成安装和只读 [MCP](/zh/guide/mcp) 接入。
+
 ## 界面预览
 
 ![Agent Archive 界面预览](../assets/screenshot.png)
@@ -62,4 +82,6 @@ features:
 - [中文常见问题](/zh/faq)
 - [功能概览](/zh/guide/features)
 - [支持的智能体](/zh/guide/agents)
+- [通过 Agent 安装](/zh/guide/skill)
+- [MCP 与 resume](/zh/guide/mcp)
 - [完整中文 README](https://github.com/OPBR/agent-archive/blob/main/README.zh-CN.md)

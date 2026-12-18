@@ -10,10 +10,25 @@ logs that your coding agents keep on your machine.
 
 ## Install a release
 
-Download the latest installer from the [download page](/download). It links to
-the Cloudflare mirror and to GitHub Releases as a fallback. The
-[download page](/download) lists the current version and the exact files for
-each platform.
+The fastest paths are package managers:
+
+```powershell
+winget install --id OPBR.AgentArchive -e
+```
+
+```powershell
+scoop bucket add opbr https://github.com/OPBR/scoop-bucket
+scoop install agent-archive
+```
+
+```bash
+brew install --cask opbr/tap/agent-archive
+```
+
+You can also let a coding agent handle installation and local MCP configuration
+with the [Agent installation skill](/guide/skill). For direct downloads, use the
+[download page](/download); it links to the Cloudflare mirror and GitHub
+Releases and lists the exact files for each platform.
 
 | Platform | Packages |
 |---|---|

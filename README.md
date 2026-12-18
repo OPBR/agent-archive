@@ -21,7 +21,31 @@ original logs.
 
 ## Install
 
-Download the latest installer from the
+```powershell
+# Windows
+winget install --id OPBR.AgentArchive -e
+
+# Windows (Scoop)
+scoop bucket add opbr https://github.com/OPBR/scoop-bucket
+scoop install agent-archive
+```
+
+```bash
+# macOS
+brew install --cask opbr/tap/agent-archive
+```
+
+You can also let a coding agent install Agent Archive and connect its local
+read-only MCP server with the
+[installation skill](https://archive.opbr.xyz/guide/skill):
+
+```text
+Install Agent Archive on this machine and connect its local read-only MCP
+server to this agent. Read and follow:
+https://archive.opbr.xyz/skills/agent-archive/SKILL.md
+```
+
+Or download the latest installer from the
 [download page](https://archive.opbr.xyz/download) or
 [GitHub Releases](https://github.com/OPBR/agent-archive/releases). The
 Cloudflare mirror serves the same files:
@@ -33,6 +57,9 @@ Cloudflare mirror serves the same files:
 | macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.3.0) |
 | Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.3.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.3.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.3.0) |
 | Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.3.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.3.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.3.0) |
+
+Each release also includes a Windows portable zip (`agent-archive-<version>-windows-x64-portable.zip`),
+standalone `aa` CLI binaries for every platform and `SHA256SUMS.txt`.
 
 `dl.opbr.xyz` is shared by several OPBR projects; Agent Archive lives under
 `/agent-archive/`. GitHub Releases remains the fallback.
@@ -173,6 +200,8 @@ Hooks (lefthook + commitlint) are installed by `pnpm install`.
 
 - [Documentation](https://archive.opbr.xyz) — install, updates, features,
   privacy, FAQ and the Chinese entry point
+- [LLM-friendly docs](https://archive.opbr.xyz/llms.txt) — concise index and
+  full Markdown dump for AI agents (`llms.txt`, `llms-full.txt`)
 - [Architecture](https://archive.opbr.xyz/ARCHITECTURE) — how the pieces fit
 - [Data formats](https://archive.opbr.xyz/DATA_FORMATS) — log shapes and safe
   fixtures

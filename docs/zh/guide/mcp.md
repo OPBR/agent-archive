@@ -1,3 +1,8 @@
+---
+title: MCP 与 resume
+description: 接入本地只读 stdio MCP 服务，让 Claude Code、Codex、Grok Build、OpenCode、Kimi Code、Gemini CLI 和 GitHub Copilot CLI 查询本地历史会话，并在系统终端继续会话。
+---
+
 # 本地只读 MCP 服务
 
 Agent Archive 可以通过本地只读的 [Model Context Protocol](https://modelcontextprotocol.io)

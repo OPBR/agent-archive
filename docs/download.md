@@ -16,6 +16,25 @@ Archive is damaged, move the app to `/Applications` and clear its quarantine
 flag with `xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"`;
 see [Getting started](/guide/getting-started#install-a-release) for details.
 
+## Package managers
+
+```powershell
+# Windows
+winget install --id OPBR.AgentArchive -e
+
+# Windows (Scoop)
+scoop bucket add opbr https://github.com/OPBR/scoop-bucket
+scoop install agent-archive
+```
+
+```bash
+# macOS
+brew install --cask opbr/tap/agent-archive
+```
+
+You can also let a coding agent install and connect Agent Archive with the
+[Agent installation skill](/guide/skill).
+
 ## Installers
 
 | Platform | Cloudflare mirror | GitHub fallback |
@@ -25,6 +44,11 @@ see [Getting started](/guide/getting-started#install-a-release) for details.
 | macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.3.0) | [v0.3.0 release](https://github.com/OPBR/agent-archive/releases/tag/v0.3.0) |
 | Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.3.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.3.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.3.0) | [v0.3.0 release](https://github.com/OPBR/agent-archive/releases/tag/v0.3.0) |
 | Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.3.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.3.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.3.0) | [v0.3.0 release](https://github.com/OPBR/agent-archive/releases/tag/v0.3.0) |
+
+Release assets also include `agent-archive-<version>-windows-x64-portable.zip`,
+standalone `aa` CLI binaries for Windows, macOS and Linux, and
+`SHA256SUMS.txt` for verification. Find them on the
+[GitHub release page](https://github.com/OPBR/agent-archive/releases).
 
 The `/agent-archive/latest/` links always point to the newest published
 release. The `?v=` suffix is a cache-buster, so your browser downloads the new

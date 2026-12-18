@@ -19,7 +19,30 @@ Agent Archive 在本地读取这些记录，按项目分组，并让它们可以
 
 ## 安装
 
-从[下载页](https://archive.opbr.xyz/zh/download)或
+```powershell
+# Windows
+winget install --id OPBR.AgentArchive -e
+
+# Windows（Scoop）
+scoop bucket add opbr https://github.com/OPBR/scoop-bucket
+scoop install agent-archive
+```
+
+```bash
+# macOS
+brew install --cask opbr/tap/agent-archive
+```
+
+也可以让编程智能体通过[安装 Skill](https://archive.opbr.xyz/zh/guide/skill)
+自动安装并接入本地只读 MCP：
+
+```text
+Install Agent Archive on this machine and connect its local read-only MCP
+server to this agent. Read and follow:
+https://archive.opbr.xyz/skills/agent-archive/SKILL.md
+```
+
+也可以从[下载页](https://archive.opbr.xyz/zh/download)或
 [GitHub Releases](https://github.com/OPBR/agent-archive/releases)下载最新
 安装包。Cloudflare 镜像提供的是同一批文件：
 
@@ -30,6 +53,9 @@ Agent Archive 在本地读取这些记录，按项目分组，并让它们可以
 | macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.3.0) |
 | Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.3.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.3.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.3.0) |
 | Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.3.0) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.3.0) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.3.0) |
+
+每个版本还提供 Windows 便携 zip（`agent-archive-<version>-windows-x64-portable.zip`）、
+全平台独立 `aa` CLI 二进制和 `SHA256SUMS.txt`。
 
 `dl.opbr.xyz` 由多个 OPBR 项目共用，Agent Archive 位于 `/agent-archive/`
 路径下；GitHub Releases 仍然是备用入口。
@@ -157,6 +183,7 @@ pnpm check   # oxlint、oxfmt --check、tsc、vitest、版本一致性
 Git 钩子（lefthook + commitlint）会随 `pnpm install` 自动安装。
 
 - [文档站](https://archive.opbr.xyz/zh/) — 中文快速开始、更新说明、隐私说明与常见问题
+- [面向模型的文档](https://archive.opbr.xyz/llms.txt) — AI 智能体入口（`llms.txt`、`llms-full.txt`）
 - [架构](https://archive.opbr.xyz/zh/architecture) — 组件与数据流
 - [数据格式](https://archive.opbr.xyz/DATA_FORMATS) — 日志结构与安全夹具
 - [许可证与可持续策略](https://archive.opbr.xyz/BUSINESS) — MIT 与 open-core 边界

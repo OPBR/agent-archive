@@ -10,9 +10,24 @@ Agent Archive 是一个桌面应用，用来检索和导出各种 AI 编程智�
 
 ## 安装
 
-从[下载页](/zh/download)获取最新安装包；页面同时提供 Cloudflare 镜像和
-GitHub Releases 备用链接。[下载页](/zh/download)会列出当前版本和各平台的
-具体文件。
+最快的方式是使用包管理器：
+
+```powershell
+winget install --id OPBR.AgentArchive -e
+```
+
+```powershell
+scoop bucket add opbr https://github.com/OPBR/scoop-bucket
+scoop install agent-archive
+```
+
+```bash
+brew install --cask opbr/tap/agent-archive
+```
+
+也可以让编程智能体通过[安装 Skill](/zh/guide/skill) 自动安装并接入本地 MCP。
+直接下载请使用[下载页](/zh/download)，页面同时提供 Cloudflare 镜像和
+GitHub Releases 备用链接以及各平台文件列表。
 
 | 平台 | 安装包 |
 |---|---|
