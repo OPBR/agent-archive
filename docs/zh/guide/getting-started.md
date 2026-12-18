@@ -25,6 +25,10 @@ scoop install agent-archive
 brew install --cask opbr/tap/agent-archive
 ```
 
+Homebrew cask 会在安装时自动清除本应用的隔离属性，因此通过 Homebrew 安装不会再
+出现“已损坏，无法打开”的提示。直接下载 `.dmg` 安装仍需使用下方警告中的
+`xattr` 命令。
+
 也可以让编程智能体通过[安装 Skill](/zh/guide/skill) 自动安装并接入本地 MCP。
 直接下载请使用[下载页](/zh/download)，页面同时提供 Cloudflare 镜像和
 GitHub Releases 备用链接以及各平台文件列表。
@@ -63,6 +67,34 @@ v0.1.1，覆盖安装当前版本即可；本地数据库会保留。
 v0.2.0 及之后的版本每次启动还会静默检查一次，发现新版本时在侧边栏
 显示提示；应用不会定时轮询，仍需你确认才会安装。平台支持与隐私说明见
 [更新 Agent Archive](/zh/guide/updates)。
+
+## 卸载
+
+源智能体日志永远不会被触碰；卸载应用后本地索引/缓存可能仍保留在应用数据目录。
+
+- **macOS（Homebrew）：**
+
+  ```bash
+  brew uninstall --cask agent-archive
+  # 可选：同时删除应用数据和缓存
+  brew uninstall --cask --zap agent-archive
+  # 可选：移除 tap
+  brew untap opbr/tap
+  ```
+
+- **Windows（winget）：** `winget uninstall --id OPBR.AgentArchive`
+- **Windows（Scoop）：** `scoop uninstall agent-archive`；可选
+  `scoop bucket rm opbr`
+- **Windows 安装器：** 在“设置 → 应用”中卸载 **Agent Archive**
+- **Linux：** 移除 `.deb`/`.rpm` 包或删除 AppImage；如果由 Skill 脚本安装，
+  同时删除 `~/.local/bin/aa` / `~/.local/bin/agent-archive.AppImage`。
+
+如需手动删除本地索引，应用数据位置：
+
+- macOS：`~/Library/Application Support/dev.agentarchive.app`、
+  `~/Library/Caches/dev.agentarchive.app`
+- Windows：`%APPDATA%\dev.agentarchive.app`、`%LOCALAPPDATA%\dev.agentarchive.app`
+- Linux：`~/.local/share/dev.agentarchive.app`
 
 ## 首次启动
 

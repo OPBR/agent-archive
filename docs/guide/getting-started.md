@@ -25,6 +25,10 @@ scoop install agent-archive
 brew install --cask opbr/tap/agent-archive
 ```
 
+The Homebrew cask clears the quarantine flag for this app on install, so the
+"damaged and can't be opened" warning should not appear for Homebrew installs.
+Direct `.dmg` downloads still need the `xattr` workaround in the warning below.
+
 You can also let a coding agent handle installation and local MCP configuration
 with the [Agent installation skill](/guide/skill). For direct downloads, use the
 [download page](/download); it links to the Cloudflare mirror and GitHub
@@ -66,6 +70,37 @@ release notes, then download and restart. v0.2.0 and later also check once silen
 version exists; the app never polls on a timer and installing still requires
 your confirmation. See [Updating Agent Archive](/guide/updates) for platform
 support and privacy details.
+
+## Uninstall
+
+Source agent logs are never touched. Removing the app may leave the local
+index/cache under the app data directory.
+
+- **macOS (Homebrew):**
+
+  ```bash
+  brew uninstall --cask agent-archive
+  # optional: remove app data/caches too
+  brew uninstall --cask --zap agent-archive
+  # optional: remove the tap
+  brew untap opbr/tap
+  ```
+
+- **Windows (winget):** `winget uninstall --id OPBR.AgentArchive`
+- **Windows (Scoop):** `scoop uninstall agent-archive`; optionally
+  `scoop bucket rm opbr`
+- **Windows installer:** uninstall **Agent Archive** from Settings → Apps
+- **Linux:** remove the `.deb`/`.rpm` package or delete the AppImage; remove
+  `~/.local/bin/aa` / `~/.local/bin/agent-archive.AppImage` if installed by the
+  skill script.
+
+App data locations if you want to delete the local index manually:
+
+- macOS: `~/Library/Application Support/dev.agentarchive.app`,
+  `~/Library/Caches/dev.agentarchive.app`
+- Windows: `%APPDATA%\dev.agentarchive.app`,
+  `%LOCALAPPDATA%\dev.agentarchive.app`
+- Linux: `~/.local/share/dev.agentarchive.app`
 
 ## First launch
 

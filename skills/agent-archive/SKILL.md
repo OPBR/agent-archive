@@ -160,10 +160,19 @@ If indexing is stale, call `refresh_index`. Use `get_session` to read a hit.
 
 ## 6. Update, disconnect, uninstall
 
-- Update the desktop app through its in-app updater or package manager.
+- Update the desktop app through its in-app updater or package manager:
+  `winget upgrade OPBR.AgentArchive`, `scoop update agent-archive`,
+  `brew upgrade --cask agent-archive`.
 - Disconnect MCP with the app's **Disconnect** button or remove the
   `agent-archive` entry from the client config.
-- Uninstall with winget/Scoop/Homebrew or remove the app and its app data.
+- Uninstall:
+  - Windows: `winget uninstall --id OPBR.AgentArchive` or
+    `scoop uninstall agent-archive`
+  - macOS: `brew uninstall --cask agent-archive` (add `--zap` to remove app
+    data, `brew untap opbr/tap` to remove the tap)
+  - Linux: remove the package/AppImage and `~/.local/bin/aa` if installed
+- Source agent logs are never touched. App data lives under
+  `dev.agentarchive.app` in the platform app-data directory.
 
 ## Privacy
 
