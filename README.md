@@ -71,6 +71,12 @@ download the new package manually. See the
   navigation (`/` search, `j`/`k` navigate, `e` export, `Esc` clear).
 - **Markdown export.** One session or the whole archive into a folder you
   choose on desktop, with an option to include or exclude tool calls.
+- **Resume in terminal.** Open a supported session back in your system terminal
+  at its working directory, or copy a safe resume command if no terminal is
+  available.
+- **Local read-only MCP server.** Connect Claude Code, Codex, Grok Build,
+  OpenCode, Kimi Code, Gemini CLI, Copilot CLI and other MCP clients to search
+  your archive over stdio — no port, no upload, no config writes.
 - **Bilingual UI.** Complete English and Simplified Chinese interfaces.
 - **Local SQLite FTS5 cache.** Large histories stay fast; unchanged files
   are not re-parsed.
@@ -122,15 +128,19 @@ version tags (see [docs/RELEASING.md](docs/RELEASING.md)).
 ## CLI
 
 The CLI uses the same parsers as the app and is read-only toward source logs.
-It scans file-based JSONL sources; OpenCode, DeepSeek Harness and Copilot use
-SQLite/Zstandard and are available in the desktop app.
+It also reads OpenCode and GitHub Copilot CLI SQLite databases, plus DeepSeek
+Harness JSONL/Zstandard session files.
 
 ```bash
 pnpm cli scan
 pnpm cli scan --home /path/to/home --json
 pnpm cli search "health check"
 pnpm cli export --out ./exports --include-tools
+pnpm cli mcp
 ```
+
+`pnpm cli:build` produces a self-contained `aa` executable; `aa mcp` runs the
+local read-only MCP server over stdio. See the [MCP guide](https://archive.opbr.xyz/guide/mcp).
 
 ## Supported agents
 
@@ -138,7 +148,7 @@ pnpm cli export --out ./exports --include-tools
 |---|---|---|
 | Claude Code | `~/.claude/projects/**/*.jsonl` | Text, tool use/results, thinking, AI titles |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | Session metadata, messages, function calls, reasoning |
-| Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` | JSONL transcripts only |
+| Grok Build (formerly Cursor) | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` (desktop) and `~/.grok/sessions/*/*/updates.jsonl` (CLI) | Desktop JSONL transcripts and CLI ACP updates; `GROK_HOME` supported |
 | Antigravity | `~/.gemini/**/*.jsonl` | Best effort; Gemini chat files are handled separately |
 | WorkBuddy | `~/.workbuddy/projects/**/*.jsonl` | Shared with `~/.workbuddy-*` installs |
 | CodeBuddy | `~/.codebuddy/projects/**/*.jsonl` | Same transcript format as WorkBuddy |
@@ -149,7 +159,7 @@ pnpm cli export --out ./exports --include-tools
 | Gemini CLI | `~/.gemini/tmp/*/chats/session-*.json[l]` | JSON and JSONL chat files |
 | GitHub Copilot CLI | `~/.copilot/session-store.db` | Read-only SQLite, one entry per session |
 
-Not yet supported: Cursor `state.vscdb`, Grok Build, Windsurf, Cline, Roo Code,
+Not yet supported: Grok Build desktop `state.vscdb`, Windsurf, Cline, Roo Code,
 Aider. See the roadmap below.
 
 ## Quality and contributing
@@ -176,13 +186,16 @@ Hooks (lefthook + commitlint) are installed by `pnpm install`.
 
 ## Roadmap
 
-**v0.2**
+**Next: stability and scale**
 
-- Read-only Cursor `state.vscdb` support (copy-on-read).
-- Code-block library across every agent and project.
-- MCP server so a running agent can query its own past sessions.
-- Virtualised long lists only if progressive rendering and
-  `content-visibility` prove insufficient for very long conversations.
+- Real-device desktop verification on Windows, macOS and Linux.
+- Synthetic performance benchmarks and scale improvements for long lists,
+  syntax highlighting, large files and scan progress.
+- Search filters by agent, project and date range, plus in-session search.
+- OS code signing: Windows installer signing, and macOS signing plus
+  notarization.
+- A local, read-only, opt-in MCP server (`aa mcp`) over stdio so a running
+  agent can query past sessions.
 
 **Later**
 
@@ -191,6 +204,9 @@ Hooks (lefthook + commitlint) are installed by `pnpm install`.
 - Optional paid/open-core services in a separate repository, without
   weakening the local-first core. See
   [Business and sustainability](https://archive.opbr.xyz/BUSINESS).
+
+See the [full roadmap](https://archive.opbr.xyz/guide/roadmap) for current
+status and items that are considered but not scheduled.
 
 ## License
 

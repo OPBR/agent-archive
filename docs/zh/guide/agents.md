@@ -14,7 +14,7 @@ description: 所有已支持 AI 编程智能体的日志位置、解析覆盖范
 |---|---|---|---|
 | Claude Code | `~/.claude/projects/**/*.jsonl` | 文本、工具调用/结果、思考、AI 标题 | 会过滤掉 `<session>/subagents/` 下的子代理记录 |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | 会话元数据、消息、函数调用、推理 | 只读取 `rollout-*` 文件 |
-| Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` | 通用的 `{role, content}` JSONL 结构 | 不支持 `state.vscdb` |
+| Grok Build（原 Cursor） | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl`（桌面端）和 `~/.grok/sessions/*/*/updates.jsonl`（CLI） | 桌面端 JSONL 记录；CLI 的 ACP 更新流与 `summary.json` 元数据 | 不支持 `state.vscdb`；桌面端记录没有终端 resume 命令 |
 | Antigravity | `~/.gemini/**/*.jsonl` | `{role, parts}` 和简单内容结构 | 尽力解析；Gemini 聊天文件单独处理 |
 | WorkBuddy | `~/.workbuddy/projects/**/*.jsonl` | 消息、推理、函数调用、AI 标题 | 也会扫描 `~/.workbuddy-*` 变体目录 |
 | CodeBuddy | `~/.codebuddy/projects/**/*.jsonl` | 与 WorkBuddy 相同 | — |
@@ -35,14 +35,22 @@ description: 所有已支持 AI 编程智能体的日志位置、解析覆盖范
 
 ## 为什么不读取 Cursor 的 state.vscdb
 
-`globalStorage/state.vscdb` 是 Cursor 拥有的、运行中的 WAL 模式 SQLite 数据库。
-以不正确的方式打开可能干扰编辑器，而且它的结构经常变化。v0.1 只读取 JSONL
-记录。只读的“先复制再读取”实现计划在 v0.2 提供。
+`globalStorage/state.vscdb` 是 Cursor（现 Grok Build）拥有的、运行中的 WAL 模式
+SQLite 数据库。以不正确的方式打开可能干扰编辑器，而且它的结构经常变化。
+Agent Archive 读取 JSONL 记录和 Grok Build CLI 会话更新，不会打开 `state.vscdb`。
+只读的“先复制再读取”实现已考虑但尚未排期，见[路线图](/zh/guide/roadmap)。
+
+## Grok Build（原 Cursor）
+
+2026 年 11 月 30 日 Cursor 更名为 Grok Build。桌面端数据仍位于 `~/.cursor`，
+而 Grok Build CLI（`grok`）把会话保存在 `$GROK_HOME/sessions`（默认
+`~/.grok/sessions`）。Agent Archive 在界面中把两者合并为一个 **Grok Build**
+筛选器。CLI 会话支持 `grok --resume <id>`；桌面端记录没有终端 resume 命令。
 
 ## 尚未支持的工具
 
-目前尚不支持 Grok Build、Windsurf、Cline、Roo Code 和 Aider。解析层设计为可以
-在不修改界面的情况下接入新智能体；见[参与贡献（英文）](/contributing)和
+Windsurf、Cline、Roo Code 和 Aider 目前尚不支持。解析层设计为可以在不修改
+界面的情况下接入新智能体；见[参与贡献（英文）](/contributing)和
 [数据格式（英文）](/DATA_FORMATS)。
 
 ## 图标

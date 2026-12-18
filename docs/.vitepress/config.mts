@@ -4,7 +4,7 @@ import { buildLocaleRedirectScript } from './locale-redirect'
 const githubUrl = 'https://github.com/OPBR/agent-archive'
 const siteUrl = process.env.DOCS_SITE_URL || 'https://archive.opbr.xyz'
 const description =
-  'Local-first, open-source archive for AI coding-agent conversations. Search and export Claude Code, Codex, Cursor and Antigravity sessions without cloud, telemetry or writes to source logs.'
+  'Local-first, open-source archive for AI coding-agent conversations. Search, resume and export Claude Code, Codex, Grok Build (formerly Cursor), OpenCode and other agent sessions without cloud, telemetry or writes to source logs.'
 const ogImage = `${githubUrl}/raw/main/docs/assets/screenshot.png`
 
 const guideSidebar = [
@@ -15,6 +15,7 @@ const guideSidebar = [
       { text: 'Getting started', link: '/guide/getting-started' },
       { text: 'Updating', link: '/guide/updates' },
       { text: 'Features', link: '/guide/features' },
+      { text: 'MCP and resume', link: '/guide/mcp' },
       { text: 'Privacy and data', link: '/guide/privacy' },
       { text: 'Supported agents', link: '/guide/agents' },
       { text: 'Command line', link: '/guide/cli' },
@@ -45,6 +46,7 @@ const zhSidebar = [
       { text: '快速开始', link: '/zh/guide/getting-started' },
       { text: '更新应用', link: '/zh/guide/updates' },
       { text: '功能概览', link: '/zh/guide/features' },
+      { text: 'MCP 与 resume', link: '/zh/guide/mcp' },
       { text: '隐私与数据', link: '/zh/guide/privacy' },
       { text: '支持的智能体', link: '/zh/guide/agents' },
       { text: '命令行', link: '/zh/guide/cli' },

@@ -12,7 +12,8 @@ logs that your coding agents keep on your machine.
 
 Download the latest installer from the [download page](/download). It links to
 the Cloudflare mirror and to GitHub Releases as a fallback. The
-[v0.2.2 release notes](/releases/v0.2.2) list the exact assets.
+[download page](/download) lists the current version and the exact files for
+each platform.
 
 | Platform | Packages |
 |---|---|

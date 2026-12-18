@@ -8,9 +8,10 @@ description: Scan, search and export agent sessions with the same parsers the de
 The CLI shares the parsers, search and export code with the desktop app. It
 does not need Tauri or a browser, and it is read-only toward source logs.
 
-It scans file-based JSONL sources. OpenCode, DeepSeek Harness and Copilot store
-their history in SQLite or Zstandard files and are available in the desktop app
-only.
+It scans JSONL sources as well as OpenCode and GitHub Copilot CLI SQLite
+databases and DeepSeek Harness JSONL/Zstandard files. On Node versions without
+`node:sqlite` or zstd support those extra sources are skipped with a warning;
+file-based sources still work.
 
 Run it from a source checkout:
 
@@ -58,6 +59,18 @@ pnpm cli export --out ./exports --include-tools
 
 Tool calls are omitted unless `--include-tools` is passed. Thinking blocks are
 not included in exports.
+
+### `mcp`
+
+Starts the local read-only MCP server over stdio. See the
+[MCP guide](/guide/mcp) for tools and client configuration.
+
+```bash
+pnpm cli mcp
+```
+
+`pnpm cli:build` produces a self-contained `aa` executable (`aa mcp`); the
+desktop app bundles the same binary as a sidecar.
 
 ## Options
 

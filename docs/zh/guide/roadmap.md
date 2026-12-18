@@ -1,26 +1,51 @@
 ---
 title: 路线图
-description: Agent Archive 在 v0.1.1 之后的计划工作。
+description: Agent Archive 目前的状态与下一步计划。
 ---
 
 # 路线图
 
 这是意图，不是承诺。当真实使用情况和贡献者的兴趣指向别处时，优先级会调整。
+已经发布的内容见
+[变更日志](https://github.com/OPBR/agent-archive/blob/main/CHANGELOG.md)和
+[发布版本](https://github.com/OPBR/agent-archive/releases)。
 
-## v0.1.1
+## 当前状态
 
-- 在 Windows、macOS 和 Linux AppImage 上手动检查应用内更新，使用签名的更新包，
-  不进行后台轮询。（已发布；检查策略在 v0.2.0 中由 ADR 0004 扩展。）
+截至 v0.2.5：
 
-## v0.2
+- 桌面应用、CLI 和共用的 TypeScript 解析器覆盖十二种编程智能体，包括 JSONL
+  记录、Gemini 聊天文件、DeepSeek Harness 各代文件和只读 SQLite 来源。
+- 本地 SQLite FTS5 缓存会优先显示缓存摘要，只重新解析发生变化的源文件。完整
+  会话在选中时加载，并采用渐进渲染。
+- 应用内更新、托盘常驻、单实例启动、Windows 自绘标题栏、中英双语界面、
+  Markdown 导出，以及不带示例数据的空状态首次运行体验均已提供。
+- 会话视图支持日志内嵌图片、**只看对话** 与 **隐藏思考** 过滤、可收起的侧栏、
+  更宽的阅读区域和可横向滚动的 Markdown 表格。
+- R2 镜像发布流程会自动保留最新的四个发布标签和当前清单指向的版本。
 
-- 系统托盘常驻、单实例启动、启动时静默检查更新并通过侧边栏提示，以及 Windows
-  自绘标题栏（ADR 0004）。（已在 v0.2.0 发布。）
-- 只读支持 Cursor `state.vscdb`，采用“先复制再读取”策略。
-- 覆盖所有智能体和项目的代码块库。
-- 一个 MCP 服务器，让运行中的智能体可以查询自己过去的会话。
-- 语法高亮按需加载，长列表虚拟化。
-- 更好的大文件处理和扫描进度显示。
+## 下一步：稳定与规模化
+
+- 在 Windows、macOS 和 Linux 真机上完成桌面端验证，包括目前只有自动化测试
+  覆盖的功能。
+- 建立合成性能基准语料，测量启动、扫描与建索引耗时、搜索延迟、打开会话耗时
+  和内存占用；根据测量结果优化长列表、语法高亮加载、大文件处理和扫描进度。
+- 增加按智能体、项目和日期范围的搜索过滤，以及当前会话内搜索。
+- 增加操作系统代码签名：Windows 安装包签名，以及 macOS 签名与公证。
+
+## 下一个功能：本地只读 MCP 服务器
+
+- 提供由用户显式启用的本地 stdio MCP 服务器（`aa mcp`），让运行中的编程智能体
+  通过只读工具查询过去的会话。不监听网络端口，不写入源日志；实现前会先用 ADR
+  明确工具范围和隐私边界。
+
+## 已考虑但未排期
+
+- 只读支持 Cursor `state.vscdb`。Cursor 的 JSONL 记录已经支持；读取正在使用的
+  数据库需要“先复制再读取”的方案和稳定的结构。
+- 跨智能体、跨项目的代码块库。
+- 更多智能体：根据 issue 反馈决定，并配合成夹具加入。
+- 长列表虚拟化：仅当基准测试表明渐进渲染不足时再引入。
 
 ## 更远的计划
 
@@ -36,5 +61,5 @@ description: Agent Archive 在 v0.1.1 之后的计划工作。
 - 遥测或分析 SDK。
 - 把现有本地功能放进付费墙。
 
-欢迎在 [GitHub Discussions](https://github.com/OPBR/agent-archive/discussions)
-或 [Issues](https://github.com/OPBR/agent-archive/issues) 中提出想法和使用场景。
+欢迎在 [Issues](https://github.com/OPBR/agent-archive/issues) 中提出想法和
+使用场景。

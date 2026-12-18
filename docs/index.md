@@ -22,14 +22,14 @@ hero:
 
 features:
   - icon: 🗂️
-    title: Four agents, one timeline
-    details: Sessions from Claude Code, Codex, Cursor, WorkBuddy, OpenCode, Gemini CLI and other agents grouped by project, with a badge on every conversation.
+    title: Twelve agents, one timeline
+    details: Sessions from Claude Code, Codex, Cursor, WorkBuddy, OpenCode, Gemini CLI, GitHub Copilot CLI and five more supported agents, grouped by project with a badge on every conversation.
   - icon: 🔍
     title: Search that keeps up
     details: Full-text search across prompts, replies, tool names and tool inputs, with highlighted snippets and jump-to-message.
   - icon: 🔒
     title: Local by design
-    details: Read-only discovery, a local SQLite FTS5 cache, no accounts or telemetry. Later builds check once at launch and when you choose Check for updates — v0.1.1 uses GitHub, later builds prefer a Cloudflare mirror with GitHub fallback.
+    details: Read-only discovery, a local SQLite FTS5 cache, no accounts or telemetry. Desktop builds request a small update manifest once at launch and when you choose Check for updates; the browser demo and CLI never check for updates.
   - icon: 📖
     title: A view worth reading
     details: Sanitized Markdown, syntax highlighting, collapsible tool calls and thinking, dark and light themes, keyboard-first navigation.
@@ -49,9 +49,9 @@ features:
 
 - **Read-only, always.** Source logs are never written to, deleted or "repaired".
 - **No cloud, no telemetry.** There is no server that receives your sessions.
-  v0.1.1 contacts GitHub only when you check for updates; later builds also
-  check once silently at launch and prefer a Cloudflare mirror with GitHub as
-  fallback. The browser demo and CLI never make network requests.
+  Desktop builds request a small update manifest once at launch and when you
+  check for updates, preferring a Cloudflare mirror with GitHub as fallback.
+  The browser demo and CLI never make network requests.
 - **Yours to remove.** The cache is a single SQLite file; delete it and the app rebuilds it on the next scan.
 - **Installers for every desktop platform.** Windows, macOS (Apple Silicon and Intel) and Linux (x64 and arm64).
 
@@ -59,11 +59,19 @@ features:
 
 ## Supported agents
 
-| Agent | Source in v0.1 | Notes |
+| Agent | Source | Notes |
 |---|---|---|
 | Claude Code | `~/.claude/projects/**/*.jsonl` | Text, tool use/results, thinking and AI titles |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | Session metadata, messages, function calls and reasoning |
 | Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` | JSONL transcripts only |
-| Antigravity / Gemini CLI | `~/.gemini/**/*.jsonl` | Shared directory; best effort |
+| Antigravity | `~/.gemini/**/*.jsonl` | Best effort; Gemini chat files are handled separately |
+| WorkBuddy | `~/.workbuddy/projects/**/*.jsonl` | Shared with `~/.workbuddy-*` installs |
+| CodeBuddy | `~/.codebuddy/projects/**/*.jsonl` | Same transcript format as WorkBuddy |
+| OpenCode | `~/.local/share/opencode/opencode.db` | Read-only SQLite, one entry per session |
+| OpenClaw | `~/.openclaw/agents/*/sessions/*.jsonl` | Subagent and channel logs are skipped |
+| DeepSeek Harness | `~/.dsh/sessions/**/session.v*.jsonl[.zstd]` | Newest generation per session; zstd decoded in the app |
+| Kimi Code | `~/.kimi-code/sessions/*/*/agents/main/wire.jsonl` | Main agent only; subagent wires are skipped |
+| Gemini CLI | `~/.gemini/tmp/*/chats/session-*.json[l]` | JSON and JSONL chat files |
+| GitHub Copilot CLI | `~/.copilot/session-store.db` | Read-only SQLite, one entry per session |
 
 [How discovery works →](/guide/agents)

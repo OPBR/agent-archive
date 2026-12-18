@@ -15,8 +15,9 @@ Agent Archive 不内置示例会话。桌面版首次启动会自动扫描本机
 
 - 确认对应的助手确实在本机使用过，并且日志目录存在。路径见
   [支持的智能体](/zh/guide/agents)。
-- 只读取 `.jsonl` 文件。Cursor 的 `state.vscdb` 等 SQLite 数据库在 v0.1 中
-  不会打开。
+- 应用会读取 JSONL 记录、Gemini 聊天 JSON/JSONL 文件、DeepSeek Harness 各代
+  文件（包括压缩的 zstd 日志），以及 OpenCode 和 GitHub Copilot CLI 的只读
+  SQLite 数据库。Cursor 的 `state.vscdb` 不会打开。
 - 超过 50 MB 的文件会被跳过。
 - 浏览器演示（`pnpm dev`）无法访问本地文件，请使用桌面版
   （`pnpm tauri:dev` 或安装包）。
@@ -115,8 +116,9 @@ xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"
 
 ## 支持 Cursor 的 state.vscdb 吗？
 
-v0.1 不支持。安全读取那个正在使用的数据库需要“先复制再读取”的方案和稳定
-的结构，已在[路线图](/zh/guide/roadmap)中。
+目前不支持。Cursor 的 JSONL 记录已经可以读取，但安全读取正在使用的数据库需要
+“先复制再读取”的方案和稳定的结构。该功能已考虑但尚未排期，见
+[路线图](/zh/guide/roadmap)。
 
 ## 如何反馈问题？
 

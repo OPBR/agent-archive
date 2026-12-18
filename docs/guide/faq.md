@@ -16,8 +16,10 @@ The browser demo cannot read local files, so it always shows the empty state.
 
 - Confirm the relevant agent has been used on this machine and that its log
   directory exists. Paths are listed in [Supported agents](/guide/agents).
-- Only `.jsonl` files are read. SQLite databases such as Cursor's
-  `state.vscdb` are not opened in v0.1.
+- The app reads JSONL transcripts, Gemini chat JSON/JSONL files, DeepSeek
+  Harness generations (including compressed zstd logs) and read-only SQLite
+  databases for OpenCode and GitHub Copilot CLI. Cursor's `state.vscdb` is not
+  opened.
 - Files larger than 50 MB are skipped.
 - In the browser demo (`pnpm dev`) local files are not accessible by design.
   Use the desktop build (`pnpm tauri:dev` or an installed release).
@@ -136,8 +138,9 @@ Only clear the flag for the app you downloaded from the official release links.
 
 ## Is Cursor's state.vscdb supported?
 
-Not in v0.1. Reading that live database safely requires a copy-on-read
-approach and a stable schema; it is on the [roadmap](/guide/roadmap).
+Not currently. Cursor's JSONL transcripts are read, but reading the live
+database safely requires a copy-on-read approach and a stable schema. It is
+considered but not scheduled; see the [roadmap](/guide/roadmap).
 
 ## Why is one log file missing?
 

@@ -8,8 +8,9 @@ description: 使用与桌面应用相同的解析器扫描、搜索和导出助�
 CLI 与桌面应用共用解析、搜索和导出代码。它不需要 Tauri 或浏览器，并且对源日志
 只读。
 
-它扫描基于文件的 JSONL 日志。OpenCode、DeepSeek Harness 和 Copilot 使用
-SQLite 或 Zstandard 存储历史，仅在桌面应用中支持。
+它扫描 JSONL 日志，也读取 OpenCode 和 GitHub Copilot CLI 的 SQLite 数据库，
+以及 DeepSeek Harness 的 JSONL/Zstandard 会话文件。如果 Node 版本不支持
+`node:sqlite` 或 zstd，这些额外来源会被跳过并给出警告；基于文件的来源仍然可用。
 
 在源码检出目录中运行：
 
@@ -54,6 +55,17 @@ pnpm cli export --out ./exports --include-tools
 ```
 
 除非传入 `--include-tools`，否则不包含工具调用。思考块不会出现在导出中。
+
+### `mcp`
+
+启动本地只读 stdio MCP 服务。工具与客户端配置见 [MCP 指南](/zh/guide/mcp)。
+
+```bash
+pnpm cli mcp
+```
+
+`pnpm cli:build` 会构建自包含的 `aa` 可执行文件（`aa mcp`）；桌面应用会把同一个
+二进制作为 sidecar 打包。
 
 ## 选项
 

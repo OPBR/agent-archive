@@ -14,7 +14,7 @@ defensive: unknown lines are skipped, never repaired and never fatal.
 |---|---|---|---|
 | Claude Code | `~/.claude/projects/**/*.jsonl` | Text, tool use/results, thinking, AI titles | Subagent transcripts under `<session>/subagents/` are filtered out |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | Session metadata, messages, function calls, reasoning | Only `rollout-*` files are read |
-| Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` | Generic `{role, content}` JSONL shapes | `state.vscdb` is not supported |
+| Grok Build (formerly Cursor) | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` (desktop) and `~/.grok/sessions/*/*/updates.jsonl` (CLI) | Desktop JSONL transcripts; CLI ACP updates with `summary.json` metadata | `state.vscdb` is not supported; desktop transcripts have no terminal resume command |
 | Antigravity | `~/.gemini/**/*.jsonl` | `{role, parts}` and simple content shapes | Best effort; Gemini chat files are handled separately |
 | WorkBuddy | `~/.workbuddy/projects/**/*.jsonl` | Messages, reasoning, function calls, AI titles | `~/.workbuddy-*` installs are also scanned |
 | CodeBuddy | `~/.codebuddy/projects/**/*.jsonl` | Same format as WorkBuddy | — |
@@ -36,14 +36,25 @@ defensive: unknown lines are skipped, never repaired and never fatal.
 ## Why Cursor's state.vscdb is not read
 
 `globalStorage/state.vscdb` is a live, WAL-mode SQLite database owned by
-Cursor. Opening it incorrectly can interfere with the editor, and its schema
-changes frequently. v0.1 only reads the JSONL transcripts. A read-only,
-copy-on-read implementation is planned for v0.2.
+Cursor (now Grok Build). Opening it incorrectly can interfere with the editor,
+and its schema changes frequently. Agent Archive reads the JSONL transcripts
+and the Grok Build CLI session updates, and does not open `state.vscdb`. A
+read-only, copy-on-read implementation is considered but not scheduled; see
+the [roadmap](/guide/roadmap).
+
+## Grok Build renamed from Cursor
+
+On 30 November 2026 Cursor was rebranded Grok Build. The desktop app still
+stores its transcripts under `~/.cursor`, while the Grok Build CLI (`grok`)
+stores sessions under `$GROK_HOME/sessions` (default `~/.grok/sessions`).
+Agent Archive shows both under one **Grok Build** filter. CLI sessions can be
+resumed with `grok --resume <id>`; desktop transcripts do not have a terminal
+resume command.
 
 ## Unsupported tools
 
-Grok Build, Windsurf, Cline, Roo Code and Aider are not supported yet. The
-parser layer is designed to accept new agents without changing the UI; see
+Windsurf, Cline, Roo Code and Aider are not supported yet. The parser layer is
+designed to accept new agents without changing the UI; see
 [Contributing](/contributing) and the [data formats](/DATA_FORMATS) reference.
 
 ## Icons

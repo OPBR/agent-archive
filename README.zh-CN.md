@@ -64,6 +64,11 @@ GitHub 读取更新清单；之后的构建优先访问 Cloudflare 镜像，失�
   明暗主题，以及键盘操作（`/` 搜索、`j`/`k` 切换、`e` 导出、`Esc` 清除）。
 - **Markdown 导出。** 桌面端可选择目标文件夹导出单个会话或整个归档，并选择是否
   包含工具调用。
+- **在终端继续。** 支持 resume 的会话可直接在对应工作目录打开系统终端，失败时复制
+  安全的 resume 命令。
+- **本地只读 MCP 服务。** 通过 stdio 把本地归档提供给 Claude Code、Codex、Grok Build、
+  OpenCode、Kimi Code、Gemini CLI、Copilot CLI 等客户端查询；不开放端口、不上传、
+  不修改客户端配置。
 - **中英双语界面。** 英文与简体中文均完整实现。
 - **本地 SQLite FTS5 缓存。** 海量历史依然流畅，未变更的文件不会重复解析。
 - **不内置示例数据。** 应用从空状态启动，只展示从本机智能体日志中找到的会话。
@@ -109,15 +114,19 @@ pnpm tauri:dev
 ## 命令行工具
 
 CLI 与桌面应用共用同一套解析器，对源日志保持只读，适合脚本化使用和检查
-解析覆盖率。它扫描基于文件的 JSONL 日志；OpenCode、DeepSeek Harness 和
-Copilot 使用 SQLite/Zstandard，仅在桌面应用中支持。
+解析覆盖率。它同时读取 JSONL 日志、OpenCode 与 GitHub Copilot CLI 的 SQLite
+数据库，以及 DeepSeek Harness 的 JSONL/Zstandard 会话文件。
 
 ```bash
 pnpm cli scan
 pnpm cli scan --home /path/to/home --json
 pnpm cli search "health check"
 pnpm cli export --out ./exports --include-tools
+pnpm cli mcp
 ```
+
+`pnpm cli:build` 会构建自包含的 `aa` 可执行文件；`aa mcp` 启动本地只读 MCP 服务。
+详见 [MCP 指南](https://archive.opbr.xyz/zh/guide/mcp)。
 
 ## 支持的智能体
 
@@ -125,7 +134,7 @@ pnpm cli export --out ./exports --include-tools
 |---|---|---|
 | Claude Code | `~/.claude/projects/**/*.jsonl` | 文本、工具调用/结果、思考过程、AI 标题 |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | 会话元数据、消息、函数调用、推理 |
-| Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` | 仅 JSONL 记录 |
+| Grok Build（原 Cursor） | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl`（桌面端）和 `~/.grok/sessions/*/*/updates.jsonl`（CLI） | 桌面端 JSONL 与 CLI ACP 更新；支持 `GROK_HOME` |
 | Antigravity | `~/.gemini/**/*.jsonl` | 尽力解析；Gemini 聊天文件单独处理 |
 | WorkBuddy | `~/.workbuddy/projects/**/*.jsonl` | 兼容 `~/.workbuddy-*` 变体目录 |
 | CodeBuddy | `~/.codebuddy/projects/**/*.jsonl` | 与 WorkBuddy 相同的记录格式 |
@@ -136,7 +145,7 @@ pnpm cli export --out ./exports --include-tools
 | Gemini CLI | `~/.gemini/tmp/*/chats/session-*.json[l]` | 支持 JSON 与 JSONL 会话文件 |
 | GitHub Copilot CLI | `~/.copilot/session-store.db` | 只读 SQLite，每个会话一条记录 |
 
-暂不支持：Cursor `state.vscdb`、Grok Build、Windsurf、Cline、Roo Code、Aider。见下方路线图。
+暂不支持：Grok Build 桌面端 `state.vscdb`、Windsurf、Cline、Roo Code、Aider。见下方路线图。
 
 ## 质量与贡献
 
@@ -158,12 +167,14 @@ Git 钩子（lefthook + commitlint）会随 `pnpm install` 自动安装。
 
 ## 路线图
 
-**v0.2**
+**下一步：稳定与规模化**
 
-- 只读支持 Cursor `state.vscdb`（先复制再读取）。
-- 跨智能体、跨项目的代码片段库。
-- MCP 服务器：让正在运行的智能体检索自己的历史会话。
-- 仅当渐进渲染和 `content-visibility` 对超长会话仍不足时，再引入长列表虚拟化。
+- 在 Windows、macOS 和 Linux 真机上完成桌面端验证。
+- 建立合成性能基准，并针对长列表、语法高亮、大文件和扫描进度做规模化优化。
+- 增加按智能体、项目和日期范围的搜索过滤，以及会话内搜索。
+- 操作系统代码签名：Windows 安装包签名，以及 macOS 签名与公证。
+- 本地只读 stdio MCP 服务器（`aa mcp`）已上线，桌面端侧栏「连接 Agent」可复制
+  Claude Code、Codex、Grok Build、OpenCode、Kimi Code 等客户端配置。
 
 **更远期**
 
@@ -171,6 +182,8 @@ Git 钩子（lefthook + commitlint）会随 `pnpm install` 自动安装。
 - 通过导出包实现团队共享，无需云端账号。
 - 在独立仓库中选择性提供付费/开源核心服务，不削弱本地优先的核心承诺。
   见[许可证与可持续策略](https://archive.opbr.xyz/BUSINESS)。
+
+完整状态和已考虑但未排期的项目见[路线图](https://archive.opbr.xyz/zh/guide/roadmap)。
 
 ## 许可证
 
