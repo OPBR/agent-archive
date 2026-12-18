@@ -36,6 +36,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -1444,6 +1445,74 @@ async fn write_export(dir: String, filename: String, content: String) -> Result<
         .map_err(|e| format!("export task failed: {e}"))?
 }
 
+fn open_in_terminal_blocking(cwd: &str, command: &str) -> Result<(), String> {
+    if cwd.trim().is_empty() {
+        return Err("session has no working directory".to_string());
+    }
+    if command.trim().is_empty() {
+        return Err("empty resume command".to_string());
+    }
+    let cwd_path = PathBuf::from(cwd);
+    if !cwd_path.is_dir() {
+        return Err(format!("working directory does not exist: {cwd}"));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("powershell")
+            .args(["-NoExit", "-Command", command])
+            .current_dir(&cwd_path)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("cannot launch PowerShell: {e}"))
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let escaped = command.replace('\\', "\\\\").replace('"', "\\\"");
+        let script =
+            format!("tell application \"Terminal\"\nactivate\ndo script \"{escaped}\"\nend tell");
+        Command::new("osascript")
+            .arg("-e")
+            .arg(script)
+            .current_dir(&cwd_path)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("cannot launch Terminal: {e}"))
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let hold = format!("{command}; exec bash");
+        let candidates: Vec<(&str, Vec<&str>)> = vec![
+            ("xdg-terminal-exec", vec!["bash", "-lc", &hold]),
+            ("gnome-terminal", vec!["--", "bash", "-lc", &hold]),
+            ("konsole", vec!["-e", "bash", "-lc", &hold]),
+            ("xfce4-terminal", vec!["--command", &hold]),
+            ("xterm", vec!["-e", "bash", "-lc", &hold]),
+        ];
+        let mut last_error = "no terminal emulator found".to_string();
+        for (program, args) in candidates {
+            match Command::new(program)
+                .args(args)
+                .current_dir(&cwd_path)
+                .spawn()
+            {
+                Ok(_) => return Ok(()),
+                Err(e) => last_error = format!("{program}: {e}"),
+            }
+        }
+        Err(last_error)
+    }
+}
+
+#[tauri::command]
+async fn open_in_terminal(cwd: String, command: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || open_in_terminal_blocking(&cwd, &command))
+        .await
+        .map_err(|e| format!("terminal task failed: {e}"))?
+}
+
 struct TrayState {
     show_item: MenuItem<tauri::Wry>,
     quit_item: MenuItem<tauri::Wry>,
@@ -1562,6 +1631,7 @@ fn main() {
             prune_cache,
             search_messages,
             write_export,
+            open_in_terminal,
             set_tray_locale
         ])
         .build(tauri::generate_context!())
@@ -1902,4 +1972,6 @@ mod tests {
         assert_eq!(fallback.show, "Show window");
         assert_eq!(fallback.quit, "Quit");
     }
+
+
 }

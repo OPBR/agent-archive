@@ -79,6 +79,10 @@ export function writeExport(dir: string, filename: string, content: string): Pro
   return invoke<string>('write_export', { dir, filename, content })
 }
 
+export function openInTerminal(cwd: string, command: string): Promise<void> {
+  return invoke<void>('open_in_terminal', { cwd, command })
+}
+
 /** Convert a cached summary into the write payload sent back after parsing. */
 export function sessionWrite(
   summary: SessionSummary,

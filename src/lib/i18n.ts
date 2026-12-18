@@ -114,6 +114,13 @@ const EN = {
   msgs: '{n} msgs',
   messages: '{n} messages',
   prompts: '{n} prompts',
+  resumeTerminal: 'Resume in terminal',
+  resumeCopy: 'Copy resume command',
+  resumeOpened: 'Opened terminal in {cwd}',
+  resumeCopied: 'Resume command copied',
+  resumeFailedCopied: 'Could not open a terminal; the command was copied instead.',
+  resumeFailed: 'Could not open a terminal or copy the command.',
+  resumeUnavailable: 'This session has no terminal resume command.',
 } as const
 
 export type DictKey = keyof typeof EN
@@ -222,7 +229,14 @@ const ZH: Record<DictKey, string> = {
   retry: '重试',
   msgs: '{n} 条消息',
   messages: '{n} 条消息',
-  prompts: '{n} 条提问',
+  prompts: '{n} 条提示',
+  resumeTerminal: '在终端继续',
+  resumeCopy: '复制 resume 命令',
+  resumeOpened: '已在 {cwd} 打开终端',
+  resumeCopied: '已复制 resume 命令',
+  resumeFailedCopied: '无法打开终端，已改为复制命令。',
+  resumeFailed: '无法打开终端，也无法复制命令。',
+  resumeUnavailable: '此会话没有终端 resume 命令。',
 }
 
 const DICTS: Record<Lang, Record<DictKey, string>> = { en: EN, zh: ZH }

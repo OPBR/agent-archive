@@ -6,6 +6,7 @@ import {
   cacheSessions,
   listLogFiles,
   loadCacheSnapshot,
+  openInTerminal,
   pruneCache,
   readLogFile,
   searchMessages,
@@ -27,6 +28,7 @@ import { setTrayLocale } from './lib/tray'
 import { isWindowsDesktop } from './lib/window'
 import { isExternalHref, openExternalHref } from './lib/open'
 import { initialSidebarCollapsed, persistSidebarCollapsed } from './lib/sidebarState'
+import { copyCommand, currentPlatform, resumeCommand } from './lib/resume'
 import { AgentIcon } from './components/AgentIcon'
 import { MessageImages } from './components/MessageImages'
 import { TitleBar } from './components/TitleBar'
@@ -434,6 +436,36 @@ export default function App() {
     () => (selectedId ? (loadedSessions.get(selectedId) ?? null) : null),
     [selectedId, loadedSessions],
   )
+
+  const selectedResume = useMemo(() => {
+    if (!selectedSummary) return null
+    return resumeCommand(
+      {
+        id: selectedSummary.id,
+        agent: selectedSummary.agent,
+        cwd: selectedSummary.cwd,
+        filePath: selectedSummary.filePath,
+      },
+      currentPlatform(),
+    )
+  }, [selectedSummary])
+
+  const resumeSelected = useCallback(async () => {
+    if (!selectedSummary || !selectedResume) return
+    try {
+      await openInTerminal(selectedResume.cwd, selectedResume.command)
+      setExportNotice(t('resumeOpened', { cwd: selectedResume.cwd }))
+    } catch {
+      const copied = await copyCommand(selectedResume.command)
+      setExportNotice(copied ? t('resumeFailedCopied') : t('resumeFailed'))
+    }
+  }, [selectedSummary, selectedResume, t])
+
+  const copyResumeSelected = useCallback(async () => {
+    if (!selectedResume) return
+    const copied = await copyCommand(selectedResume.command)
+    setExportNotice(copied ? t('resumeCopied') : t('resumeFailed'))
+  }, [selectedResume, t])
 
   // Union of discovered files and cached summaries: sources with zero
   // sessions still count as detected, and cached rows keep their chip
@@ -1501,6 +1533,16 @@ export default function App() {
                   <div style={{ marginTop: 6, wordBreak: 'break-all' }}>
                     {t('source')}: <code>{selectedSummary.filePath}</code>
                   </div>
+                  {selectedResume && (
+                    <div className="resume-actions">
+                      <button className="btn primary" onClick={() => void resumeSelected()}>
+                        {t('resumeTerminal')}
+                      </button>
+                      <button className="btn" onClick={() => void copyResumeSelected()}>
+                        {t('resumeCopy')}
+                      </button>
+                    </div>
+                  )}
                 </div>
                 {loadError && loadingId !== selectedSummary.id && (
                   <div className="notice error">{t('loadFailed', { error: loadError })}</div>

@@ -1276,3 +1276,10 @@ code {
   -webkit-user-select: text;
   user-select: text;
 }
+
+.resume-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}

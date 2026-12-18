@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   setTrayLocale: vi.fn<(lang: string) => Promise<void>>(),
   dialogOpen: vi.fn<(options: Record<string, unknown>) => Promise<string | null>>(),
   writeExport: vi.fn<(dir: string, filename: string, content: string) => Promise<string>>(),
+  openInTerminal: vi.fn<(cwd: string, command: string) => Promise<void>>(),
   listLogFiles: vi.fn<() => Promise<SourceFile[]>>(),
   readLogFile: vi.fn<(path: string) => Promise<string>>(),
   loadCacheSnapshot: vi.fn<() => Promise<CacheSnapshot>>(),
@@ -42,6 +43,7 @@ vi.mock('./lib/backend', () => ({
   pruneCache: mocks.pruneCache,
   searchMessages: mocks.searchMessages,
   writeExport: mocks.writeExport,
+  openInTerminal: mocks.openInTerminal,
 }))
 
 vi.mock('./lib/parsePool', () => ({
