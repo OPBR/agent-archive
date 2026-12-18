@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
+### Added
+
+- **Grok Build support.** Cursor sessions remain supported under the new
+  unified **Grok Build** filter, and Grok Build CLI sessions under
+  `~/.grok/sessions` (or `$GROK_HOME/sessions`) are now parsed, including
+  `updates.jsonl`, `summary.json` metadata and `chat_history.jsonl` fallback.
+- **Resume in the system terminal.** Supported sessions can be reopened in the
+  system terminal at their working directory, with a safe copied-command
+  fallback. Windows uses PowerShell-compatible commands, and macOS/Linux launch
+  their native terminals.
+- **Local read-only MCP server (`aa mcp`).** A stdio MCP server exposes
+  `search_sessions`, `get_session`, `list_recent_sessions`, `list_projects`,
+  `list_agents` and `refresh_index` over local logs, with bounded output and no
+  network listener.
+- **One-click MCP client setup.** The desktop app copies the bundled `aa`
+  executable to a stable per-user path, then connects or disconnects
+  `agent-archive` in Claude Code, Codex, Grok Build desktop/CLI, OpenCode, Kimi
+  Code, Gemini CLI and GitHub Copilot CLI. Writes are confirmed, backed up to
+  `.bak` and applied atomically; JSONC configs preserve comments and formatting.
+  Manual snippets remain available as fallback.
+- **Standalone `aa` executable.** The TypeScript CLI is bundled with Node SEA
+  and shipped as a Tauri sidecar; CI builds it before Rust checks.
+- **CLI and MCP source coverage.** The CLI/MCP discovery path now reads
+  OpenCode and GitHub Copilot CLI SQLite databases and DeepSeek Harness
+  JSONL/Zstandard sessions.
+- **MCP guide and ADR 0005** covering tools, client configuration, privacy
+  boundaries and the read-only design.
+
+### Fixed
+
+- Gemini CLI and GitHub Copilot CLI session metadata now preserve real session
+  ids and available working directories so terminal resume uses the correct
+  command.
+- Long conversation titles in the toolbar are truncated with an ellipsis and
+  show the full title on hover instead of wrapping and stretching the toolbar.
+- MCP configuration snippets are readable in the light theme.
+- Faster conversation search role filtering and accurate MCP result totals and
+  truncation reporting.
+- The stable `aa` sidecar and config writes are safer on Windows when a target
+  file is in use.
+
+### Changed
+
+- `PARSER_VERSION` and the cache schema were bumped for the Grok Build,
+  Gemini and Copilot parser updates; caches rebuild in the background.
+- One-click MCP setup is only enabled for clients detected on the machine
+  (CLI clients must be on `PATH`; Grok Build desktop uses its data directory).
+
 ## [0.2.5] - 2026-12-16
 
 ### Added
@@ -308,7 +358,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/OPBR/agent-archive/compare/v0.2.5...v0.3.0
 [0.2.5]: https://github.com/OPBR/agent-archive/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/OPBR/agent-archive/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/OPBR/agent-archive/compare/v0.2.2...v0.2.3

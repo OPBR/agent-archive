@@ -13,11 +13,16 @@ already shipped.
 
 ## Current status
 
-As of v0.2.5:
+As of v0.3.0:
 
 - A desktop app, a CLI and shared TypeScript parsers cover twelve coding
-  agents, including JSONL transcripts, Gemini chat files, DeepSeek Harness
-  generations and read-only SQLite sources.
+  agents, including Grok Build desktop and CLI sessions, JSONL transcripts,
+  Gemini chat files, DeepSeek Harness generations and read-only SQLite sources.
+- The CLI and local read-only stdio MCP server (`aa mcp`) index all of these
+  sources, and the desktop app can configure supported MCP clients in one
+  click with backups and comment-preserving JSONC edits.
+- Supported sessions can be resumed in the system terminal at their working
+  directory, with a copied-command fallback.
 - A local SQLite FTS5 cache loads cached summaries first and re-parses only
   changed source files. Full conversations load when selected and render
   progressively.
@@ -43,17 +48,11 @@ As of v0.2.5:
 - Add OS code signing: Windows installer signing, and macOS signing plus
   notarization.
 
-## Next feature: local read-only MCP server
-
-- Provide an explicitly enabled local stdio MCP server (`aa mcp`) so a running
-  coding agent can query past sessions through read-only tools. There is no
-  network listener and no write access to source logs; an ADR will define the
-  tool surface and privacy boundary before implementation.
-
 ## Considered, not scheduled
 
-- Read-only Cursor `state.vscdb` support. Cursor JSONL transcripts are already
-  read; the live database needs a copy-on-read approach and a stable schema.
+- Read-only Grok Build desktop `state.vscdb` support. Desktop JSONL transcripts
+  and Grok Build CLI sessions are already read; the live database needs a
+  copy-on-read approach and a stable schema.
 - A code-block library across agents and projects.
 - Additional agents, driven by issue reports and added with synthetic fixtures.
 - Virtualised session lists, only if benchmarks show progressive rendering is
