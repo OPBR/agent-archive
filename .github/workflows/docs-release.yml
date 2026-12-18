@@ -1,0 +1,36 @@
+name: Deploy docs
+
+# Vercel production deployments for main are disabled in vercel.json so feature
+# and release documentation cannot go live before the matching desktop release.
+# When a release is published, trigger the Vercel Deploy Hook for the latest
+# main commit. Preview deployments for pull requests are unaffected.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-release
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Trigger Vercel docs deployment
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check deploy hook secret
+        env:
+          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$VERCEL_DEPLOY_HOOK_URL" ]; then
+            echo "::error::VERCEL_DEPLOY_HOOK_URL must be set in repository secrets. Create a Deploy Hook for the main branch in Vercel project Settings -> Git -> Deploy Hooks."
+            exit 1
+          fi
+
+      - name: Trigger deploy hook
+        env:
+          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: curl -fsS -X POST "$VERCEL_DEPLOY_HOOK_URL"

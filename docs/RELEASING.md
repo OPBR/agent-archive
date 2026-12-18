@@ -68,7 +68,17 @@ The version must match in three files:
     aliases and `latest.json`, re-reads the public manifest, and then rewrites
     the GitHub `latest.json` to R2 URLs. Confirm the workflow passed and run
     the checks in "R2 mirror verification" below.
-12. Release notes must describe the current update-check behavior: v0.1.1 and
+12. The same event runs `.github/workflows/docs-release.yml`, which POSTs to
+    the Vercel Deploy Hook secret so the documentation site is rebuilt only
+    after a release is public. `vercel.json` disables automatic production
+    deployments for `main` (`git.deploymentEnabled.main = false`); pull-request
+    preview deployments still work. One-time setup: in Vercel, open the docs
+    project, go to **Settings → Git → Deploy Hooks**, create a hook named
+    `release-docs` for branch `main`, and add its URL as the GitHub repository
+    secret `VERCEL_DEPLOY_HOOK_URL`. To republish docs after a post-release
+    documentation fix without cutting a new release, run the **Deploy docs**
+    workflow manually (`gh workflow run docs-release.yml`).
+13. Release notes must describe the current update-check behavior: v0.1.1 and
     v0.1.2 check only manually; v0.2.0 and later also make one silent
     manifest request at launch, show a sidebar hint, and still require
     **Download and install**. Mention that the browser demo and CLI stay
