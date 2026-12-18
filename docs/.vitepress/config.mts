@@ -79,6 +79,7 @@ export default defineConfig({
     ['script', { id: 'aa-docs-locale' }, buildLocaleRedirectScript()],
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/icon.svg' }],
     ['meta', { name: 'theme-color', content: '#5B5BD6' }],
+    ['meta', { name: 'msvalidate.01', content: 'D6A99E57FA34FB57CC3FD6958575A610' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:title', content: 'Agent Archive' }],
     ['meta', { property: 'og:description', content: description }],
