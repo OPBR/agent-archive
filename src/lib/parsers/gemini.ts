@@ -35,7 +35,8 @@ interface GeminiMessage {
  * (auth banners, retry notices) and are skipped.
  */
 export function parseGemini(text: string, filePath: string, options: ParseOptions = {}): ParseResult {
-  const raw = collectMessages(text)
+  const collected = collectConversation(text)
+  const raw = collected.messages
   const messages: AgentMessage[] = []
   const warnings: ParseResult['warnings'] = []
   const media = new MediaCollector(options.media)
@@ -97,13 +98,14 @@ export function parseGemini(text: string, filePath: string, options: ParseOption
   if (!hasConversation) return { session: null, warnings, skippedLines: 0 }
 
   const slug = filePath.split(/[\\/]/).filter(Boolean).slice(-3)[0] ?? 'Gemini CLI'
+  const sessionKey = collected.sessionId?.trim() || filePath
   return {
     session: {
-      id: `gemini:${filePath}`,
+      id: `gemini:${sessionKey}`,
       agent: 'gemini',
       title: deriveTitle(messages, 'Gemini CLI session'),
       project: slug,
-      cwd: '',
+      cwd: collected.cwd ?? '',
       startedAt: startedAt || updatedAt || new Date(0).toISOString(),
       updatedAt: updatedAt || startedAt || new Date(0).toISOString(),
       messageCount: messages.length,
@@ -116,43 +118,77 @@ export function parseGemini(text: string, filePath: string, options: ParseOption
   }
 }
 
-function collectMessages(text: string): GeminiMessage[] {
+function geminiMetaFrom(obj: Record<string, unknown> | null): { sessionId?: string; cwd?: string } {
+  if (!obj) return { sessionId: undefined, cwd: undefined }
+  const sessionId =
+    typeof obj.sessionId === 'string' ? obj.sessionId : typeof obj.session_id === 'string' ? obj.session_id : undefined
+  const cwd =
+    typeof obj.cwd === 'string'
+      ? obj.cwd
+      : typeof obj.projectRoot === 'string'
+        ? obj.projectRoot
+        : typeof obj.workspace === 'string'
+          ? obj.workspace
+          : typeof obj.workingDirectory === 'string'
+            ? obj.workingDirectory
+            : undefined
+  return { sessionId, cwd }
+}
+
+function collectConversation(text: string): {
+  messages: GeminiMessage[]
+  sessionId?: string
+  cwd?: string
+} {
   const trimmed = text.trim()
-  if (!trimmed) return []
+  if (!trimmed) return { messages: [] }
+
+  const pick = (m: GeminiMessage[]): GeminiMessage[] =>
+    m.filter((item): item is GeminiMessage => Boolean(item) && typeof item === 'object')
 
   // Single JSON document (the common case).
   if (trimmed.startsWith('{') && !trimmed.includes('\n{')) {
     try {
       const doc = asRecord(JSON.parse(trimmed))
       if (doc?.type === '$set' && doc.key === 'messages' && Array.isArray(doc.value)) {
-        return doc.value.filter((m): m is GeminiMessage => Boolean(m) && typeof m === 'object')
+        return { messages: pick(doc.value as GeminiMessage[]), ...geminiMetaFrom(doc) }
       }
       const list = Array.isArray(doc?.messages) ? doc.messages : []
-      return list.filter((m): m is GeminiMessage => Boolean(m) && typeof m === 'object')
+      return { messages: pick(list as GeminiMessage[]), ...geminiMetaFrom(doc) }
     } catch {
       /* fall through to JSONL */
     }
   }
 
   let messages: GeminiMessage[] = []
+  let sessionId: string | undefined
+  let cwd: string | undefined
   parseJsonlLines(text, (value) => {
     const obj = asRecord(value)
     if (!obj) return
+    const meta = geminiMetaFrom(obj)
+    if (!sessionId && meta.sessionId) sessionId = meta.sessionId
+    if (!cwd && meta.cwd) cwd = meta.cwd
     if (obj.type === '$set' && obj.key === 'messages' && Array.isArray(obj.value)) {
-      messages = obj.value.filter((m): m is GeminiMessage => Boolean(m) && typeof m === 'object')
+      messages = pick(obj.value as GeminiMessage[])
+      return
+    }
+    if (obj.type === '$set' && typeof obj.key === 'string' && typeof obj.value === 'string') {
+      if (obj.key === 'sessionId') sessionId = obj.value
+      if (obj.key === 'cwd' || obj.key === 'projectRoot' || obj.key === 'workspace') cwd = obj.value
       return
     }
     if (obj.type === '$push' && Array.isArray(obj.value)) {
-      messages.push(...obj.value.filter((m): m is GeminiMessage => Boolean(m) && typeof m === 'object'))
+      messages.push(...pick(obj.value as GeminiMessage[]))
       return
     }
     if (Array.isArray(obj.messages)) {
-      messages = obj.messages.filter((m): m is GeminiMessage => Boolean(m) && typeof m === 'object')
+      messages = pick(obj.messages as GeminiMessage[])
       return
     }
     if (typeof obj.type === 'string' && ('content' in obj || 'timestamp' in obj)) {
       messages.push(obj as GeminiMessage)
     }
   })
-  return messages
+  return { messages, sessionId, cwd }
 }

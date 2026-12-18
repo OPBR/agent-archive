@@ -1,7 +1,7 @@
 import type { AgentId, ParseOptions, ParseResult } from '../types'
 import { parseClaudeCode } from './claude'
 import { parseCodex } from './codex'
-import { parseCursor } from './cursor'
+import { parseGrokBuild } from './grok'
 import { parseAntigravity } from './antigravity'
 import { parseWorkBuddy, parseCodeBuddy } from './workbuddy'
 import { parseOpenCode } from './opencode'
@@ -22,7 +22,7 @@ export type Parser = (text: string, filePath: string, options?: ParseOptions) =>
 export const PARSERS: Record<AgentId, Parser> = {
   'claude-code': parseClaudeCode,
   codex: parseCodex,
-  cursor: parseCursor,
+  'grok-build': parseGrokBuild,
   antigravity: parseAntigravity,
   workbuddy: parseWorkBuddy,
   opencode: parseOpenCode,

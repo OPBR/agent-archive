@@ -1,7 +1,7 @@
 export type AgentId =
   | 'claude-code'
   | 'codex'
-  | 'cursor'
+  | 'grok-build'
   | 'antigravity'
   | 'workbuddy'
   | 'opencode'
@@ -39,13 +39,16 @@ export const AGENTS: Record<
     glyph: '◎',
     sources: ['~/.codex/sessions/**/rollout-*.jsonl'],
   },
-  cursor: {
-    label: 'Cursor',
-    short: 'Cursor',
+  'grok-build': {
+    label: 'Grok Build',
+    short: 'Grok',
     color: '#a78bfa',
     iconColor: '#7c3aed',
     glyph: '⌖',
-    sources: ['~/.cursor/projects/*/agent-transcripts/**/*.jsonl'],
+    sources: [
+      '~/.cursor/projects/*/agent-transcripts/**/*.jsonl (desktop, formerly Cursor)',
+      '~/.grok/sessions/*/*/updates.jsonl (CLI)',
+    ],
   },
   antigravity: {
     label: 'Antigravity',
@@ -146,6 +149,8 @@ export type ParseMediaMode = 'none' | 'embedded'
 export interface ParseOptions {
   /** `none` for scans/CLI/export; `embedded` only for visible conversations. */
   media?: ParseMediaMode
+  /** Optional sibling metadata file (for example Grok Build summary.json). */
+  sidecarText?: string
 }
 
 export interface CodeBlock {
@@ -209,6 +214,8 @@ export interface SourceFile {
   stamp: string
   /** DB mtime:size, for diagnostics only; not used for invalidation. */
   witness?: string
+  /** Optional allow-listed metadata file read alongside a source log. */
+  metaPath?: string
 }
 
 export interface ParseWarning {

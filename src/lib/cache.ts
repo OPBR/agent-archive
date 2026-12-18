@@ -6,7 +6,7 @@ import type { AgentMessage, AgentSession, SessionSummary, SourceFile } from './t
  * source stale and rebuilds the cache in the background; cached summaries
  * stay visible meanwhile.
  */
-export const PARSER_VERSION = 2
+export const PARSER_VERSION = 4
 
 /** Index cap for a message body or thinking block, in UTF-16 units. */
 const MAX_BODY = 16_000

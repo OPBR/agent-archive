@@ -284,6 +284,20 @@ function rememberSession(
   return next
 }
 
+async function readSidecarText(filePath: string, metaPath?: string): Promise<string | undefined> {
+  const path =
+    metaPath ??
+    (/[\\/](updates|chat_history)\.jsonl$/.test(filePath)
+      ? filePath.replace(/([\\/])[^\\/]+$/, '$1summary.json')
+      : undefined)
+  if (!path) return undefined
+  try {
+    return await readLogFile(path)
+  } catch {
+    return undefined
+  }
+}
+
 function cacheSession(summary: SessionSummary): CacheSessionInput {
   return {
     sessionId: summary.id,
@@ -656,10 +670,13 @@ export default function App() {
             let ok = true
             try {
               const text = await readLogFile(file.path)
+              const sidecarText =
+                file.agent === 'grok-build' ? await readSidecarText(file.path, file.metaPath) : undefined
               const result = await getPool().parse({
                 agent: file.agent,
                 text,
                 filePath: file.path,
+                options: sidecarText ? { sidecarText } : undefined,
               })
               session = result.session
               skippedLines = result.skippedLines
@@ -748,11 +765,13 @@ export default function App() {
     void (async () => {
       try {
         const text = await readLogFile(selectedSummary.filePath)
+        const sidecarText =
+          selectedSummary.agent === 'grok-build' ? await readSidecarText(selectedSummary.filePath) : undefined
         const result = await getPool().parse({
           agent: selectedSummary.agent,
           text,
           filePath: selectedSummary.filePath,
-          options: { media: 'embedded' },
+          options: { media: 'embedded', sidecarText },
         })
         if (loadToken.current !== token) return
         if (result.session) {
@@ -781,12 +800,13 @@ export default function App() {
       const cached = loadedRef.current.get(summary.id)
       if (cached) return cached
       const text = await readLogFile(summary.filePath)
+      const sidecarText = summary.agent === 'grok-build' ? await readSidecarText(summary.filePath) : undefined
       const result = await getPool().parse({
         agent: summary.agent,
         text,
         filePath: summary.filePath,
         // Exports never need image payloads; keep them out of memory and the LRU.
-        options: { media: opts?.remember === false ? 'none' : 'embedded' },
+        options: { media: opts?.remember === false ? 'none' : 'embedded', sidecarText },
       })
       if (!result.session) return null
       // Batch exports must not touch React state per session: on large

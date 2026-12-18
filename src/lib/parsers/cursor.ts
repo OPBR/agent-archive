@@ -11,15 +11,16 @@ import { contentToText, genericMessageFrom, parseJsonlLines } from './generic'
 import { imagesField, MediaCollector } from './media'
 
 /**
- * Cursor agent transcripts — ~/.cursor/projects/<slug>/agent-transcripts/*.jsonl
- * v0.1 scope: JSONL transcripts only. The SQLite store
- * (globalStorage/state.vscdb) is explicitly NOT parsed in v0.1 — it is a
- * live, WAL-mode database that must be opened read-only with sqlite3, and
- * its schema changes often. See PRODUCT.md / README.md roadmap.
+ * Grok Build desktop transcripts (formerly Cursor):
+ * ~/.cursor/projects/<slug>/agent-transcripts/*.jsonl
  *
- * Transcript lines are JSON events; shapes vary by Cursor version, so this
- * parser is deliberately generic: it looks for role/content, message
- * objects, and tool-call fields, and falls back to the generic parser.
+ * The desktop data directory still uses the Cursor name after the November
+ * 2026 rebrand. The SQLite store (globalStorage/state.vscdb) is not parsed:
+ * it is a live, WAL-mode database whose schema changes often.
+ *
+ * Transcript lines are JSON events; shapes vary by version, so this parser is
+ * deliberately generic: it looks for role/content, message objects and
+ * tool-call fields, and falls back to the generic parser.
  */
 export function parseCursor(text: string, filePath: string, options: ParseOptions = {}): ParseResult {
   const messages: AgentMessage[] = []
@@ -50,10 +51,10 @@ export function parseCursor(text: string, filePath: string, options: ParseOption
     const toolName =
       typeof inner.toolName === 'string' ? inner.toolName : typeof inner.tool === 'string' ? inner.tool : undefined
     const validRole = ['user', 'assistant', 'tool', 'system'].includes(roleRaw)
-    const extracted = validRole ? media.collectContent(content, `cursor-${msgIndex}`) : null
+    const extracted = validRole ? media.collectContent(content, `grok-desktop-${msgIndex}`) : null
     if (validRole && (body || toolName || (extracted?.found ?? 0) > 0)) {
       messages.push({
-        id: `cursor-${msgIndex++}`,
+        id: `grok-desktop-${msgIndex++}`,
         role: roleRaw as AgentMessage['role'],
         text: body,
         timestamp: ts,
@@ -64,9 +65,9 @@ export function parseCursor(text: string, filePath: string, options: ParseOption
       })
       return
     }
-    const g = genericMessageFrom(value, msgIndex, media, `cursor-${msgIndex}`)
+    const g = genericMessageFrom(value, msgIndex, media, `grok-desktop-${msgIndex}`)
     if (g) {
-      g.id = `cursor-${msgIndex++}`
+      g.id = `grok-desktop-${msgIndex++}`
       messages.push(g)
     }
   })
@@ -75,9 +76,9 @@ export function parseCursor(text: string, filePath: string, options: ParseOption
   const project = projectFromCwd(cwd) || 'Unknown project'
   return {
     session: {
-      id: `cursor:${filePath}`,
-      agent: 'cursor',
-      title: deriveTitle(messages, 'Cursor session'),
+      id: `grok-desktop:${filePath}`,
+      agent: 'grok-build',
+      title: deriveTitle(messages, 'Grok Build session'),
       project,
       cwd,
       startedAt: startedAt || updatedAt || new Date(0).toISOString(),

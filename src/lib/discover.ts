@@ -1,10 +1,11 @@
+import { existsSync } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, sep } from 'node:path'
 import type { AgentId, AgentSession, ParseResult } from './types'
 import { parseClaudeCode } from './parsers/claude'
 import { parseCodex } from './parsers/codex'
-import { parseCursor } from './parsers/cursor'
+import { parseGrokBuild } from './parsers/grok'
 import { parseAntigravity } from './parsers/antigravity'
 import { parseWorkBuddy, parseCodeBuddy } from './parsers/workbuddy'
 import { parseOpenClaw } from './parsers/openclaw'
@@ -15,8 +16,12 @@ export interface SourceDef {
   agent: AgentId
   /** Relative to $HOME, with ** globs expressed as a walk root + matcher. */
   root: string
+  /** Optional absolute root override (for example GROK_HOME). */
+  resolveRoot?: (home: string) => string
   match: (relPath: string) => boolean
-  parse: (text: string, filePath: string) => ParseResult
+  parse: (text: string, filePath: string, options?: { sidecarText?: string }) => ParseResult
+  /** Optional sibling metadata file read next to a source log. */
+  metaFile?: (filePath: string) => string | undefined
 }
 
 export const SOURCES: SourceDef[] = [
@@ -33,10 +38,28 @@ export const SOURCES: SourceDef[] = [
     parse: parseCodex,
   },
   {
-    agent: 'cursor',
+    agent: 'grok-build',
     root: '.cursor/projects',
     match: (p) => p.includes(`agent-transcripts${sep}`) && p.endsWith('.jsonl'),
-    parse: parseCursor,
+    parse: parseGrokBuild,
+  },
+  {
+    agent: 'grok-build',
+    root: '.grok/sessions',
+    resolveRoot: (home) => {
+      const envHome = home === homedir() ? process.env.GROK_HOME : undefined
+      return envHome ? join(envHome, 'sessions') : join(home, '.grok', 'sessions')
+    },
+    match: (p) =>
+      p === 'updates.jsonl' ||
+      p.endsWith(`${sep}updates.jsonl`) ||
+      p === 'chat_history.jsonl' ||
+      p.endsWith(`${sep}chat_history.jsonl`),
+    parse: parseGrokBuild,
+    metaFile: (filePath) => {
+      const dir = filePath.replace(/[\\/][^\\/]+$/, '')
+      return join(dir, 'summary.json')
+    },
   },
   {
     agent: 'antigravity',
@@ -139,16 +162,22 @@ export async function discoverSessions(home: string = homedir()): Promise<{
   let skippedLines = 0
 
   for (const source of SOURCES) {
-    const root = join(home, source.root)
+    const root = source.resolveRoot ? source.resolveRoot(home) : join(home, source.root)
     const files = (await walk(root))
       .filter((f) => source.match(f.slice(root.length + 1)))
       // Claude Code writes one transcript per subagent into
       // <project>/<session>/subagents/*.jsonl — those are internals of a
       // session, not sessions a user starts, so they are not listed.
       .filter((f) => !(source.agent === 'claude-code' && /[\\/]subagents[\\/]/.test(f)))
+      .filter((f) => !(source.agent === 'grok-build' && /[\\/]subagents[\\/]/.test(f)))
+      .filter((f) => {
+        if (source.agent !== 'grok-build' || !f.endsWith('chat_history.jsonl')) return true
+        return !existsSync(f.replace(/chat_history\.jsonl$/, 'updates.jsonl'))
+      })
     for (const file of files) {
       filesSeen++
       let text: string
+      let sidecarText: string | undefined
       try {
         const st = await stat(file)
         if (st.size > 50 * 1024 * 1024) {
@@ -156,13 +185,21 @@ export async function discoverSessions(home: string = homedir()): Promise<{
           continue
         }
         text = await readFile(file, 'utf-8')
+        const metaPath = source.metaFile?.(file)
+        if (metaPath) {
+          try {
+            sidecarText = await readFile(metaPath, 'utf-8')
+          } catch {
+            sidecarText = undefined
+          }
+        }
       } catch (e) {
         errors.push(`Could not read ${file}: ${e instanceof Error ? e.message : String(e)}`)
         continue
       }
       filesParsed++
       try {
-        const result = source.parse(text, file)
+        const result = source.parse(text, file, sidecarText ? { sidecarText } : undefined)
         skippedLines += result.skippedLines
         if (result.session) sessions.push(result.session)
       } catch (e) {

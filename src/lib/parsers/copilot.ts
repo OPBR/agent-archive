@@ -72,9 +72,10 @@ export function parseCopilot(text: string, filePath: string): ParseResult {
   const cwd = typeof session.cwd === 'string' ? session.cwd : ''
   const summary = typeof session.summary === 'string' ? session.summary.trim() : ''
   const project = projectFromCwd(cwd) || 'Unknown project'
+  const sessionId = typeof session.id === 'string' && session.id ? session.id : filePath.replace(/^copilot:\/\//, '')
   return {
     session: {
-      id: `copilot:${filePath}`,
+      id: `copilot:${sessionId}`,
       agent: 'copilot',
       title: summary || deriveTitle(messages, 'Copilot CLI session'),
       project,

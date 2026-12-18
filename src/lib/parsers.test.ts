@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseClaudeCode } from './parsers/claude'
 import { parseCodex } from './parsers/codex'
-import { parseCursor } from './parsers/cursor'
+import { parseGrokBuild, parseGrokCli } from './parsers/grok'
 import { parseAntigravity } from './parsers/antigravity'
 import { parseWorkBuddy, parseCodeBuddy } from './parsers/workbuddy'
 import { parseOpenCode } from './parsers/opencode'
@@ -131,8 +131,8 @@ describe('Codex parser', () => {
   })
 })
 
-describe('Cursor parser', () => {
-  it('parses role/content lines and ignores unknown shapes', () => {
+describe('Grok Build parser', () => {
+  it('parses the desktop (formerly Cursor) role/content transcript format', () => {
     const text = [
       JSON.stringify({
         role: 'user',
@@ -143,10 +143,94 @@ describe('Cursor parser', () => {
       JSON.stringify({ role: 'assistant', content: 'Done:\n\n```tsx\nconst x = 1\n```' }),
       JSON.stringify({ completely: 'unrelated' }),
     ].join('\n')
-    const { session } = parseCursor(text, '/tmp/cursor.jsonl')
-    expect(session?.agent).toBe('cursor')
+    const { session } = parseGrokBuild(text, '/tmp/.cursor/projects/shop/agent-transcripts/cursor.jsonl')
+    expect(session?.agent).toBe('grok-build')
+    expect(session?.id).toMatch(/^grok-desktop:/)
     expect(session?.project).toBe('shop-web')
     expect(session?.messageCount).toBe(2)
+  })
+
+  it('parses Grok Build CLI ACP updates, summary metadata and tools', () => {
+    const summary = JSON.stringify({
+      info: { id: '019f6881-e1d4-7362-bdf8-73b3ab84a480', cwd: '/tmp/launch-app' },
+      generated_title: 'Fix the launch screen',
+      created_at: 1796000000,
+      updated_at: 1796000100,
+    })
+    const text = [
+      JSON.stringify({
+        method: 'session/update',
+        timestamp: 1796000000,
+        params: {
+          sessionId: '019f6881-e1d4-7362-bdf8-73b3ab84a480',
+          update: { sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'Fix the launch screen' } },
+        },
+      }),
+      JSON.stringify({
+        method: 'session/update',
+        timestamp: 1796000005,
+        params: {
+          sessionId: '019f6881-e1d4-7362-bdf8-73b3ab84a480',
+          update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Check the layout' } },
+        },
+      }),
+      JSON.stringify({
+        method: 'session/update',
+        params: {
+          update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'I will inspect it.' } },
+        },
+      }),
+      '{not json',
+      JSON.stringify({
+        method: 'session/update',
+        params: {
+          update: {
+            sessionUpdate: 'tool_call',
+            toolCallId: 'call-1',
+            title: 'Read',
+            rawInput: { path: 'src/App.tsx' },
+          },
+        },
+      }),
+      JSON.stringify({
+        method: 'session/update',
+        params: {
+          update: {
+            sessionUpdate: 'tool_call_update',
+            toolCallId: 'call-1',
+            content: { type: 'text', text: 'file contents' },
+          },
+        },
+      }),
+    ].join('\n')
+    const { session, skippedLines } = parseGrokCli(
+      text,
+      '/tmp/.grok/sessions/%2Ftmp%2Flaunch-app/019f6881-e1d4-7362-bdf8-73b3ab84a480/updates.jsonl',
+      { sidecarText: summary },
+    )
+    expect(skippedLines).toBe(1)
+    expect(session?.agent).toBe('grok-build')
+    expect(session?.id).toBe('grok-cli:019f6881-e1d4-7362-bdf8-73b3ab84a480')
+    expect(session?.title).toBe('Fix the launch screen')
+    expect(session?.project).toBe('launch-app')
+    expect(session?.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'tool'])
+    expect(session?.messages.some((m) => m.thinking === 'Check the layout')).toBe(true)
+    expect(session?.messages.some((m) => m.toolName === 'Read' && m.text === 'file contents')).toBe(true)
+  })
+
+  it('returns null for empty or garbage Grok Build logs', () => {
+    expect(parseGrokBuild('', '/tmp/.grok/sessions/x/y/updates.jsonl').session).toBeNull()
+    expect(parseGrokBuild('not json\n{bad', '/tmp/.grok/sessions/x/y/updates.jsonl').session).toBeNull()
+  })
+
+  it('parses chat_history.jsonl as a fallback when updates.jsonl is absent', () => {
+    const text = [
+      JSON.stringify({ role: 'user', content: 'Fallback prompt', timestamp: '2026-12-01T10:00:00Z' }),
+      JSON.stringify({ role: 'assistant', content: 'Fallback answer' }),
+    ].join('\n')
+    const { session } = parseGrokCli(text, '/tmp/.grok/sessions/%2Ftmp%2Fdemo/019f/chat_history.jsonl')
+    expect(session?.title).toBe('Fallback prompt')
+    expect(session?.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
   })
 })
 
@@ -405,6 +489,7 @@ describe('Gemini CLI parser', () => {
   it('parses a single-document chat and skips info entries', () => {
     const doc = JSON.stringify({
       sessionId: 's1',
+      cwd: '/tmp/gemini-proj',
       startTime: '2026-12-01T10:00:00Z',
       lastUpdated: '2026-12-01T10:05:00Z',
       messages: [
@@ -415,6 +500,8 @@ describe('Gemini CLI parser', () => {
     })
     const { session } = parseGemini(doc, '/tmp/.gemini/tmp/demo/chats/session-1.json')
     expect(session?.agent).toBe('gemini')
+    expect(session?.id).toBe('gemini:s1')
+    expect(session?.cwd).toBe('/tmp/gemini-proj')
     expect(session?.project).toBe('demo')
     expect(session?.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
     expect(session?.title).toBe('Hello Gemini')
@@ -464,6 +551,7 @@ describe('GitHub Copilot CLI parser', () => {
     })
     const { session } = parseCopilot(payload, 'copilot://s1')
     expect(session?.agent).toBe('copilot')
+    expect(session?.id).toBe('copilot:s1')
     expect(session?.title).toBe('Add a health check')
     expect(session?.project).toBe('shop')
     expect(session?.messages.map((m) => m.role)).toEqual(['user', 'assistant'])

@@ -50,7 +50,7 @@ const EN = {
   shortcuts: 'Shortcuts: / search · j/k navigate · e export · Esc clear',
   emptyTitle: 'Your agent history, in one place.',
   emptyBody:
-    'Claude Code, Codex, Cursor, WorkBuddy, OpenCode, Gemini CLI and other agents each keep their own logs, in their own formats, in their own folders. Agent Archive reads them locally, groups them by project, and makes them searchable — without uploading anything.',
+    'Claude Code, Codex, Grok Build (formerly Cursor), WorkBuddy, OpenCode, Gemini CLI and other agents each keep their own logs, in their own formats, in their own folders. Agent Archive reads them locally, groups them by project, and makes them searchable — without uploading anything.',
   statsSessions: 'sessions',
   statsMessages: 'messages',
   statsCodeBlocks: 'code blocks',
@@ -159,7 +159,7 @@ const ZH: Record<DictKey, string> = {
   shortcuts: '快捷键：/ 搜索 · j/k 上下切换 · e 导出 · Esc 清除',
   emptyTitle: '你的智能体历史，尽在一处。',
   emptyBody:
-    'Claude Code、Codex、Cursor、WorkBuddy、OpenCode、Gemini CLI 等智能体各自保留日志，格式不同、目录不同。Agent Archive 在本地读取它们，按项目归类并支持全文搜索——全程不上传任何内容。',
+    'Claude Code、Codex、Grok Build（原 Cursor）、WorkBuddy、OpenCode、Gemini CLI 等智能体各自保留日志，格式不同、目录不同。Agent Archive 在本地读取它们，按项目归类并支持全文搜索——全程不上传任何内容。',
   statsSessions: '会话',
   statsMessages: '条消息',
   statsCodeBlocks: '代码块',

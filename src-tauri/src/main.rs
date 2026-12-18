@@ -44,7 +44,7 @@ use tauri::RunEvent;
 use tauri::{AppHandle, Manager};
 use walkdir::WalkDir;
 
-const DB_SCHEMA_VERSION: i64 = 1;
+const DB_SCHEMA_VERSION: i64 = 2;
 const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_MESSAGE_CHARS: usize = 16_000;
 
@@ -56,6 +56,8 @@ struct LogFile {
     stamp: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     witness: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    meta_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -166,12 +168,19 @@ fn home_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
+fn grok_home() -> PathBuf {
+    std::env::var_os("GROK_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home_dir().join(".grok"))
+}
+
 fn source_roots() -> Vec<(&'static str, PathBuf)> {
     let home = home_dir();
     let mut roots: Vec<(&'static str, PathBuf)> = vec![
         ("claude-code", home.join(".claude").join("projects")),
         ("codex", home.join(".codex").join("sessions")),
-        ("cursor", home.join(".cursor").join("projects")),
+        ("grok-build", home.join(".cursor").join("projects")),
+        ("grok-build", grok_home().join("sessions")),
         ("antigravity", home.join(".gemini")),
         ("workbuddy", home.join(".workbuddy").join("projects")),
         ("openclaw", home.join(".openclaw").join("agents")),
@@ -231,9 +240,43 @@ fn is_allowed_log(path: &Path) -> bool {
     is_allowed_log_in(&home_dir(), path)
 }
 
+fn is_allowed_grok_log_in(home: &Path, path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if !matches!(
+        name.as_str(),
+        "updates.jsonl" | "chat_history.jsonl" | "summary.json"
+    ) {
+        return false;
+    }
+    if path
+        .components()
+        .any(|c| c.as_os_str().eq_ignore_ascii_case("subagents"))
+    {
+        return false;
+    }
+    let home_grok = normalize_path(&home.join(".grok").join("sessions"));
+    if path.strip_prefix(&home_grok).is_ok() {
+        return true;
+    }
+    if let Some(env_home) = std::env::var_os("GROK_HOME") {
+        let env_root = normalize_path(&PathBuf::from(env_home).join("sessions"));
+        if path.strip_prefix(&env_root).is_ok() {
+            return true;
+        }
+    }
+    false
+}
+
 fn is_allowed_log_in(home: &Path, path: &Path) -> bool {
     let home = normalize_path(home);
     let path = normalize_path(path);
+    if is_allowed_grok_log_in(&home, &path) {
+        return true;
+    }
     let Ok(relative) = path.strip_prefix(&home) else {
         return false;
     };
@@ -679,7 +722,21 @@ fn file_log(agent: &str, path: PathBuf) -> LogFile {
         path: path.to_string_lossy().to_string(),
         stamp: file_stamp(&path),
         witness: None,
+        meta_path: None,
     }
+}
+
+/// Grok Build CLI session files live one level below an encoded-cwd folder;
+/// prefer updates.jsonl and fall back to chat_history.jsonl when needed.
+fn grok_meta_path(path: &Path) -> Option<String> {
+    let name = path.file_name().and_then(|n| n.to_str())?;
+    if !matches!(name, "updates.jsonl" | "chat_history.jsonl") {
+        return None;
+    }
+    let summary = path.parent()?.join("summary.json");
+    summary
+        .is_file()
+        .then(|| summary.to_string_lossy().to_string())
 }
 
 fn list_log_files_blocking() -> Vec<LogFile> {
@@ -714,13 +771,30 @@ fn list_log_files_blocking() -> Vec<LogFile> {
             if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
                 continue;
             }
-            // Codex: only rollout files; Cursor: only agent transcripts.
+            // Codex: only rollout files; Grok Build: desktop transcripts
+            // (formerly Cursor) plus CLI session updates.
             let rel = path.to_string_lossy();
             if agent == "codex" && !rel.contains("rollout-") {
                 continue;
             }
-            if agent == "cursor" && !rel.contains("agent-transcripts") {
-                continue;
+            let mut meta_path: Option<String> = None;
+            if agent == "grok-build" {
+                let fname = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                let is_cli = matches!(fname, "updates.jsonl" | "chat_history.jsonl");
+                if is_cli {
+                    if rel.contains("subagents") {
+                        continue;
+                    }
+                    if fname == "chat_history.jsonl" {
+                        let updates = path.with_file_name("updates.jsonl");
+                        if updates.is_file() {
+                            continue;
+                        }
+                    }
+                    meta_path = grok_meta_path(path);
+                } else if !rel.contains("agent-transcripts") {
+                    continue;
+                }
             }
             // Claude Code writes per-subagent transcripts under
             // <session>/subagents/*.jsonl — internals of a session, not
@@ -754,7 +828,9 @@ fn list_log_files_blocking() -> Vec<LogFile> {
                     continue;
                 }
             }
-            out.push(file_log(agent, path.to_path_buf()));
+            let mut lf = file_log(agent, path.to_path_buf());
+            lf.meta_path = meta_path;
+            out.push(lf);
         }
     }
 
@@ -765,6 +841,7 @@ fn list_log_files_blocking() -> Vec<LogFile> {
             path: format!("opencode://{id}"),
             stamp: format!("v:{updated}"),
             witness: opencode_witness.clone(),
+            meta_path: None,
         });
     }
     for path in list_dsh_files() {
@@ -780,6 +857,7 @@ fn list_log_files_blocking() -> Vec<LogFile> {
             path: format!("copilot://{id}"),
             stamp: format!("v:{updated}"),
             witness: copilot_witness.clone(),
+            meta_path: None,
         });
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));

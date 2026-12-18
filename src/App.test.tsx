@@ -193,7 +193,7 @@ function makeFixtureSessions(): AgentSession[] {
     ),
     makeFixtureSession(
       'cursor-pricing',
-      'cursor',
+      'grok-build',
       'Build the pricing page for the new checkout flow',
       'shop-web',
       '2026-12-06T12:00:00.000Z',
