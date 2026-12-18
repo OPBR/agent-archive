@@ -3,6 +3,7 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, sep } from 'node:path'
 import type { AgentId, AgentSession, ParseResult } from './types'
+import { discoverExtraSources } from './cliExtraSources'
 import { parseClaudeCode } from './parsers/claude'
 import { parseCodex } from './parsers/codex'
 import { parseGrokBuild } from './parsers/grok'
@@ -207,6 +208,12 @@ export async function discoverSessions(home: string = homedir()): Promise<{
       }
     }
   }
+  const extra = await discoverExtraSources(home)
+  sessions.push(...extra.sessions)
+  filesSeen += extra.filesSeen
+  filesParsed += extra.filesParsed
+  skippedLines += extra.skippedLines
+  errors.push(...extra.errors)
   sessions.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   return { sessions, filesSeen, filesParsed, skippedLines, errors }
 }
