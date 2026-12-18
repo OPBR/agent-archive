@@ -1582,67 +1582,71 @@ export default function App() {
                 <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.2" />
               </svg>
             </button>
-            <h2>{selectedSummary ? selectedSummary.title : 'Agent Archive'}</h2>
-            <button
-              type="button"
-              className={`chip viewer-toggle ${viewerFilters.hideTools ? 'active' : ''}`}
-              aria-pressed={viewerFilters.hideTools}
-              title={t('conversationOnlyHint')}
-              onClick={() => setViewerFilters((current) => ({ ...current, hideTools: !current.hideTools }))}
-            >
-              {t('conversationOnly')}
-            </button>
-            <button
-              type="button"
-              className={`chip viewer-toggle ${viewerFilters.hideThinking ? 'active' : ''}`}
-              aria-pressed={viewerFilters.hideThinking}
-              title={t('hideThinkingHint')}
-              onClick={() => setViewerFilters((current) => ({ ...current, hideThinking: !current.hideThinking }))}
-            >
-              {t('hideThinking')}
-            </button>
-            <label className="tool-check">
-              <input type="checkbox" checked={includeTools} onChange={(e) => setIncludeTools(e.target.checked)} />
-              {t('includeTools')}
-            </label>
-            <button
-              className="btn"
-              onClick={() =>
-                setLang((l) => {
-                  const next = l === 'zh' ? 'en' : 'zh'
-                  persistLang(next)
-                  return next
-                })
-              }
-              aria-label={t('languageAria')}
-            >
-              {t('languageButton')}
-            </button>
-            <button className="btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-              {theme === 'dark' ? t('themeLight') : t('themeDark')}
-            </button>
-            <button
-              className="btn"
-              onClick={() => void scanReal(true)}
-              disabled={scanning || !isDesktop()}
-              title={isDesktop() ? undefined : t('webDemo')}
-            >
-              {detectedAgents === null ? t('scan') : t('rescan')}
-            </button>
-            <button
-              className="btn"
-              onClick={() => void exportAll()}
-              disabled={orderedSessions.length === 0 || exportBusy}
-            >
-              {t('exportAll')}
-            </button>
-            <button
-              className="btn primary"
-              onClick={() => selectedSummary && void exportOne(selectedSummary)}
-              disabled={!selectedSummary || exportBusy}
-            >
-              {t('exportOne')}
-            </button>
+            <h2 title={selectedSummary ? selectedSummary.title : 'Agent Archive'}>
+              {selectedSummary ? selectedSummary.title : 'Agent Archive'}
+            </h2>
+            <div className="toolbar-actions">
+              <button
+                type="button"
+                className={`chip viewer-toggle ${viewerFilters.hideTools ? 'active' : ''}`}
+                aria-pressed={viewerFilters.hideTools}
+                title={t('conversationOnlyHint')}
+                onClick={() => setViewerFilters((current) => ({ ...current, hideTools: !current.hideTools }))}
+              >
+                {t('conversationOnly')}
+              </button>
+              <button
+                type="button"
+                className={`chip viewer-toggle ${viewerFilters.hideThinking ? 'active' : ''}`}
+                aria-pressed={viewerFilters.hideThinking}
+                title={t('hideThinkingHint')}
+                onClick={() => setViewerFilters((current) => ({ ...current, hideThinking: !current.hideThinking }))}
+              >
+                {t('hideThinking')}
+              </button>
+              <label className="tool-check">
+                <input type="checkbox" checked={includeTools} onChange={(e) => setIncludeTools(e.target.checked)} />
+                {t('includeTools')}
+              </label>
+              <button
+                className="btn"
+                onClick={() =>
+                  setLang((l) => {
+                    const next = l === 'zh' ? 'en' : 'zh'
+                    persistLang(next)
+                    return next
+                  })
+                }
+                aria-label={t('languageAria')}
+              >
+                {t('languageButton')}
+              </button>
+              <button className="btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+                {theme === 'dark' ? t('themeLight') : t('themeDark')}
+              </button>
+              <button
+                className="btn"
+                onClick={() => void scanReal(true)}
+                disabled={scanning || !isDesktop()}
+                title={isDesktop() ? undefined : t('webDemo')}
+              >
+                {detectedAgents === null ? t('scan') : t('rescan')}
+              </button>
+              <button
+                className="btn"
+                onClick={() => void exportAll()}
+                disabled={orderedSessions.length === 0 || exportBusy}
+              >
+                {t('exportAll')}
+              </button>
+              <button
+                className="btn primary"
+                onClick={() => selectedSummary && void exportOne(selectedSummary)}
+                disabled={!selectedSummary || exportBusy}
+              >
+                {t('exportOne')}
+              </button>
+            </div>
           </div>
 
           {!isDesktop() && <div className="notice">{t('webDemo')}</div>}

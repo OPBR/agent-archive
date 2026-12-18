@@ -498,8 +498,19 @@ mark {
 .toolbar h2 {
   font-size: 15px;
   margin: 0;
-  flex: 1;
-  min-width: 200px;
+  flex: 1 1 220px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+  min-width: 0;
 }
 .toolbar .sidebar-toggle {
   display: inline-flex;
