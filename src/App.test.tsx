@@ -1524,3 +1524,78 @@ describe('collapsible sidebar and dismissible scan notice', () => {
     await waitFor(() => expect(screen.getByText(/Found 1 session/)).toBeTruthy())
   })
 })
+
+describe('about dialog and Star prompt', () => {
+  it('opens from the sidebar footer rather than the home page and links to GitHub', async () => {
+    await renderApp()
+
+    expect(screen.queryByRole('link', { name: 'Star on GitHub' })).toBeNull()
+    expect(screen.queryByText(/please give it a Star on GitHub/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'About' }))
+    const dialog = await screen.findByRole('dialog', { name: 'About Agent Archive' })
+
+    expect(within(dialog).getByText(`Version v${APP_VERSION}`)).toBeTruthy()
+    expect(
+      within(dialog).getByText('Local-first archive for AI coding-agent conversations. No cloud, no telemetry.'),
+    ).toBeTruthy()
+
+    const starLink = within(dialog).getByRole('link', { name: 'Star on GitHub' })
+    expect(starLink.getAttribute('href')).toBe('https://github.com/OPBR/agent-archive')
+    fireEvent.click(starLink)
+    await waitFor(() => expect(mocks.openExternalHref).toHaveBeenCalledWith('https://github.com/OPBR/agent-archive'))
+  })
+
+  it('closes with Escape, the close button, or the backdrop and restores focus', async () => {
+    await renderApp()
+    const aboutButton = screen.getByRole('button', { name: 'About' })
+
+    fireEvent.click(aboutButton)
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(aboutButton)
+
+    fireEvent.click(aboutButton)
+    const dialog = await screen.findByRole('dialog', { name: 'About Agent Archive' })
+    fireEvent.keyDown(window, { key: '/' })
+    expect(document.activeElement).not.toBe(screen.getByRole('textbox', { name: 'Search sessions' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close about dialog' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fireEvent.click(aboutButton)
+    const reopened = await screen.findByRole('dialog', { name: 'About Agent Archive' })
+    fireEvent.click(reopened.parentElement!)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('dismisses the Star bar and remembers the choice', async () => {
+    const { unmount } = await renderApp()
+    fireEvent.click(screen.getByRole('button', { name: 'About' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss Star prompt' }))
+
+    expect(screen.queryByRole('link', { name: 'Star on GitHub' })).toBeNull()
+    expect(localStorage.getItem('aa.aboutStarDismissed')).toBe('true')
+    unmount()
+
+    await renderApp()
+    fireEvent.click(screen.getByRole('button', { name: 'About' }))
+    const dialog = await screen.findByRole('dialog', { name: 'About Agent Archive' })
+    expect(within(dialog).queryByRole('link', { name: 'Star on GitHub' })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: 'Dismiss Star prompt' })).toBeNull()
+  })
+
+  it('shows the localized Chinese copy', async () => {
+    await renderApp()
+    fireEvent.click(screen.getByRole('button', { name: 'Switch language' }))
+    fireEvent.click(screen.getByRole('button', { name: '关于' }))
+
+    const dialog = await screen.findByRole('dialog', { name: '关于 Agent Archive' })
+    expect(within(dialog).getByText(`版本 v${APP_VERSION}`)).toBeTruthy()
+    expect(
+      within(dialog).getByText('如果 Agent Archive 帮到了你，请在 GitHub 点个 Star，这对我们意义重大'),
+    ).toBeTruthy()
+    expect(within(dialog).getByRole('link', { name: '去点 Star' }).getAttribute('href')).toBe(
+      'https://github.com/OPBR/agent-archive',
+    )
+  })
+})

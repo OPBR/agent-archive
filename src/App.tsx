@@ -35,10 +35,12 @@ import { setTrayLocale } from './lib/tray'
 import { isWindowsDesktop } from './lib/window'
 import { isExternalHref, openExternalHref } from './lib/open'
 import { initialSidebarCollapsed, persistSidebarCollapsed } from './lib/sidebarState'
+import { initialAboutStarDismissed, persistAboutStarDismissed } from './lib/aboutState'
 import { copyCommand, currentPlatform, resumeCommand } from './lib/resume'
 import { MCP_CLIENT_IDS, mcpClients } from './lib/mcpClients'
 import { inspectOpenCodeConfig, updateOpenCodeConfig, type OpenCodeVariant } from './lib/openCodeConfig'
 import { inspectMcpServersConfig, updateMcpServersConfig } from './lib/mcpJsonConfig'
+import { AboutDialog } from './components/AboutDialog'
 import { AgentIcon } from './components/AgentIcon'
 import { MessageImages } from './components/MessageImages'
 import { TitleBar } from './components/TitleBar'
@@ -380,6 +382,8 @@ export default function App() {
   const [agentFilter, setAgentFilter] = useState<AgentId | 'all'>('all')
   const [theme, setTheme] = useState<'light' | 'dark'>(initialTheme)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed)
+  const [aboutOpen, setAboutOpen] = useState(false)
+  const [aboutStarDismissed, setAboutStarDismissed] = useState(initialAboutStarDismissed)
   const [includeTools, setIncludeTools] = useState(false)
   const [viewerFilters, setViewerFilters] = useState(initialViewerFilters)
   const [scanStatus, setScanStatus] = useState<ScanStatus>(null)
@@ -403,6 +407,7 @@ export default function App() {
   const [updateFlow, dispatchUpdate] = useReducer(updateFlowReducer, initialUpdateFlow)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const aboutTriggerRef = useRef<HTMLButtonElement>(null)
   const updateDialogRef = useRef<HTMLDivElement>(null)
   const scannedOnce = useRef(false)
   const updateCheckStarted = useRef(false)
@@ -1204,6 +1209,18 @@ export default function App() {
 
   const dialogDismissable = canDismissUpdate(updateFlow.dialog)
 
+  const openAbout = useCallback(() => setAboutOpen(true), [])
+
+  const closeAbout = useCallback(() => {
+    setAboutOpen(false)
+    aboutTriggerRef.current?.focus()
+  }, [])
+
+  const dismissAboutStar = useCallback(() => {
+    setAboutStarDismissed(true)
+    persistAboutStarDismissed(true)
+  }, [])
+
   // Move focus into the update dialog when it opens.
   useEffect(() => {
     if (updateFlow.open) updateDialogRef.current?.focus()
@@ -1219,10 +1236,19 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [updateFlow.open, dialogDismissable, dismissUpdate])
 
+  useEffect(() => {
+    if (!aboutOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeAbout()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [aboutOpen, closeAbout])
+
   // Keyboard: / focuses search, j/k moves selection, Esc clears, e exports.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (updateFlow.open) return
+      if (updateFlow.open || aboutOpen) return
       const target = e.target as HTMLElement
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
         if (e.key === 'Escape') searchRef.current?.blur()
@@ -1247,7 +1273,7 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [filtered, selectedId, selectedSummary, exportOne, selectSession, updateFlow.open])
+  }, [filtered, selectedId, selectedSummary, exportOne, selectSession, updateFlow.open, aboutOpen])
 
   // The conversation may still be loading when a search hit is opened; retry
   // for a few frames until the target message is in the DOM. Skip while the
@@ -1542,6 +1568,9 @@ export default function App() {
                 title={isDesktop() ? undefined : t('mcpDesktopOnly')}
               >
                 {t('connectAgents')}
+              </button>
+              <button type="button" ref={aboutTriggerRef} className="linklike" onClick={openAbout}>
+                {t('about')}
               </button>
             </div>
             {updateFlow.hint && (
@@ -1870,6 +1899,10 @@ export default function App() {
               </div>
             </div>
           </div>
+        )}
+
+        {aboutOpen && (
+          <AboutDialog t={t} starDismissed={aboutStarDismissed} onDismissStar={dismissAboutStar} onClose={closeAbout} />
         )}
 
         {updateFlow.open && (
