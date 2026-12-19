@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-19
+
+### Added
+
+- **About dialog and GitHub Star prompt.** A new **About** entry in the sidebar
+  footer opens an About Agent Archive dialog with the current version,
+  documentation and feedback links, plus a dismissible GitHub Star prompt.
+  Dismissing the prompt is remembered locally (`aa.aboutStarDismissed`). The
+  dialog is available in English and Simplified Chinese, closes with Escape or
+  the backdrop, and makes no network requests unless the user opens a link.
+
 ## [0.3.1] - 2026-12-18
 
 ### Added
@@ -386,7 +397,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/OPBR/agent-archive/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/OPBR/agent-archive/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/OPBR/agent-archive/compare/v0.2.5...v0.3.0
 [0.2.5]: https://github.com/OPBR/agent-archive/compare/v0.2.4...v0.2.5

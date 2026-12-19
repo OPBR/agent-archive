@@ -31,6 +31,7 @@ export const ROUTE_PAIRS = [
   ['releases/v0.2.5', 'zh/releases/v0.2.5'],
   ['releases/v0.3.0', 'zh/releases/v0.3.0'],
   ['releases/v0.3.1', 'zh/releases/v0.3.1'],
+  ['releases/v0.3.2', 'zh/releases/v0.3.2'],
 ] as const
 
 const ENGLISH_HOME = '/'

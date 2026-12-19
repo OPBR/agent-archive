@@ -10,7 +10,7 @@ Cloudflare mirror are byte-for-byte copies of the GitHub release assets. The
 mirror is provided for faster and more reliable access; GitHub Releases remains
 the fallback.
 
-The current release is **v0.3.1**. Builds are unsigned, so Windows SmartScreen
+The current release is **v0.3.2**. Builds are unsigned, so Windows SmartScreen
 and macOS Gatekeeper will warn on first launch. If macOS reports that Agent
 Archive is damaged, move the app to `/Applications` and clear its quarantine
 flag with `xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"`;
@@ -39,11 +39,11 @@ You can also let a coding agent install and connect Agent Archive with the
 
 | Platform | Cloudflare mirror | GitHub fallback |
 |---|---|---|
-| Windows x64 | [Setup `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.3.1) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.3.1) | [v0.3.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.3.1) |
-| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.3.1) | [v0.3.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.3.1) |
-| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.3.1) | [v0.3.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.3.1) |
-| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.3.1) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.3.1) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.3.1) | [v0.3.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.3.1) |
-| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.3.1) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.3.1) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.3.1) | [v0.3.1 release](https://github.com/OPBR/agent-archive/releases/tag/v0.3.1) |
+| Windows x64 | [Setup `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.3.2) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.3.2) | [v0.3.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.3.2) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.3.2) | [v0.3.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.3.2) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.3.2) | [v0.3.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.3.2) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.3.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.3.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.3.2) | [v0.3.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.3.2) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.3.2) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.3.2) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.3.2) | [v0.3.2 release](https://github.com/OPBR/agent-archive/releases/tag/v0.3.2) |
 
 Release assets also include `agent-archive-<version>-windows-x64-portable.zip`,
 standalone `aa` CLI binaries for Windows, macOS and Linux, and
