@@ -10,7 +10,7 @@ Requirements: Node.js 22.12+, pnpm 12+, and Rust stable for the desktop app.
 
 ```bash
 pnpm install          # also installs the lefthook Git hooks
-pnpm dev              # browser demo with sample data
+pnpm dev              # offline browser demo (empty state; no local files)
 pnpm tauri:dev        # desktop app against real local logs
 ```
 
@@ -43,7 +43,7 @@ cargo clippy --all-targets -- -D warnings
 - Prefer small, reviewable commits. Squash noise, not meaning.
 - Fill in the PR template, including the privacy checklist.
 - Link the issue the PR closes.
-- UI screenshots must use the built-in sample data, never real sessions.
+- UI screenshots and demo media must use synthetic fixture data only, never real sessions.
 
 ## Commit messages
 
@@ -135,8 +135,9 @@ structural skeleton and replace every value.
   `docs/zh/`; keep its links working when pages move.
 - Put user-facing documentation in `docs/guide/`; maintainer notes such as
   `docs/RELEASING.md` stay out of the published site via `srcExclude`.
-- Screenshots must use the built-in sample data. The current screenshot is
-  `docs/assets/screenshot.png`.
+- Screenshots and demo media must use synthetic fixture data, never real sessions.
+  The current assets are `docs/assets/screenshot.png`, `docs/assets/demo.gif`
+  and the localized variants in `docs/assets/` and `docs/public/`.
 - Run `pnpm docs:build` before pushing; VitePress fails on broken internal
   links.
 

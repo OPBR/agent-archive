@@ -24,7 +24,7 @@ hero:
 features:
   - icon: 🗂️
     title: Twelve agents, one timeline
-    details: Sessions from Claude Code, Codex, Cursor, WorkBuddy, OpenCode, Gemini CLI, GitHub Copilot CLI and five more supported agents, grouped by project with a badge on every conversation.
+    details: Sessions from Claude Code, Codex, Grok Build (formerly Cursor), WorkBuddy, OpenCode, Gemini CLI, GitHub Copilot CLI and five more supported agents, grouped by project with a badge on every conversation.
   - icon: 🔍
     title: Search that keeps up
     details: Full-text search across prompts, replies, tool names and tool inputs, with highlighted snippets and jump-to-message.
@@ -65,7 +65,7 @@ You can also let your coding agent install and connect everything with the
 
 ## See it in action
 
-![Agent Archive interface preview](./assets/screenshot.png)
+![Agent Archive demo: unified timeline, search, conversation view and MCP connection](./assets/demo.gif)
 
 ## Built for local-first work
 
@@ -85,7 +85,7 @@ You can also let your coding agent install and connect everything with the
 |---|---|---|
 | Claude Code | `~/.claude/projects/**/*.jsonl` | Text, tool use/results, thinking and AI titles |
 | Codex | `~/.codex/sessions/**/rollout-*.jsonl` | Session metadata, messages, function calls and reasoning |
-| Cursor | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` | JSONL transcripts only |
+| Grok Build (formerly Cursor) | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` (desktop) and `~/.grok/sessions/*/*/updates.jsonl` (CLI) | Desktop JSONL transcripts; `state.vscdb` is not read |
 | Antigravity | `~/.gemini/**/*.jsonl` | Best effort; Gemini chat files are handled separately |
 | WorkBuddy | `~/.workbuddy/projects/**/*.jsonl` | Shared with `~/.workbuddy-*` installs |
 | CodeBuddy | `~/.codebuddy/projects/**/*.jsonl` | Same transcript format as WorkBuddy |

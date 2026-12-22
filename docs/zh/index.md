@@ -24,7 +24,7 @@ hero:
 features:
   - icon: 🗂️
     title: 十二种智能体，一条时间线
-    details: Claude Code、Codex、Cursor、WorkBuddy、OpenCode、Gemini CLI、GitHub Copilot CLI 等十二种受支持智能体的会话按项目归组，每条都标注来源。
+    details: Claude Code、Codex、Grok Build（原 Cursor）、WorkBuddy、OpenCode、Gemini CLI、GitHub Copilot CLI 等十二种受支持智能体的会话按项目归组，每条都标注来源。
   - icon: 🔍
     title: 快速全文搜索
     details: 覆盖提问、回复、工具名称与工具入参，支持高亮片段和跳转到对应消息。
@@ -63,7 +63,7 @@ Linux 安装包和直接下载见[下载页](/zh/download)。也可以让编程�
 
 ## 界面预览
 
-![Agent Archive 界面预览](../assets/screenshot.png)
+![Agent Archive 中文界面预览](../assets/screenshot.zh-CN.png)
 
 ## 为本地工作流而设计
 

@@ -3,9 +3,10 @@
 **本地优先、开源的人工智能编程助手会话归档工具。**
 
 每个 AI 编程智能体都把历史记录保存在自己的文件夹里，使用各自未公开的格式：
-Claude Code、Codex、Cursor、WorkBuddy、OpenCode、Gemini CLI……彼此分散。
-Agent Archive 在本地读取这些记录，按项目分组，并让它们可以统一检索——不需要
-云端、不上报遥测、不需要 API Key，也绝不会修改原始日志。
+Claude Code、Codex、Grok Build（原 Cursor）、WorkBuddy、OpenCode、Kimi Code、
+Gemini CLI、GitHub Copilot CLI……彼此分散。Agent Archive 在本地读取 12 种智能体的
+会话记录，按项目分组，并让它们可以统一检索——不需要云端、不上报遥测、不需要
+API Key，也绝不会修改原始日志。
 
 [English](README.md) · [文档站](https://archive.opbr.xyz/zh/) · [发布版本](https://github.com/OPBR/agent-archive/releases)
 
@@ -15,7 +16,20 @@ Agent Archive 在本地读取这些记录，按项目分组，并让它们可以
 [![License](https://img.shields.io/github/license/OPBR/agent-archive)](LICENSE)
 ![平台](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
-![Agent Archive 界面预览](docs/assets/screenshot.png)
+![Agent Archive 演示：统一时间线、全文搜索、会话视图与 MCP 连接](docs/assets/demo.gif)
+
+## 为什么选择 Agent Archive
+
+- **十二种智能体，一条时间线。** Claude Code、Codex、Grok Build（原 Cursor）、
+  Antigravity、WorkBuddy、CodeBuddy、OpenCode、OpenClaw、DeepSeek Harness、
+  Kimi Code、Gemini CLI 与 GitHub Copilot CLI 的会话按项目归组，每条都带来源标签。
+- **本地优先、只读访问。** 日志在本机解析，索引保存在本地 SQLite FTS5 缓存中；
+  源文件不会被写入，任何内容都不会上传。
+- **让当前 Agent 用上过去的历史。** 本地只读 MCP 服务通过 stdio 为 Claude Code、
+  Codex、Grok Build、OpenCode、Kimi Code、Gemini CLI、GitHub Copilot CLI 等客户端
+  提供会话搜索。
+- **导出由你保管。** 单个会话或整个归档都能导出为干净的 Markdown，可选择是否包含
+  工具调用。
 
 ## 安装
 
@@ -66,6 +80,19 @@ macOS 提示应用已损坏，请执行
 `xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"` 清除隔离
 属性；详见[安装指南](https://archive.opbr.xyz/zh/guide/getting-started)。代码
 签名与公证已在计划中。
+
+## 连接 Agent（MCP）
+
+在桌面端侧栏点击 **连接 Agent**，可一键把 Agent Archive 接入 Claude Code、Codex、
+Grok Build、OpenCode、Kimi Code、Gemini CLI、GitHub Copilot CLI 以及其他 MCP
+客户端。应用会先写入 `.bak` 备份，并且只更新 `agent-archive` 这一项；也可以手动
+复制命令或配置。服务通过 stdio 在本地运行——不开放端口、不上传、不写入源日志：
+
+```bash
+aa mcp
+```
+
+详见 [MCP 与 resume 指南](https://archive.opbr.xyz/zh/guide/mcp)。
 
 ## 更新
 
@@ -211,6 +238,12 @@ Git 钩子（lefthook + commitlint）会随 `pnpm install` 自动安装。
   见[许可证与可持续策略](https://archive.opbr.xyz/BUSINESS)。
 
 完整状态和已考虑但未排期的项目见[路线图](https://archive.opbr.xyz/zh/guide/roadmap)。
+
+## 支持项目
+
+如果 Agent Archive 帮你省下了时间，欢迎在 GitHub 上点一个
+[Star](https://github.com/OPBR/agent-archive)，让更多开发者发现它。反馈、解析器
+夹具和 PR 都欢迎提交到 [Issues](https://github.com/OPBR/agent-archive/issues)。
 
 ## 许可证
 

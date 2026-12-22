@@ -19,5 +19,5 @@ Closes #
 ## Privacy
 
 - [ ] No real agent logs, prompts, API keys, tokens, or personal paths are included
-- [ ] UI screenshots use the built-in sample data only
+- [ ] UI screenshots and demo media use synthetic fixture data only
 - [ ] New parser fixtures are synthetic or fully redacted (see `docs/DATA_FORMATS.md`)

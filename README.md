@@ -3,11 +3,11 @@
 **Local-first, open-source archive for AI coding-agent conversations.**
 
 Every AI coding agent keeps its own history, in its own undocumented format,
-in its own folder — and it is scattered across Claude Code, Codex, Cursor,
-WorkBuddy, OpenCode, Gemini CLI and more. Agent Archive reads
-them locally, groups them by project, and makes them searchable — in one
-timeline, with no cloud, no telemetry, no API keys, and no writes to your
-original logs.
+in its own folder — and it is scattered across Claude Code, Codex, Grok Build
+(formerly Cursor), WorkBuddy, OpenCode, Kimi Code, Gemini CLI, GitHub Copilot
+CLI and more. Agent Archive reads twelve agents locally, groups them by
+project, and makes them searchable — in one timeline, with no cloud, no
+telemetry, no API keys, and no writes to your original logs.
 
 [中文说明](README.zh-CN.md) · [Documentation](https://archive.opbr.xyz) · [Releases](https://github.com/OPBR/agent-archive/releases)
 
@@ -17,7 +17,22 @@ original logs.
 [![License](https://img.shields.io/github/license/OPBR/agent-archive)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
-![Agent Archive interface preview](docs/assets/screenshot.png)
+![Agent Archive demo: one timeline, instant search, conversation view and MCP connection](docs/assets/demo.gif)
+
+## Why Agent Archive
+
+- **Twelve agents, one timeline.** Sessions from Claude Code, Codex, Grok Build
+  (formerly Cursor), Antigravity, WorkBuddy, CodeBuddy, OpenCode, OpenClaw,
+  DeepSeek Harness, Kimi Code, Gemini CLI and GitHub Copilot CLI stay in one
+  project-grouped list with an agent badge on every session.
+- **Local-first and read-only.** Logs are parsed on your machine and indexed in
+  a local SQLite FTS5 cache. Source files are never written to, and nothing is
+  uploaded.
+- **Your past sessions, available to your current agent.** The local read-only
+  MCP server lets Claude Code, Codex, Grok Build, OpenCode, Kimi Code, Gemini
+  CLI, GitHub Copilot CLI and other clients search your archive over stdio.
+- **Yours to keep.** Export one session or the whole archive to clean Markdown
+  files, with or without tool calls.
 
 ## Install
 
@@ -70,6 +85,20 @@ right-click **Open** on macOS. If macOS says the app is damaged, clear the
 quarantine flag with `xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"`;
 see the [install guide](https://archive.opbr.xyz/guide/getting-started). Signing
 and notarization are planned.
+
+## Connect your agent (MCP)
+
+Open **Connect agents** in the desktop sidebar to add Agent Archive to Claude
+Code, Codex, Grok Build, OpenCode, Kimi Code, Gemini CLI, GitHub Copilot CLI
+and other MCP clients. The app writes a `.bak` backup first and updates only
+the `agent-archive` entry; you can also copy the command or config manually.
+The server runs locally over stdio — no port, no upload, no source-log writes:
+
+```bash
+aa mcp
+```
+
+See the [MCP and resume guide](https://archive.opbr.xyz/guide/mcp).
 
 ## Updating
 
@@ -223,8 +252,8 @@ Hooks (lefthook + commitlint) are installed by `pnpm install`.
 - Search filters by agent, project and date range, plus in-session search.
 - OS code signing: Windows installer signing, and macOS signing plus
   notarization.
-- A local, read-only, opt-in MCP server (`aa mcp`) over stdio so a running
-  agent can query past sessions.
+- One-click **Connect agents** wiring and MCP coverage for more clients; the
+  local read-only `aa mcp` server is already available.
 
 **Later**
 
@@ -236,6 +265,12 @@ Hooks (lefthook + commitlint) are installed by `pnpm install`.
 
 See the [full roadmap](https://archive.opbr.xyz/guide/roadmap) for current
 status and items that are considered but not scheduled.
+
+## Support the project
+
+If Agent Archive saves you time, a [GitHub Star](https://github.com/OPBR/agent-archive)
+helps other developers find it. Feedback, parser fixtures and pull requests
+are welcome in [Issues](https://github.com/OPBR/agent-archive/issues).
 
 ## License
 

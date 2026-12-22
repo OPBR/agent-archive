@@ -9,6 +9,7 @@ export interface SeoInput {
   siteUrl: string
   siteName: string
   image: string
+  imageZh?: string
   docsRoot: string
 }
 
@@ -130,23 +131,26 @@ export function howToJsonLd(markdown: string, url: string, name: string, lang: s
 }
 
 export function buildPageSeo(input: SeoInput): HeadTag[] {
-  const { relativePath, title, description, siteUrl, siteName, image, docsRoot } = input
+  const { relativePath, title, description, siteUrl, siteName, image, imageZh, docsRoot } = input
   const source = routeSource(relativePath)
   const isZh = source === 'zh' || source.startsWith('zh/')
   const lang = isZh ? 'zh-CN' : 'en-US'
   const canonical = canonicalUrl(siteUrl, relativePath)
+  const pageImage = isZh && imageZh ? imageZh : image
   const tags: HeadTag[] = [
     { tag: 'link', attrs: { rel: 'canonical', href: canonical } },
     { tag: 'meta', attrs: { property: 'og:title', content: `${title} | ${siteName}` } },
     { tag: 'meta', attrs: { property: 'og:description', content: description } },
     { tag: 'meta', attrs: { property: 'og:url', content: canonical } },
     { tag: 'meta', attrs: { property: 'og:locale', content: isZh ? 'zh_CN' : 'en_US' } },
-    { tag: 'meta', attrs: { property: 'og:image', content: image } },
+    { tag: 'meta', attrs: { property: 'og:image', content: pageImage } },
+    { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
+    { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
     { tag: 'meta', attrs: { property: 'og:site_name', content: siteName } },
     { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
     { tag: 'meta', attrs: { name: 'twitter:title', content: `${title} | ${siteName}` } },
     { tag: 'meta', attrs: { name: 'twitter:description', content: description } },
-    { tag: 'meta', attrs: { name: 'twitter:image', content: image } },
+    { tag: 'meta', attrs: { name: 'twitter:image', content: pageImage } },
   ]
   const alternates = alternateUrls(siteUrl, relativePath)
   if (alternates) {

@@ -67,7 +67,7 @@ body:
     id: logs
     attributes:
       label: Relevant logs or screenshots
-      description: Redact paths, titles and message content before pasting. Screenshots must use sample data.
+      description: Redact paths, titles and message content before pasting. Screenshots must use synthetic demo data.
   - type: checkboxes
     id: privacy
     attributes:

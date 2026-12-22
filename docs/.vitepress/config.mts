@@ -9,7 +9,8 @@ const siteUrl = process.env.DOCS_SITE_URL || 'https://archive.opbr.xyz'
 const siteName = 'Agent Archive'
 const description =
   'Local-first, open-source archive for AI coding-agent conversations. Search, resume and export Claude Code, Codex, Grok Build (formerly Cursor), OpenCode and other agent sessions without cloud, telemetry or writes to source logs.'
-const ogImage = `${githubUrl}/raw/main/docs/assets/screenshot.png`
+const ogImage = `${siteUrl}/og-card.png`
+const ogImageZh = `${siteUrl}/og-card-zh.png`
 const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string }
 const docsRoot = fileURLToPath(new URL('..', import.meta.url))
 const softwareJsonLd = JSON.stringify({
@@ -104,9 +105,6 @@ export default defineConfig({
     ['meta', { name: 'theme-color', content: '#5B5BD6' }],
     ['meta', { name: 'msvalidate.01', content: 'D6A99E57FA34FB57CC3FD6958575A610' }],
     ['meta', { property: 'og:type', content: 'website' }],
-    ['meta', { property: 'og:image', content: ogImage }],
-    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
-    ['meta', { name: 'twitter:image', content: ogImage }],
     ['link', { rel: 'alternate', type: 'text/markdown', href: '/llms.txt', title: 'LLM-friendly docs' }],
     ['script', { type: 'application/ld+json' }, softwareJsonLd],
   ],
@@ -120,6 +118,7 @@ export default defineConfig({
       siteUrl,
       siteName,
       image: ogImage,
+      imageZh: ogImageZh,
       docsRoot,
     }).map((tag) => [tag.tag, tag.attrs, tag.children ?? ''])
   },
