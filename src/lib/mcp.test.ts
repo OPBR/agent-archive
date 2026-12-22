@@ -110,6 +110,28 @@ describe('MCP tools', () => {
     expect(searchArchive(sessions, { query: 'zzz-nothing' }).results).toEqual([])
   })
 
+  it('folds Vietnamese diacritics in MCP search results', () => {
+    const sessions = [
+      session({
+        id: 'vi',
+        messages: [
+          {
+            id: 'v1',
+            role: 'user',
+            text: 'Quyết định về bảo mật và đồng tiền ở Đà Nẵng, rồi kiểm tra checkout endpoint.',
+            codeBlocks: [],
+          },
+        ],
+      }),
+    ]
+    const result = searchArchive(sessions, { query: 'dinh bao mat dong tien da nang' })
+    expect(result.results).toHaveLength(1)
+    expect(result.results[0]?.snippet).toContain('định')
+    expect(result.results[0]?.snippet).toContain('bảo mật')
+    expect(result.results[0]?.snippet).not.toContain('<mark>')
+    expect(searchArchive(sessions, { query: 'checkout' }).results).toHaveLength(1)
+  })
+
   it('reads a session with bounded, optional tool content', () => {
     const s = session()
     const plain = getArchiveSession([s], { session_id: 's1' })

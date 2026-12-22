@@ -45,7 +45,7 @@ use tauri::RunEvent;
 use tauri::{AppHandle, Manager};
 use walkdir::WalkDir;
 
-const DB_SCHEMA_VERSION: i64 = 2;
+const DB_SCHEMA_VERSION: i64 = 3;
 const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_MESSAGE_CHARS: usize = 16_000;
 
@@ -971,27 +971,28 @@ fn create_schema(conn: &Connection) -> Result<(), String> {
             message_id    TEXT NOT NULL,
             message_index INTEGER NOT NULL,
             role          TEXT NOT NULL,
-            text          TEXT NOT NULL
+            text          TEXT NOT NULL,
+            search_text   TEXT NOT NULL
          );
          CREATE INDEX IF NOT EXISTS idx_messages_source  ON messages(source_key);
          CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id);
          CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
-            text,
+            search_text,
             content='messages',
             content_rowid='rowid',
             tokenize='unicode61 remove_diacritics 2'
          );
          CREATE TRIGGER IF NOT EXISTS messages_ai AFTER INSERT ON messages BEGIN
-            INSERT INTO messages_fts(rowid, text) VALUES (new.rowid, new.text);
+            INSERT INTO messages_fts(rowid, search_text) VALUES (new.rowid, new.search_text);
          END;
          CREATE TRIGGER IF NOT EXISTS messages_ad AFTER DELETE ON messages BEGIN
-            INSERT INTO messages_fts(messages_fts, rowid, text)
-            VALUES ('delete', old.rowid, old.text);
+            INSERT INTO messages_fts(messages_fts, rowid, search_text)
+            VALUES ('delete', old.rowid, old.search_text);
          END;
          CREATE TRIGGER IF NOT EXISTS messages_au AFTER UPDATE ON messages BEGIN
-            INSERT INTO messages_fts(messages_fts, rowid, text)
-            VALUES ('delete', old.rowid, old.text);
-            INSERT INTO messages_fts(rowid, text) VALUES (new.rowid, new.text);
+            INSERT INTO messages_fts(messages_fts, rowid, search_text)
+            VALUES ('delete', old.rowid, old.search_text);
+            INSERT INTO messages_fts(rowid, search_text) VALUES (new.rowid, new.search_text);
          END;",
     )
     .map_err(|e| e.to_string())
@@ -1067,8 +1068,8 @@ fn cache_sessions_in(conn: &mut Connection, writes: &[CacheWrite]) -> Result<usi
     let mut message_stmt = tx
         .prepare(
             "INSERT INTO messages
-               (source_key, session_id, message_id, message_index, role, text)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+               (source_key, session_id, message_id, message_index, role, text, search_text)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         )
         .map_err(|e| e.to_string())?;
     let mut insert_count = 0usize;
@@ -1127,6 +1128,7 @@ fn cache_sessions_in(conn: &mut Connection, writes: &[CacheWrite]) -> Result<usi
 
         let title = normalize_search_text(&truncate_chars(&session.title, 240));
         if !title.trim().is_empty() {
+            let title_search = fold_search_text(&title);
             message_stmt
                 .execute(params![
                     write.source_key,
@@ -1134,7 +1136,8 @@ fn cache_sessions_in(conn: &mut Connection, writes: &[CacheWrite]) -> Result<usi
                     "",
                     -1_i64,
                     "title",
-                    title
+                    title,
+                    title_search
                 ])
                 .map_err(|e| e.to_string())?;
             insert_count += 1;
@@ -1144,6 +1147,7 @@ fn cache_sessions_in(conn: &mut Connection, writes: &[CacheWrite]) -> Result<usi
             if text.trim().is_empty() {
                 continue;
             }
+            let search_text = fold_search_text(&text);
             message_stmt
                 .execute(params![
                     write.source_key,
@@ -1151,7 +1155,8 @@ fn cache_sessions_in(conn: &mut Connection, writes: &[CacheWrite]) -> Result<usi
                     message.message_id,
                     message.message_index,
                     message.role,
-                    text
+                    text,
+                    search_text
                 ])
                 .map_err(|e| e.to_string())?;
             insert_count += 1;
@@ -1273,6 +1278,57 @@ fn normalize_search_text(value: &str) -> String {
     out
 }
 
+/// Lowercase Latin letters with diacritics, including Vietnamese vowels and
+/// đ/Đ (which unicode61 does not fold to d). Non-Latin text is untouched.
+fn fold_latin_char(c: char) -> char {
+    match c {
+        'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'â' | 'ầ' | 'ấ' | 'ẩ'
+        | 'ẫ' | 'ậ' | 'ä' | 'å' | 'ā' => 'a',
+        'ç' | 'ć' | 'č' | 'ĉ' | 'ċ' => 'c',
+        'đ' | 'ð' | 'ď' => 'd',
+        'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' | 'ë' | 'ē' | 'ĕ' | 'ė'
+        | 'ę' | 'ě' => 'e',
+        'ğ' | 'ĝ' | 'ġ' | 'ģ' => 'g',
+        'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' | 'î' | 'ï' | 'ī' | 'ĭ' | 'į' => 'i',
+        'ł' | 'ĺ' | 'ļ' | 'ľ' => 'l',
+        'ñ' | 'ń' | 'ņ' | 'ň' => 'n',
+        'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ờ' | 'ớ' | 'ở'
+        | 'ỡ' | 'ợ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => 'o',
+        'ŕ' | 'ŗ' | 'ř' => 'r',
+        'ś' | 'ŝ' | 'ş' | 'š' => 's',
+        'ţ' | 'ť' | 'ŧ' => 't',
+        'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' | 'û' | 'ü' | 'ū' | 'ŭ'
+        | 'ů' | 'ű' | 'ų' => 'u',
+        'ý' | 'ÿ' | 'ỳ' | 'ỷ' | 'ỹ' | 'ỵ' => 'y',
+        'ź' | 'ż' | 'ž' => 'z',
+        _ => c,
+    }
+}
+
+/// Fold text while keeping a map back to original char indexes so snippets
+/// can quote the original accented text.
+fn fold_chars(value: &str) -> (Vec<char>, Vec<usize>, Vec<usize>) {
+    let original: Vec<char> = value.chars().collect();
+    let mut folded = Vec::with_capacity(original.len());
+    let mut starts = Vec::with_capacity(original.len());
+    let mut ends = Vec::with_capacity(original.len());
+    for (index, &c) in original.iter().enumerate() {
+        for lower in c.to_lowercase() {
+            if ('\u{0300}'..='\u{036f}').contains(&lower) {
+                continue;
+            }
+            folded.push(fold_latin_char(lower));
+            starts.push(index);
+            ends.push(index + 1);
+        }
+    }
+    (folded, starts, ends)
+}
+
+fn fold_search_text(value: &str) -> String {
+    fold_chars(value).0.into_iter().collect()
+}
+
 /// Quote every user term and add a prefix wildcard. FTS5 treats the quoted
 /// text as literal, so operators or quotes in the query cannot break it.
 fn build_fts_query(query: &str) -> Option<String> {
@@ -1282,7 +1338,7 @@ fn build_fts_query(query: &str) -> Option<String> {
             .chars()
             .filter(|c| *c != '"' && !c.is_control())
             .collect();
-        let normalized = normalize_search_text(cleaned.trim());
+        let normalized = fold_search_text(&normalize_search_text(cleaned.trim()));
         let trimmed = normalized.trim_matches('\u{200B}').trim();
         if trimmed.is_empty() {
             continue;
@@ -1315,6 +1371,86 @@ fn render_snippet(raw: &str) -> String {
     out
 }
 
+/// Build a highlighted excerpt from the original display text, matching with
+/// the same folded terms as the FTS query.
+fn build_snippet(display: &str, query: &str) -> String {
+    let original: Vec<char> = display.chars().collect();
+    let (folded, starts, ends) = fold_chars(display);
+    let terms: Vec<Vec<char>> = query
+        .split_whitespace()
+        .map(|raw| {
+            let cleaned: String = raw
+                .chars()
+                .filter(|c| *c != '"' && !c.is_control())
+                .collect();
+            fold_search_text(&normalize_search_text(cleaned.trim()))
+        })
+        .map(|term| term.chars().collect::<Vec<char>>())
+        .filter(|term| !term.is_empty())
+        .collect();
+
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    for term in &terms {
+        if term.len() > folded.len() {
+            continue;
+        }
+        let mut i = 0;
+        while i + term.len() <= folded.len() && ranges.len() < 500 {
+            if folded[i..i + term.len()] == term[..] {
+                let start = starts[i];
+                let end = ends[i + term.len() - 1];
+                ranges.push((start, end));
+                i += term.len();
+            } else {
+                i += 1;
+            }
+        }
+    }
+    ranges.sort();
+    ranges.dedup();
+    ranges.sort_by_key(|range| (range.0, std::cmp::Reverse(range.1)));
+    let mut merged: Vec<(usize, usize)> = Vec::new();
+    for (start, end) in ranges {
+        if let Some(last) = merged.last_mut() {
+            if start < last.1 {
+                last.1 = last.1.max(end);
+                continue;
+            }
+        }
+        merged.push((start, end));
+    }
+
+    let radius = 80usize;
+    let first = merged.first().map(|range| range.0).unwrap_or(0);
+    let start = first.saturating_sub(radius);
+    let end = (first + radius * 2).min(original.len());
+    let mut raw = String::new();
+    if start > 0 {
+        raw.push('…');
+    }
+    let mut cursor = start;
+    for &(range_start, range_end) in &merged {
+        if range_end <= start || range_start >= end {
+            continue;
+        }
+        let from = range_start.max(start).max(cursor);
+        let to = range_end.min(end);
+        if to <= from {
+            continue;
+        }
+        raw.extend(&original[cursor..from]);
+        raw.push('\u{1f}');
+        raw.extend(&original[from..to]);
+        raw.push('\u{1e}');
+        cursor = to;
+    }
+    raw.extend(&original[cursor..end]);
+    if end < original.len() {
+        raw.push('…');
+    }
+    render_snippet(&raw)
+}
+
 fn search_messages_in(
     conn: &Connection,
     query: &str,
@@ -1328,24 +1464,25 @@ fn search_messages_in(
         .prepare(
             "SELECT m.session_id, m.message_id, m.message_index,
                     bm25(messages_fts) AS score,
-                    snippet(messages_fts, 0, ?2, ?3, '…', 48) AS snip,
+                    m.text,
                     COALESCE(s.title, ''), COALESCE(s.agent, '')
              FROM messages_fts
              JOIN messages m ON m.rowid = messages_fts.rowid
              LEFT JOIN session_cache s ON s.session_id = m.session_id
              WHERE messages_fts MATCH ?1
              ORDER BY bm25(messages_fts) + CASE m.role WHEN 'user' THEN -0.75 ELSE 0 END
-             LIMIT ?4",
+             LIMIT ?2",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
-        .query_map(params![fts_query, "\u{1f}", "\u{1e}", limit], |row| {
+        .query_map(params![fts_query, limit], |row| {
+            let display: String = row.get(4)?;
             Ok(MessageHit {
                 session_id: row.get(0)?,
                 message_id: row.get(1)?,
                 message_index: row.get(2)?,
                 score: row.get(3)?,
-                snippet: render_snippet(&row.get::<_, String>(4)?),
+                snippet: build_snippet(&display, query),
                 title: row.get(5)?,
                 agent: row.get(6)?,
             })
@@ -2435,7 +2572,7 @@ mod tests {
     fn builds_safe_prefix_queries() {
         assert_eq!(
             build_fts_query("openCode").as_deref(),
-            Some("\"open\u{200B}Code\"*")
+            Some("\"open\u{200B}code\"*")
         );
         assert_eq!(
             build_fts_query("auth 我的").as_deref(),
@@ -2445,7 +2582,15 @@ mod tests {
         // User OR/AND are treated as literal terms, not FTS operators.
         assert_eq!(
             build_fts_query("foo OR bar").as_deref(),
-            Some("\"foo\"* OR \"OR\"* OR \"bar\"*")
+            Some("\"foo\"* OR \"or\"* OR \"bar\"*")
+        );
+    }
+
+    #[test]
+    fn folds_vietnamese_diacritics_and_d_stroke() {
+        assert_eq!(
+            fold_search_text("Quyết định ở Đà Nẵng"),
+            "quyet dinh o da nang"
         );
     }
 
@@ -2470,6 +2615,59 @@ mod tests {
         let title_hit = search_messages_in(&conn, "会话", None).unwrap();
         assert!(title_hit.iter().any(|h| h.message_index == -1));
         assert!(title_hit.iter().all(|h| !h.snippet.contains('\u{200B}')));
+    }
+
+    #[test]
+    fn fts_roundtrip_folds_vietnamese_diacritics_and_keeps_display_accents() {
+        let mut conn = memory_db();
+        let write = write_for(
+            "s-vi",
+            "s-vi",
+            "Quyết định bảo mật",
+            &[(
+                "m1",
+                0,
+                "user",
+                "Quyết định về bảo mật và đồng tiền ở Đà Nẵng, rồi kiểm tra checkout endpoint.",
+            )],
+        );
+        assert!(cache_sessions_in(&mut conn, &[write]).unwrap() >= 2);
+
+        for query in [
+            "quyet",
+            "quyết",
+            "dinh",
+            "định",
+            "bao mat",
+            "dong tien",
+            "da nang",
+            "checkout",
+        ] {
+            let hits = search_messages_in(&conn, query, None).unwrap();
+            assert!(!hits.is_empty(), "query {query} should match");
+        }
+        let hit = search_messages_in(&conn, "dinh", None)
+            .unwrap()
+            .into_iter()
+            .find(|hit| hit.message_index == 0)
+            .unwrap();
+        assert!(
+            hit.snippet.contains("<mark>định</mark>"),
+            "snippet: {}",
+            hit.snippet
+        );
+        assert!(hit.snippet.contains("Quyết"), "snippet: {}", hit.snippet);
+        assert!(!hit.snippet.contains('\u{200B}'));
+        let title_hit = search_messages_in(&conn, "quyet", None)
+            .unwrap()
+            .into_iter()
+            .find(|hit| hit.message_index == -1)
+            .unwrap();
+        assert!(
+            title_hit.snippet.contains("Quyết"),
+            "snippet: {}",
+            title_hit.snippet
+        );
     }
 
     #[test]

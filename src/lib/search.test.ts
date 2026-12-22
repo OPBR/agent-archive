@@ -42,4 +42,18 @@ describe('searchSessions snippets', () => {
     expect(hits[0]?.snippet).toContain('<mark>openCode</mark>')
     expect(searchSessions([sessionWith('我的会话')], '会话')).toHaveLength(1)
   })
+
+  it('folds Vietnamese diacritics and đ/Đ while keeping accents in snippets', () => {
+    const session = sessionWith('Quyết định về bảo mật và đồng tiền ở Đà Nẵng, rồi kiểm tra checkout endpoint.')
+    const hits = searchSessions([session], 'quyet dinh bao mat dong tien da nang')
+    expect(hits).toHaveLength(1)
+    const snippet = hits[0]?.snippet ?? ''
+    expect(snippet).toContain('<mark>Quyết</mark>')
+    expect(snippet).toContain('<mark>định</mark>')
+    expect(snippet).toContain('<mark>Đà</mark>')
+    expect(snippet).toContain('checkout endpoint')
+    expect(snippet).not.toContain('<mark>Quyet</mark>')
+    expect(searchSessions([session], 'Định')).toHaveLength(1)
+    expect(searchSessions([session], 'checkout')).toHaveLength(1)
+  })
 })

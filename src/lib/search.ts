@@ -10,14 +10,48 @@ export interface SearchHit {
   snippet: string
 }
 
+export interface FoldedSearchText {
+  /** Lowercased text with Latin diacritics and Vietnamese đ/Đ folded. */
+  folded: string
+  /** Original UTF-16 start index for each folded code unit. */
+  starts: number[]
+  /** Original UTF-16 end index for each folded code unit. */
+  ends: number[]
+}
+
+function foldLatinChar(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .replace(/đ/g, 'd')
+}
+
+export function foldSearchText(text: string): FoldedSearchText {
+  let folded = ''
+  const starts: number[] = []
+  const ends: number[] = []
+  let index = 0
+  for (const char of text) {
+    const next = index + char.length
+    const normalized = foldLatinChar(char.toLowerCase())
+    for (let i = 0; i < normalized.length; i += 1) {
+      folded += normalized[i]
+      starts.push(index)
+      ends.push(next)
+    }
+    index = next
+  }
+  return { folded, starts, ends }
+}
+
 function tokenize(q: string): string[] {
   // Split on whitespace only. Splitting on punctuation breaks hyphenated
   // terms (e.g. "http-only" would match every "http" and every "only").
-  // Matching is substring-based and case-insensitive, so CJK queries and
-  // camelCase identifiers still work as single terms.
-  return q
-    .toLowerCase()
-    .split(/\s+/)
+  // Matching is substring-based, case-insensitive and folds Latin
+  // diacritics (including Vietnamese đ/Đ), so CJK queries and camelCase
+  // identifiers still work as single terms.
+  return foldSearchText(q)
+    .folded.split(/\s+/)
     .map((t) => t.trim())
     .filter((t) => t.length > 0)
 }
@@ -46,14 +80,22 @@ interface Range {
  */
 function snippetFor(text: string, terms: string[], radius = 60): string {
   if (!text) return ''
+  const { folded, starts, ends } = foldSearchText(text)
   const pattern = terms.map(escapeRegExp).join('|')
   const ranges: Range[] = []
-  if (pattern) {
-    const re = new RegExp(pattern, 'giu')
+  if (pattern && folded) {
+    const re = new RegExp(pattern, 'g')
     let match: RegExpExecArray | null
-    while ((match = re.exec(text)) !== null && ranges.length < 500) {
-      if (match[0]) ranges.push({ start: match.index, end: match.index + match[0].length })
-      else re.lastIndex++
+    while ((match = re.exec(folded)) !== null && ranges.length < 500) {
+      if (!match[0]) {
+        re.lastIndex += 1
+        continue
+      }
+      const foldedStart = match.index
+      const foldedEnd = foldedStart + match[0].length
+      const start = starts[foldedStart] ?? 0
+      const end = ends[foldedEnd - 1] ?? text.length
+      ranges.push({ start, end })
     }
   }
   ranges.sort((a, b) => a.start - b.start)
@@ -102,9 +144,9 @@ export function searchSessionsDetailed(
       const m = session.messages[messageIndex]!
       if (messageFilter && !messageFilter(m, session)) continue
       const haystack = [m.text, m.toolName ?? '', m.toolInput ?? '', m.thinking ?? ''].join('\n')
-      const lower = haystack.toLowerCase()
+      const folded = foldSearchText(haystack).folded
       let matched = 0
-      for (const t of terms) if (lower.includes(t)) matched++
+      for (const t of terms) if (folded.includes(t)) matched++
       if (matched === 0) continue
       // All terms matched beats partial; user prompts beat tool noise.
       const score = matched / terms.length + (m.role === 'user' ? 0.15 : 0) + (m.text.length > 0 ? 0.05 : 0)
