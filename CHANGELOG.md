@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-22
+
+### Fixed
+
+- **Vietnamese and Latin diacritic search.** Desktop FTS5, CLI and MCP
+  search now fold Latin diacritics and Vietnamese `đ/Đ` consistently, so
+  queries such as `quyet dinh` match `quyết định` on every path.
+- **Accents in search snippets.** Snippets are built from the original
+  display text and keep `quyết`, `định`, `Đà` and other accented characters
+  instead of showing folded text.
+
+### Changed
+
+- The local SQLite cache now stores a folded search column next to the
+  display text. `DB_SCHEMA_VERSION` and `PARSER_VERSION` were bumped so the
+  disposable cache rebuilds automatically; source logs and settings are
+  untouched.
+
 ## [0.3.2] - 2026-12-19
 
 ### Added
@@ -397,7 +415,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/OPBR/agent-archive/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/OPBR/agent-archive/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/OPBR/agent-archive/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/OPBR/agent-archive/compare/v0.2.5...v0.3.0
