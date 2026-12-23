@@ -4,8 +4,11 @@ import { AGENTS, type AgentId, type AgentSession, type SessionSummary, type Sour
 import { PARSER_VERSION, mergeSummaries, reconcile, searchableText, sessionToSummary } from './lib/cache'
 import {
   cacheSessions,
+  clearSnapshots,
+  deleteSnapshot,
   detectMcpClients,
   listLogFiles,
+  listSnapshotKeys,
   loadCacheSnapshot,
   mcpConnectClient,
   mcpConnectionState,
@@ -16,12 +19,20 @@ import {
   openInTerminal,
   pruneCache,
   readLogFile,
+  saveSnapshots,
   searchMessages,
+  snapshotGetSettings,
+  snapshotSetSettings,
+  snapshotStats,
   writeExport,
   type CacheSessionInput,
   type CacheWriteInput,
   type MessageHit,
+  type SnapshotSaveInput,
+  type SnapshotSettings,
+  type SnapshotStats,
 } from './lib/backend'
+import { formatBytes } from './lib/format'
 import { createParsePool, type ParsePool } from './lib/parsePool'
 import { chipAgents } from './lib/agentFilters'
 import { exportFileName, exportFileNames, indexMarkdown, sessionToMarkdown } from './lib/export'
@@ -37,12 +48,15 @@ import { isExternalHref, openExternalHref } from './lib/open'
 import { initialSidebarCollapsed, persistSidebarCollapsed } from './lib/sidebarState'
 import { initialAboutStarDismissed, persistAboutStarDismissed } from './lib/aboutState'
 import { copyCommand, currentPlatform, resumeCommand } from './lib/resume'
+import { buildSourceDiagnostics, type SourceAttempt, type SourceDiagnostics } from './lib/sourceDiagnostics'
 import { MCP_CLIENT_IDS, mcpClients } from './lib/mcpClients'
 import { inspectOpenCodeConfig, updateOpenCodeConfig, type OpenCodeVariant } from './lib/openCodeConfig'
 import { inspectMcpServersConfig, updateMcpServersConfig } from './lib/mcpJsonConfig'
 import { AboutDialog } from './components/AboutDialog'
 import { AgentIcon } from './components/AgentIcon'
 import { MessageImages } from './components/MessageImages'
+import { SnapshotsDialog } from './components/SnapshotsDialog'
+import { SourcesDialog } from './components/SourcesDialog'
 import { TitleBar } from './components/TitleBar'
 import {
   DEFAULT_VIEWER_FILTERS,
@@ -59,7 +73,7 @@ import './styles.css'
 
 type ScanStatus =
   | { kind: 'scanning'; done: number; total: number }
-  | { kind: 'done'; sessions: number; files: number; skipped: number }
+  | { kind: 'done'; sessions: number; files: number; issues: number }
   | { kind: 'error'; error: string }
   | null
 
@@ -76,6 +90,39 @@ interface ResultView {
 const MAX_LOADED_SESSIONS = 8
 const AGENT_IDS = Object.keys(AGENTS) as AgentId[]
 const JSON_MCP_CLIENTS = new Set(['claude', 'grok-desktop', 'kimi', 'gemini', 'copilot'])
+const SNAPSHOT_PROMPT_KEY = 'aa.snapshotPromptDismissed'
+
+function initialSnapshotPromptDismissed(): boolean {
+  try {
+    return localStorage.getItem(SNAPSHOT_PROMPT_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+function persistSnapshotPromptDismissed(): void {
+  try {
+    localStorage.setItem(SNAPSHOT_PROMPT_KEY, 'true')
+  } catch {
+    /* ignore */
+  }
+}
+
+function snapshotSidecarPath(sourceKey: string, agent: AgentId): string | undefined {
+  if (agent !== 'grok-build') return undefined
+  if (!/[\\/](updates|chat_history)\.jsonl$/.test(sourceKey)) return undefined
+  return sourceKey.replace(/([\\/])[^\\/]+$/, '$1summary.json')
+}
+
+function snapshotInputForSummary(summary: SessionSummary): SnapshotSaveInput {
+  const sourceKey = summary.sourceKey ?? summary.filePath
+  return {
+    sourceKey,
+    agent: summary.agent,
+    sidecarPath: snapshotSidecarPath(sourceKey, summary.agent),
+    originalStamp: summary.sourceStamp ?? '',
+  }
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -299,7 +346,11 @@ function rememberSession(
   return next
 }
 
-async function readSidecarText(filePath: string, metaPath?: string): Promise<string | undefined> {
+async function readSidecarText(
+  filePath: string,
+  metaPath?: string,
+  allowSnapshot = false,
+): Promise<string | undefined> {
   const path =
     metaPath ??
     (/[\\/](updates|chat_history)\.jsonl$/.test(filePath)
@@ -307,7 +358,7 @@ async function readSidecarText(filePath: string, metaPath?: string): Promise<str
       : undefined)
   if (!path) return undefined
   try {
-    return await readLogFile(path)
+    return await readLogFile(path, allowSnapshot)
   } catch {
     return undefined
   }
@@ -384,6 +435,19 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [aboutStarDismissed, setAboutStarDismissed] = useState(initialAboutStarDismissed)
+  const [snapshotsOpen, setSnapshotsOpen] = useState(false)
+  const [sourcesOpen, setSourcesOpen] = useState(false)
+  const [sourceDiagnostics, setSourceDiagnostics] = useState<SourceDiagnostics | null>(null)
+  const [snapshotDialogConfirm, setSnapshotDialogConfirm] = useState(false)
+  const [snapshotSettings, setSnapshotSettingsState] = useState<SnapshotSettings | null>(null)
+  const [snapshotStatsState, setSnapshotStatsState] = useState<SnapshotStats | null>(null)
+  const [snapshotKeys, setSnapshotKeys] = useState<Set<string>>(() => new Set())
+  const [snapshotOnlyKeys, setSnapshotOnlyKeys] = useState<Set<string>>(() => new Set())
+  const [snapshotLoaded, setSnapshotLoaded] = useState(false)
+  const [snapshotBusy, setSnapshotBusy] = useState(false)
+  const [snapshotPromptDismissed, setSnapshotPromptDismissed] = useState(initialSnapshotPromptDismissed)
+  const [snapshotNotice, setSnapshotNotice] = useState<string | null>(null)
+  const [snapshotError, setSnapshotError] = useState<string | null>(null)
   const [includeTools, setIncludeTools] = useState(false)
   const [viewerFilters, setViewerFilters] = useState(initialViewerFilters)
   const [scanStatus, setScanStatus] = useState<ScanStatus>(null)
@@ -436,6 +500,26 @@ export default function App() {
     return () => window.clearTimeout(timer)
   }, [mcpCopied])
 
+  useEffect(() => {
+    if (!snapshotNotice) return
+    const timer = window.setTimeout(() => setSnapshotNotice(null), 8000)
+    return () => window.clearTimeout(timer)
+  }, [snapshotNotice])
+
+  const refreshSnapshotState = useCallback(async () => {
+    if (!isDesktop()) return
+    try {
+      const [settings, stats, keys] = await Promise.all([snapshotGetSettings(), snapshotStats(), listSnapshotKeys()])
+      setSnapshotSettingsState(settings)
+      setSnapshotStatsState(stats)
+      setSnapshotKeys(new Set(keys))
+    } catch {
+      /* snapshots are optional; a read failure must not break scanning */
+    } finally {
+      setSnapshotLoaded(true)
+    }
+  }, [])
+
   const t = useMemo(() => createT(lang), [lang])
   const locale = localeFor(lang)
   // Parsers store an English sentinel when a log has no cwd; translate it at
@@ -463,6 +547,9 @@ export default function App() {
   )
 
   const selectedSummary = useMemo(() => summaries.find((s) => s.id === selectedId) ?? null, [summaries, selectedId])
+  const selectedSourceKey = selectedSummary ? (selectedSummary.sourceKey ?? selectedSummary.filePath) : null
+  const selectedSnapshotOnly = selectedSourceKey ? snapshotOnlyKeys.has(selectedSourceKey) : false
+  const selectedHasSnapshot = selectedSourceKey ? snapshotKeys.has(selectedSourceKey) : false
 
   const selectedSession = useMemo(
     () => (selectedId ? (loadedSessions.get(selectedId) ?? null) : null),
@@ -470,7 +557,7 @@ export default function App() {
   )
 
   const selectedResume = useMemo(() => {
-    if (!selectedSummary) return null
+    if (!selectedSummary || selectedSnapshotOnly) return null
     return resumeCommand(
       {
         id: selectedSummary.id,
@@ -480,7 +567,7 @@ export default function App() {
       },
       currentPlatform(),
     )
-  }, [selectedSummary])
+  }, [selectedSummary, selectedSnapshotOnly])
 
   const resumeSelected = useCallback(async () => {
     if (!selectedSummary || !selectedResume) return
@@ -792,8 +879,18 @@ export default function App() {
       setScanStatus({ kind: 'scanning', done: 0, total: 0 })
       setLoadError(null)
       try {
-        const files = await listLogFiles()
-        const snapshot = await loadCacheSnapshot()
+        const [files, snapshot, snapKeys, snapStats, snapSettings] = await Promise.all([
+          listLogFiles(),
+          loadCacheSnapshot(),
+          listSnapshotKeys().catch(() => [] as string[]),
+          snapshotStats().catch(() => null),
+          snapshotGetSettings().catch(() => null),
+        ])
+        setSnapshotKeys(new Set(snapKeys))
+        setSnapshotStatsState(snapStats)
+        setSnapshotSettingsState(snapSettings)
+        setSnapshotLoaded(true)
+        setSnapshotOnlyKeys(new Set(files.filter((file) => file.snapshot).map((file) => file.path)))
         const detected = new Set<AgentId>()
         for (const file of files) detected.add(file.agent)
         for (const summary of snapshot.summaries) detected.add(summary.agent)
@@ -803,6 +900,7 @@ export default function App() {
           setSummaries([])
           setLoadedSessions(new Map())
           setSelectedId(null)
+          setSourceDiagnostics(null)
           setScanStatus(null)
           return
         }
@@ -816,15 +914,24 @@ export default function App() {
         )
         void pruneCache(reconciled.keepSourceKeys).catch(() => {})
 
+        const indexedSourceKeys = new Set(initial.map((s) => s.sourceKey ?? s.filePath))
         if (dirty.length === 0) {
-          setScanStatus({ kind: 'done', sessions: initial.length, files: files.length, skipped: 0 })
+          const diagnostics = buildSourceDiagnostics(files, indexedSourceKeys, new Map())
+          setSourceDiagnostics(diagnostics)
+          setScanStatus({
+            kind: 'done',
+            sessions: initial.length,
+            files: files.length,
+            issues: diagnostics.issues.length,
+          })
           return
         }
 
         const initialByKey = new Map(initial.map((s) => [s.sourceKey ?? s.filePath, s]))
         const sessionIds = new Set(initial.map((s) => s.id))
+        const autoCandidates: SnapshotSaveInput[] = []
+        const attempts = new Map<string, SourceAttempt>()
         const total = dirty.length
-        let skipped = 0
         let done = 0
         let next = 0
         let pending: CacheWriteInput[] = []
@@ -885,10 +992,14 @@ export default function App() {
             let session: AgentSession | null = null
             let skippedLines = 0
             let ok = true
+            let stage: 'read' | 'parse' = 'read'
             try {
-              const text = await readLogFile(file.path)
+              const text = await readLogFile(file.path, file.snapshot === true)
               const sidecarText =
-                file.agent === 'grok-build' ? await readSidecarText(file.path, file.metaPath) : undefined
+                file.agent === 'grok-build'
+                  ? await readSidecarText(file.path, file.metaPath, file.snapshot === true)
+                  : undefined
+              stage = 'parse'
               const result = await getPool().parse({
                 agent: file.agent,
                 text,
@@ -897,21 +1008,41 @@ export default function App() {
               })
               session = result.session
               skippedLines = result.skippedLines
-              skipped += result.skippedLines
-            } catch {
+              attempts.set(file.path, {
+                stage: 'parse',
+                ok: true,
+                hasSession: Boolean(session),
+                skippedLines,
+              })
+            } catch (e) {
               // Unreadable/oversize source: remember the stamp so it is not
               // retried on every launch. Manual Rescan forces a retry.
               ok = false
-              skipped += 1
+              attempts.set(file.path, {
+                stage,
+                ok: false,
+                hasSession: false,
+                skippedLines,
+                error: errorMessage(e),
+              })
             }
 
             const { write, summary } = makeWrite(file, session, skippedLines, ok)
             // Do not cache a read failure: leaving source_state untouched keeps
             // the previous summary visible and retries on the next launch.
             if (ok) pending.push(write)
+            if (ok && summary && !file.snapshot) {
+              autoCandidates.push({
+                sourceKey: file.path,
+                agent: file.agent,
+                sidecarPath: file.metaPath ?? snapshotSidecarPath(file.path, file.agent),
+                originalStamp: file.stamp,
+              })
+            }
 
             const previous = initialByKey.get(file.path)
             if (summary) {
+              indexedSourceKeys.add(file.path)
               sessionIds.add(summary.id)
               if (previous && previous.id !== summary.id) {
                 sessionIds.delete(previous.id)
@@ -926,6 +1057,7 @@ export default function App() {
               }
             } else if (previous && ok) {
               // Parsed successfully but no session remains: drop the stale row.
+              indexedSourceKeys.delete(file.path)
               sessionIds.delete(previous.id)
               setSummaries((prev) => prev.filter((s) => s.id !== previous.id))
             }
@@ -949,18 +1081,171 @@ export default function App() {
         setSelectedId((current) =>
           current && sessionIds.has(current) ? current : (sessionIds.values().next().value ?? null),
         )
+        if (snapSettings?.autoEnabled && autoCandidates.length > 0) {
+          try {
+            const saved = await saveSnapshots(autoCandidates, true)
+            if (saved.pausedByLimit) {
+              setSnapshotNotice(
+                t('snapshotLimitPaused', {
+                  size: formatBytes(saved.maxBytes ?? snapSettings.maxBytes ?? 0),
+                }),
+              )
+            }
+            if (saved.savedKeys.length > 0 || saved.pausedByLimit) {
+              await refreshSnapshotState()
+            }
+          } catch {
+            /* automatic snapshots are best-effort and never fail the scan */
+          }
+        }
+        const diagnostics = buildSourceDiagnostics(files, indexedSourceKeys, attempts)
+        setSourceDiagnostics(diagnostics)
         setScanStatus({
           kind: 'done',
           sessions: sessionIds.size,
           files: files.length,
-          skipped,
+          issues: diagnostics.issues.length,
         })
       } catch (e) {
         setScanStatus({ kind: 'error', error: e instanceof Error ? e.message : String(e) })
       }
     },
-    [getPool],
+    [getPool, refreshSnapshotState, t],
   )
+
+  const dismissSnapshotPrompt = useCallback(() => {
+    setSnapshotPromptDismissed(true)
+    persistSnapshotPromptDismissed()
+  }, [])
+
+  const openSnapshots = useCallback(
+    (startWithConfirm = false) => {
+      if (!isDesktop()) return
+      setSnapshotDialogConfirm(startWithConfirm)
+      setSnapshotsOpen(true)
+      void refreshSnapshotState()
+    },
+    [refreshSnapshotState],
+  )
+
+  const closeSnapshots = useCallback(() => {
+    setSnapshotsOpen(false)
+    setSnapshotDialogConfirm(false)
+  }, [])
+
+  const openSources = useCallback(() => {
+    setSnapshotsOpen(false)
+    setSnapshotDialogConfirm(false)
+    setSourcesOpen(true)
+  }, [])
+
+  const closeSources = useCallback(() => {
+    setSourcesOpen(false)
+  }, [])
+
+  const updateSnapshotSettings = useCallback(
+    async (next: SnapshotSettings) => {
+      setSnapshotSettingsState(next)
+      try {
+        const saved = await snapshotSetSettings(next)
+        setSnapshotSettingsState(saved)
+      } catch (e) {
+        setSnapshotError(t('snapshotSaveFailed', { error: errorMessage(e) }))
+        void refreshSnapshotState()
+      }
+    },
+    [refreshSnapshotState, t],
+  )
+
+  const saveAllSnapshots = useCallback(async () => {
+    if (!isDesktop() || snapshotBusy) return
+    setSnapshotBusy(true)
+    setSnapshotError(null)
+    try {
+      const inputs = summaries
+        .filter((summary) => !snapshotOnlyKeys.has(summary.sourceKey ?? summary.filePath))
+        .map(snapshotInputForSummary)
+      const result = await saveSnapshots(inputs, false)
+      await refreshSnapshotState()
+      if (result.savedKeys.length > 0) {
+        const stats = await snapshotStats().catch(() => null)
+        setSnapshotNotice(
+          t('snapshotSaved', {
+            n: result.savedKeys.length,
+            source: formatBytes(stats?.sourceBytes ?? 0),
+            stored: formatBytes(stats?.storedBytes ?? result.storedBytes),
+          }),
+        )
+      }
+      if (result.skipped > 0) setSnapshotError(t('snapshotSkipped', { n: result.skipped }))
+    } catch (e) {
+      setSnapshotError(t('snapshotSaveFailed', { error: errorMessage(e) }))
+    } finally {
+      setSnapshotBusy(false)
+    }
+  }, [snapshotBusy, summaries, snapshotOnlyKeys, refreshSnapshotState, t])
+
+  const snapshotSelected = useCallback(async () => {
+    if (!selectedSummary || snapshotBusy) return
+    setSnapshotBusy(true)
+    setSnapshotError(null)
+    try {
+      const result = await saveSnapshots([snapshotInputForSummary(selectedSummary)], false)
+      await refreshSnapshotState()
+      if (result.savedKeys.length > 0) setSnapshotNotice(t('snapshotKept'))
+      else if (result.skipped > 0) setSnapshotError(t('snapshotSkipped', { n: result.skipped }))
+    } catch (e) {
+      setSnapshotError(t('snapshotSaveFailed', { error: errorMessage(e) }))
+    } finally {
+      setSnapshotBusy(false)
+    }
+  }, [selectedSummary, snapshotBusy, refreshSnapshotState, t])
+
+  const deleteSelectedSnapshot = useCallback(async () => {
+    if (!selectedSummary || snapshotBusy) return
+    const sourceKey = selectedSummary.sourceKey ?? selectedSummary.filePath
+    setSnapshotBusy(true)
+    setSnapshotError(null)
+    try {
+      await deleteSnapshot(sourceKey)
+      await refreshSnapshotState()
+      setSnapshotNotice(t('snapshotDeleted'))
+      if (snapshotOnlyKeys.has(sourceKey)) void scanReal(true)
+    } catch (e) {
+      setSnapshotError(t('snapshotDeleteFailed', { error: errorMessage(e) }))
+    } finally {
+      setSnapshotBusy(false)
+    }
+  }, [selectedSummary, snapshotBusy, snapshotOnlyKeys, refreshSnapshotState, scanReal, t])
+
+  const clearAllSnapshots = useCallback(async () => {
+    if (!isDesktop() || snapshotBusy) return
+    setSnapshotBusy(true)
+    setSnapshotError(null)
+    try {
+      await clearSnapshots()
+      await refreshSnapshotState()
+      setSnapshotNotice(t('snapshotCleared'))
+      if (snapshotOnlyKeys.size > 0) void scanReal(true)
+    } catch (e) {
+      setSnapshotError(t('snapshotClearFailed', { error: errorMessage(e) }))
+    } finally {
+      setSnapshotBusy(false)
+    }
+  }, [snapshotBusy, snapshotOnlyKeys, refreshSnapshotState, scanReal, t])
+
+  const showSnapshotPrompt =
+    isDesktop() &&
+    snapshotLoaded &&
+    !snapshotPromptDismissed &&
+    !snapshotsOpen &&
+    !sourcesOpen &&
+    detectedAgents !== null &&
+    summaries.length > 0 &&
+    snapshotKeys.size === 0 &&
+    snapshotSettings !== null &&
+    !snapshotSettings.autoEnabled &&
+    !snapshotBusy
 
   // Real data first: load the cache, then re-parse only changed sources.
   useEffect(() => {
@@ -981,9 +1266,11 @@ export default function App() {
     setLoadError(null)
     void (async () => {
       try {
-        const text = await readLogFile(selectedSummary.filePath)
+        const text = await readLogFile(selectedSummary.filePath, selectedSnapshotOnly)
         const sidecarText =
-          selectedSummary.agent === 'grok-build' ? await readSidecarText(selectedSummary.filePath) : undefined
+          selectedSummary.agent === 'grok-build'
+            ? await readSidecarText(selectedSummary.filePath, undefined, selectedSnapshotOnly)
+            : undefined
         const result = await getPool().parse({
           agent: selectedSummary.agent,
           text,
@@ -1010,14 +1297,16 @@ export default function App() {
         }
       }
     })()
-  }, [selectedId, selectedSummary, loadedSessions, getPool])
+  }, [selectedId, selectedSummary, selectedSnapshotOnly, loadedSessions, getPool])
 
   const ensureSession = useCallback(
     async (summary: SessionSummary, opts?: { remember?: boolean }): Promise<AgentSession | null> => {
       const cached = loadedRef.current.get(summary.id)
       if (cached) return cached
-      const text = await readLogFile(summary.filePath)
-      const sidecarText = summary.agent === 'grok-build' ? await readSidecarText(summary.filePath) : undefined
+      const snapshotOnly = snapshotOnlyKeys.has(summary.sourceKey ?? summary.filePath)
+      const text = await readLogFile(summary.filePath, snapshotOnly)
+      const sidecarText =
+        summary.agent === 'grok-build' ? await readSidecarText(summary.filePath, undefined, snapshotOnly) : undefined
       const result = await getPool().parse({
         agent: summary.agent,
         text,
@@ -1034,7 +1323,7 @@ export default function App() {
       }
       return result.session
     },
-    [getPool],
+    [getPool, snapshotOnlyKeys],
   )
 
   const beginExport = useCallback(() => {
@@ -1245,10 +1534,28 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [aboutOpen, closeAbout])
 
+  useEffect(() => {
+    if (!snapshotsOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !snapshotBusy) closeSnapshots()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [snapshotsOpen, snapshotBusy, closeSnapshots])
+
+  useEffect(() => {
+    if (!sourcesOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeSources()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [sourcesOpen, closeSources])
+
   // Keyboard: / focuses search, j/k moves selection, Esc clears, e exports.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (updateFlow.open || aboutOpen) return
+      if (updateFlow.open || aboutOpen || snapshotsOpen || sourcesOpen) return
       const target = e.target as HTMLElement
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
         if (e.key === 'Escape') searchRef.current?.blur()
@@ -1273,7 +1580,17 @@ export default function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [filtered, selectedId, selectedSummary, exportOne, selectSession, updateFlow.open, aboutOpen])
+  }, [
+    filtered,
+    selectedId,
+    selectedSummary,
+    exportOne,
+    selectSession,
+    updateFlow.open,
+    aboutOpen,
+    snapshotsOpen,
+    sourcesOpen,
+  ])
 
   // The conversation may still be loading when a search hit is opened; retry
   // for a few frames until the target message is in the DOM. Skip while the
@@ -1327,15 +1644,20 @@ export default function App() {
           ? t('scanningList')
           : t('scanning', { done: scanStatus.done, total: scanStatus.total })
         : scanStatus.kind === 'done'
-          ? t('scanDone', {
+          ? t(scanStatus.issues > 0 ? 'scanDoneIssues' : 'scanDone', {
               n: scanStatus.sessions,
-              files: scanStatus.files,
-              bad: plural(scanStatus.skipped, 'item'),
+              files: plural(scanStatus.files, 'file'),
+              bad: plural(scanStatus.issues, 'source file'),
             })
           : t('scanFailed', { error: scanStatus.error })
     return (
       <div className={className} aria-live={scanStatus.kind === 'error' ? 'assertive' : 'polite'}>
         <span className="notice-text">{text}</span>
+        {scanStatus.kind === 'done' && (
+          <button type="button" className="linklike notice-link" onClick={openSources}>
+            {t('viewSources')}
+          </button>
+        )}
         <button
           type="button"
           className="notice-close"
@@ -1569,6 +1891,15 @@ export default function App() {
               >
                 {t('connectAgents')}
               </button>
+              <button
+                type="button"
+                className="linklike"
+                onClick={() => openSnapshots(false)}
+                disabled={!isDesktop()}
+                title={isDesktop() ? undefined : t('snapshotIntro')}
+              >
+                {t('snapshots')}
+              </button>
               <button type="button" ref={aboutTriggerRef} className="linklike" onClick={openAbout}>
                 {t('about')}
               </button>
@@ -1683,6 +2014,58 @@ export default function App() {
             <div className="notice real">{t('noRealFound')}</div>
           )}
           {statusNotice}
+          {showSnapshotPrompt && (
+            <div className="notice snapshot-prompt">
+              <span className="notice-text">{t('snapshotPrompt')}</span>
+              <div className="snapshot-prompt-actions">
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => {
+                    dismissSnapshotPrompt()
+                    openSnapshots(true)
+                  }}
+                >
+                  {t('snapshotPromptKeepAll')}
+                </button>
+                <button type="button" className="btn" onClick={dismissSnapshotPrompt}>
+                  {t('snapshotPromptLater')}
+                </button>
+              </div>
+            </div>
+          )}
+          {snapshotNotice && (
+            <div className="notice real closable">
+              <span className="notice-text" role="status">
+                {snapshotNotice}
+              </span>
+              <button
+                type="button"
+                className="notice-close"
+                aria-label={t('dismissNotice')}
+                title={t('close')}
+                onClick={() => setSnapshotNotice(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
+          {snapshotError && (
+            <div className="notice error closable">
+              <span className="notice-text" role="alert">
+                {snapshotError}
+              </span>
+              <button
+                type="button"
+                className="notice-close"
+                aria-label={t('dismissNotice')}
+                title={t('close')}
+                onClick={() => setSnapshotError(null)}
+              >
+                ×
+              </button>
+            </div>
+          )}
           <ExportProgressNotice store={progressStore} t={t} />
           {exportNotice && (
             <div className="notice real closable">
@@ -1753,7 +2136,54 @@ export default function App() {
                   {t('prompts', { n: selectedSummary.userMessageCount })}
                   <div style={{ marginTop: 6, wordBreak: 'break-all' }}>
                     {t('source')}: <code>{selectedSummary.filePath}</code>
+                    {selectedSnapshotOnly && <span className="badge snapshot-badge">{t('snapshotOnly')}</span>}
+                    {!selectedSnapshotOnly && selectedHasSnapshot && (
+                      <span className="badge snapshot-badge">{t('snapshotKept')}</span>
+                    )}
                   </div>
+                  {isDesktop() && selectedSourceKey && (
+                    <div className="snapshot-actions">
+                      {selectedSnapshotOnly ? (
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={snapshotBusy}
+                          onClick={() => void deleteSelectedSnapshot()}
+                        >
+                          {t('snapshotDelete')}
+                        </button>
+                      ) : selectedHasSnapshot ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={snapshotBusy}
+                            onClick={() => void snapshotSelected()}
+                          >
+                            {t('snapshotUpdate')}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={snapshotBusy}
+                            onClick={() => void deleteSelectedSnapshot()}
+                          >
+                            {t('snapshotDelete')}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={snapshotBusy}
+                          onClick={() => void snapshotSelected()}
+                        >
+                          {t('snapshotKeep')}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {selectedSnapshotOnly && <p className="snapshot-only-hint">{t('snapshotOnlyHint')}</p>}
                   {selectedResume && (
                     <div className="resume-actions">
                       <button className="btn primary" onClick={() => void resumeSelected()}>
@@ -1903,6 +2333,43 @@ export default function App() {
 
         {aboutOpen && (
           <AboutDialog t={t} starDismissed={aboutStarDismissed} onDismissStar={dismissAboutStar} onClose={closeAbout} />
+        )}
+
+        {sourcesOpen && sourceDiagnostics && (
+          <SourcesDialog
+            t={t}
+            diagnostics={sourceDiagnostics}
+            sessionCount={
+              summaries.filter((summary) => !snapshotOnlyKeys.has(summary.sourceKey ?? summary.filePath)).length
+            }
+            onClose={closeSources}
+          />
+        )}
+
+        {snapshotsOpen && (
+          <SnapshotsDialog
+            t={t}
+            stats={snapshotStatsState}
+            settings={snapshotSettings}
+            sessionCount={
+              summaries.filter((summary) => !snapshotOnlyKeys.has(summary.sourceKey ?? summary.filePath)).length
+            }
+            unincludedCount={sourceDiagnostics?.issues.length ?? 0}
+            busy={snapshotBusy}
+            startWithConfirm={snapshotDialogConfirm}
+            onClose={closeSnapshots}
+            onOpenSources={openSources}
+            onAutoChange={(enabled) => {
+              if (!snapshotSettings) return
+              void updateSnapshotSettings({ ...snapshotSettings, autoEnabled: enabled })
+            }}
+            onMaxChange={(maxBytes) => {
+              if (!snapshotSettings) return
+              void updateSnapshotSettings({ ...snapshotSettings, maxBytes })
+            }}
+            onSaveAll={() => void saveAllSnapshots()}
+            onClearAll={() => void clearAllSnapshots()}
+          />
         )}
 
         {updateFlow.open && (

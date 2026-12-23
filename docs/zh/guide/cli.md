@@ -12,6 +12,9 @@ CLI 与桌面应用共用解析、搜索和导出代码。它不需要 Tauri 或
 以及 DeepSeek Harness 的 JSONL/Zstandard 会话文件。如果 Node 版本不支持
 `node:sqlite` 或 zstd，这些额外来源会被跳过并给出警告；基于文件的来源仍然可用。
 
+CLI 和本地 MCP 服务还会读取桌面应用 `snapshots.db` 中的仅快照会话（位于应用数据
+目录，或 `AGENT_ARCHIVE_SNAPSHOTS` 指定的路径）。快照由桌面应用创建。
+
 在源码检出目录中运行：
 
 ```bash

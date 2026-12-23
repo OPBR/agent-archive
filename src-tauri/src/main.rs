@@ -29,10 +29,10 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use rusqlite::{params, Connection, OpenFlags};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -46,8 +46,14 @@ use tauri::{AppHandle, Manager};
 use walkdir::WalkDir;
 
 const DB_SCHEMA_VERSION: i64 = 3;
+const SNAPSHOT_DB_SCHEMA_VERSION: i64 = 1;
+const DEFAULT_SNAPSHOT_MAX_BYTES: i64 = 2 * 1024 * 1024 * 1024;
 const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_MESSAGE_CHARS: usize = 16_000;
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,6 +65,57 @@ struct LogFile {
     witness: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     meta_path: Option<String>,
+    /// On-disk size of a file-backed source, in bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size_bytes: Option<i64>,
+    /// On-disk size of an optional sidecar file, in bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    meta_bytes: Option<i64>,
+    /// Physical database path for SQLite-backed virtual sources.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    database_path: Option<String>,
+    /// On-disk size of the physical SQLite database, in bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    database_bytes: Option<i64>,
+    /// True for a source that only exists in the local snapshot store.
+    #[serde(default, skip_serializing_if = "is_false")]
+    snapshot: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotSettings {
+    auto_enabled: bool,
+    max_bytes: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotStats {
+    count: i64,
+    source_bytes: i64,
+    stored_bytes: i64,
+    updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotSaveInput {
+    source_key: String,
+    agent: String,
+    #[serde(default)]
+    sidecar_path: Option<String>,
+    original_stamp: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SnapshotBatchResult {
+    saved_keys: Vec<String>,
+    skipped: usize,
+    paused_by_limit: bool,
+    stored_bytes: i64,
+    max_bytes: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -718,12 +775,18 @@ fn file_witness(path: &Path) -> Option<String> {
 }
 
 fn file_log(agent: &str, path: PathBuf) -> LogFile {
+    let size_bytes = fs::metadata(&path).ok().map(|meta| meta.len() as i64);
     LogFile {
         agent: agent.to_string(),
         path: path.to_string_lossy().to_string(),
         stamp: file_stamp(&path),
         witness: None,
         meta_path: None,
+        size_bytes,
+        meta_bytes: None,
+        database_path: None,
+        database_bytes: None,
+        snapshot: false,
     }
 }
 
@@ -830,12 +893,24 @@ fn list_log_files_blocking() -> Vec<LogFile> {
                 }
             }
             let mut lf = file_log(agent, path.to_path_buf());
+            lf.meta_bytes = meta_path
+                .as_deref()
+                .and_then(|p| fs::metadata(p).ok())
+                .map(|meta| meta.len() as i64);
             lf.meta_path = meta_path;
             out.push(lf);
         }
     }
 
-    let opencode_witness = opencode_db_path().as_deref().and_then(file_witness);
+    let opencode_db = opencode_db_path();
+    let opencode_witness = opencode_db.as_deref().and_then(file_witness);
+    let opencode_bytes = opencode_db
+        .as_deref()
+        .and_then(|path| fs::metadata(path).ok())
+        .map(|meta| meta.len() as i64);
+    let opencode_path = opencode_db
+        .as_ref()
+        .map(|path| path.to_string_lossy().to_string());
     for (id, updated) in list_opencode_sessions() {
         out.push(LogFile {
             agent: "opencode".to_string(),
@@ -843,6 +918,11 @@ fn list_log_files_blocking() -> Vec<LogFile> {
             stamp: format!("v:{updated}"),
             witness: opencode_witness.clone(),
             meta_path: None,
+            size_bytes: None,
+            meta_bytes: None,
+            database_path: opencode_path.clone(),
+            database_bytes: opencode_bytes,
+            snapshot: false,
         });
     }
     for path in list_dsh_files() {
@@ -851,7 +931,15 @@ fn list_log_files_blocking() -> Vec<LogFile> {
     for path in list_gemini_files() {
         out.push(file_log("gemini", path));
     }
-    let copilot_witness = copilot_db_path().as_deref().and_then(file_witness);
+    let copilot_db = copilot_db_path();
+    let copilot_witness = copilot_db.as_deref().and_then(file_witness);
+    let copilot_bytes = copilot_db
+        .as_deref()
+        .and_then(|path| fs::metadata(path).ok())
+        .map(|meta| meta.len() as i64);
+    let copilot_path = copilot_db
+        .as_ref()
+        .map(|path| path.to_string_lossy().to_string());
     for (id, updated) in list_copilot_sessions() {
         out.push(LogFile {
             agent: "copilot".to_string(),
@@ -859,6 +947,11 @@ fn list_log_files_blocking() -> Vec<LogFile> {
             stamp: format!("v:{updated}"),
             witness: copilot_witness.clone(),
             meta_path: None,
+            size_bytes: None,
+            meta_bytes: None,
+            database_path: copilot_path.clone(),
+            database_bytes: copilot_bytes,
+            snapshot: false,
         });
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
@@ -909,6 +1002,460 @@ fn open_db_at(path: &Path) -> Result<Connection, String> {
         .map_err(|e| e.to_string())?;
     migrate(&conn)?;
     Ok(conn)
+}
+
+fn snapshot_db_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("cannot resolve app data dir: {e}"))?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("snapshots.db"))
+}
+
+fn create_snapshot_schema(conn: &Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS snapshots (
+            source_key     TEXT PRIMARY KEY,
+            agent          TEXT NOT NULL,
+            content        BLOB NOT NULL,
+            sidecar        BLOB,
+            sidecar_path   TEXT,
+            original_stamp TEXT NOT NULL,
+            source_size    INTEGER NOT NULL,
+            stored_size    INTEGER NOT NULL,
+            captured_at    TEXT NOT NULL,
+            updated_at     TEXT NOT NULL
+         );
+         CREATE INDEX IF NOT EXISTS idx_snapshots_sidecar_path ON snapshots(sidecar_path);
+         CREATE TABLE IF NOT EXISTS settings (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+         );",
+    )
+    .map_err(|e| e.to_string())?;
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+    if version != SNAPSHOT_DB_SCHEMA_VERSION {
+        conn.pragma_update(None, "user_version", SNAPSHOT_DB_SCHEMA_VERSION)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn open_snapshot_db_at(path: &Path) -> Result<Connection, String> {
+    let conn = Connection::open(path).map_err(|e| e.to_string())?;
+    conn.busy_timeout(Duration::from_millis(5000))
+        .map_err(|e| e.to_string())?;
+    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")
+        .map_err(|e| e.to_string())?;
+    create_snapshot_schema(&conn)?;
+    Ok(conn)
+}
+
+fn open_snapshot_db(app: &AppHandle) -> Result<Connection, String> {
+    open_snapshot_db_at(&snapshot_db_path(app)?)
+}
+
+fn open_snapshot_db_if_exists(app: &AppHandle) -> Option<Connection> {
+    let path = snapshot_db_path(app).ok()?;
+    if !path.exists() {
+        return None;
+    }
+    open_snapshot_db_at(&path).ok()
+}
+
+fn setting_value(conn: &Connection, key: &str) -> Result<Option<String>, String> {
+    conn.query_row(
+        "SELECT value FROM settings WHERE key = ?1",
+        params![key],
+        |row| row.get::<_, String>(0),
+    )
+    .optional()
+    .map_err(|e| e.to_string())
+}
+
+fn snapshot_settings_in(conn: &Connection) -> Result<SnapshotSettings, String> {
+    let auto_enabled = setting_value(conn, "auto_enabled")?
+        .map(|value| value == "true")
+        .unwrap_or(false);
+    let max_bytes = match setting_value(conn, "max_bytes")? {
+        Some(value) if value == "null" => None,
+        Some(value) => value.parse::<i64>().ok().map(|bytes| bytes.max(0)),
+        None => Some(DEFAULT_SNAPSHOT_MAX_BYTES),
+    };
+    Ok(SnapshotSettings {
+        auto_enabled,
+        max_bytes,
+    })
+}
+
+fn set_snapshot_settings_in(
+    conn: &Connection,
+    settings: SnapshotSettings,
+) -> Result<SnapshotSettings, String> {
+    let auto_enabled = settings.auto_enabled;
+    let max_bytes = settings.max_bytes.map(|bytes| bytes.max(0));
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES ('auto_enabled', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![if auto_enabled { "true" } else { "false" }],
+    )
+    .map_err(|e| e.to_string())?;
+    let max_value = max_bytes
+        .map(|bytes| bytes.to_string())
+        .unwrap_or_else(|| "null".to_string());
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES ('max_bytes', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![max_value],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(SnapshotSettings {
+        auto_enabled,
+        max_bytes,
+    })
+}
+
+fn snapshot_stats_in(conn: &Connection) -> Result<SnapshotStats, String> {
+    conn.query_row(
+        "SELECT COUNT(*), COALESCE(SUM(source_size), 0), COALESCE(SUM(stored_size), 0), MAX(updated_at)
+         FROM snapshots",
+        [],
+        |row| {
+            Ok(SnapshotStats {
+                count: row.get(0)?,
+                source_bytes: row.get(1)?,
+                stored_bytes: row.get(2)?,
+                updated_at: row.get(3)?,
+            })
+        },
+    )
+    .map_err(|e| e.to_string())
+}
+
+fn snapshot_keys_in(conn: &Connection) -> Result<Vec<String>, String> {
+    let mut stmt = conn
+        .prepare("SELECT source_key FROM snapshots ORDER BY source_key")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(|e| e.to_string())?;
+    let mut keys = Vec::new();
+    for row in rows {
+        keys.push(row.map_err(|e| e.to_string())?);
+    }
+    Ok(keys)
+}
+
+fn zstd_encode_text(text: &str) -> Result<Vec<u8>, String> {
+    zstd::stream::encode_all(text.as_bytes(), 3)
+        .map_err(|e| format!("cannot compress snapshot: {e}"))
+}
+
+fn zstd_decode_text(blob: &[u8]) -> Result<String, String> {
+    let decoder = zstd::stream::read::Decoder::new(blob)
+        .map_err(|e| format!("cannot decode snapshot: {e}"))?;
+    let mut bytes = Vec::new();
+    decoder
+        .take(MAX_FILE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("cannot read snapshot: {e}"))?;
+    if bytes.len() as u64 > MAX_FILE_BYTES {
+        return Err("snapshot content exceeds 50 MB".to_string());
+    }
+    String::from_utf8(bytes).map_err(|e| format!("snapshot is not UTF-8: {e}"))
+}
+
+fn snapshot_content_in(conn: &Connection, source_key: &str) -> Result<Option<String>, String> {
+    let blob: Option<Vec<u8>> = conn
+        .query_row(
+            "SELECT content FROM snapshots WHERE source_key = ?1",
+            params![source_key],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    match blob {
+        Some(blob) => Ok(Some(zstd_decode_text(&blob)?)),
+        None => Ok(None),
+    }
+}
+
+fn snapshot_sidecar_in(conn: &Connection, sidecar_path: &str) -> Result<Option<String>, String> {
+    let blob: Option<Vec<u8>> = conn
+        .query_row(
+            "SELECT sidecar FROM snapshots
+             WHERE sidecar_path = ?1 AND sidecar IS NOT NULL
+             LIMIT 1",
+            params![sidecar_path],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    match blob {
+        Some(blob) => Ok(Some(zstd_decode_text(&blob)?)),
+        None => Ok(None),
+    }
+}
+
+fn snapshot_family_key(agent: &str, path: &str) -> Option<String> {
+    let file = Path::new(path).file_name()?.to_str()?;
+    let is_family = match agent {
+        "dsh" => {
+            file.starts_with("session")
+                && (file.ends_with(".jsonl") || file.ends_with(".jsonl.zstd"))
+        }
+        "grok-build" => matches!(file, "updates.jsonl" | "chat_history.jsonl"),
+        _ => false,
+    };
+    if !is_family {
+        return None;
+    }
+    Path::new(path)
+        .parent()
+        .map(|parent| parent.to_string_lossy().to_string())
+}
+
+fn list_snapshot_sources(
+    conn: &Connection,
+    live_paths: &HashSet<String>,
+    live_families: &HashSet<String>,
+) -> Result<Vec<LogFile>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT source_key, agent, original_stamp, sidecar_path, updated_at
+             FROM snapshots ORDER BY source_key",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, Option<String>>(3)?,
+                row.get::<_, String>(4)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (source_key, agent, original_stamp, sidecar_path, updated_at) =
+            row.map_err(|e| e.to_string())?;
+        if live_paths.contains(&source_key) {
+            continue;
+        }
+        if let Some(family) = snapshot_family_key(&agent, &source_key) {
+            if live_families.contains(&family) {
+                continue;
+            }
+        }
+        out.push(LogFile {
+            agent,
+            path: source_key,
+            stamp: format!("snapshot:{updated_at}:{original_stamp}"),
+            witness: None,
+            meta_path: sidecar_path,
+            size_bytes: None,
+            meta_bytes: None,
+            database_path: None,
+            database_bytes: None,
+            snapshot: true,
+        });
+    }
+    Ok(out)
+}
+
+struct PreparedSnapshot {
+    input: SnapshotSaveInput,
+    content_blob: Vec<u8>,
+    sidecar_blob: Option<Vec<u8>>,
+    source_size: i64,
+    stored_size: i64,
+}
+
+fn flush_snapshot_batch(
+    conn: &mut Connection,
+    batch: &mut Vec<PreparedSnapshot>,
+    limit: Option<i64>,
+    now: &str,
+    saved_keys: &mut Vec<String>,
+) -> Result<bool, String> {
+    if batch.is_empty() {
+        return Ok(false);
+    }
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let mut total_stored: i64 = tx
+        .query_row(
+            "SELECT COALESCE(SUM(stored_size), 0) FROM snapshots",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    let mut paused = false;
+    for item in batch.drain(..) {
+        let previous: i64 = tx
+            .query_row(
+                "SELECT stored_size FROM snapshots WHERE source_key = ?1",
+                params![&item.input.source_key],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?
+            .unwrap_or(0);
+        if let Some(limit) = limit {
+            if total_stored - previous + item.stored_size > limit {
+                paused = true;
+                break;
+            }
+        }
+        tx.execute(
+            "INSERT INTO snapshots
+               (source_key, agent, content, sidecar, sidecar_path, original_stamp,
+                source_size, stored_size, captured_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)
+             ON CONFLICT(source_key) DO UPDATE SET
+               agent = excluded.agent,
+               content = excluded.content,
+               sidecar = excluded.sidecar,
+               sidecar_path = excluded.sidecar_path,
+               original_stamp = excluded.original_stamp,
+               source_size = excluded.source_size,
+               stored_size = excluded.stored_size,
+               updated_at = excluded.updated_at",
+            params![
+                &item.input.source_key,
+                &item.input.agent,
+                &item.content_blob,
+                &item.sidecar_blob,
+                &item.input.sidecar_path,
+                &item.input.original_stamp,
+                item.source_size,
+                item.stored_size,
+                now
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        total_stored = total_stored - previous + item.stored_size;
+        saved_keys.push(item.input.source_key.clone());
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(paused)
+}
+
+fn save_snapshots_core<F>(
+    conn: &mut Connection,
+    inputs: &[SnapshotSaveInput],
+    enforce_limit: bool,
+    mut read: F,
+) -> Result<SnapshotBatchResult, String>
+where
+    F: FnMut(&SnapshotSaveInput) -> Result<(String, Option<String>), String>,
+{
+    let settings = snapshot_settings_in(conn)?;
+    let limit = if enforce_limit {
+        settings.max_bytes
+    } else {
+        None
+    };
+    let now = now_millis().to_string();
+    let mut saved_keys = Vec::new();
+    let mut paused_by_limit = false;
+    let mut batch: Vec<PreparedSnapshot> = Vec::new();
+    let mut batch_bytes = 0usize;
+
+    for input in inputs {
+        let Ok((content, sidecar)) = read(input) else {
+            continue;
+        };
+        if content.len() as u64 > MAX_FILE_BYTES {
+            continue;
+        }
+        if sidecar
+            .as_deref()
+            .is_some_and(|text| text.len() as u64 > MAX_FILE_BYTES)
+        {
+            continue;
+        }
+        let content_blob = zstd_encode_text(&content)?;
+        let sidecar_blob = match sidecar.as_deref() {
+            Some(text) => Some(zstd_encode_text(text)?),
+            None => None,
+        };
+        let source_size = content.len() as i64
+            + sidecar
+                .as_deref()
+                .map(|text| text.len() as i64)
+                .unwrap_or(0);
+        let stored_size = content_blob.len() as i64
+            + sidecar_blob
+                .as_ref()
+                .map(|blob| blob.len() as i64)
+                .unwrap_or(0);
+        batch_bytes += stored_size as usize;
+        batch.push(PreparedSnapshot {
+            input: input.clone(),
+            content_blob,
+            sidecar_blob,
+            source_size,
+            stored_size,
+        });
+        if batch.len() >= 16 || batch_bytes >= 16 * 1024 * 1024 {
+            if flush_snapshot_batch(conn, &mut batch, limit, &now, &mut saved_keys)? {
+                paused_by_limit = true;
+                break;
+            }
+            batch_bytes = 0;
+        }
+    }
+    if !paused_by_limit && !batch.is_empty() {
+        paused_by_limit = flush_snapshot_batch(conn, &mut batch, limit, &now, &mut saved_keys)?;
+    }
+    let stored_bytes: i64 = conn
+        .query_row(
+            "SELECT COALESCE(SUM(stored_size), 0) FROM snapshots",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    let skipped = inputs.len().saturating_sub(saved_keys.len());
+    Ok(SnapshotBatchResult {
+        saved_keys,
+        skipped,
+        paused_by_limit,
+        stored_bytes,
+        max_bytes: settings.max_bytes,
+    })
+}
+
+fn read_live_snapshot_input(input: &SnapshotSaveInput) -> Result<(String, Option<String>), String> {
+    let content = read_log_file_blocking(&input.source_key)?;
+    let sidecar = match input.sidecar_path.as_deref() {
+        Some(path) if !path.is_empty() => read_log_file_blocking(path).ok(),
+        _ => None,
+    };
+    Ok((content, sidecar))
+}
+
+fn delete_snapshot_in(conn: &Connection, source_key: &str) -> Result<SnapshotStats, String> {
+    conn.execute(
+        "DELETE FROM snapshots WHERE source_key = ?1",
+        params![source_key],
+    )
+    .map_err(|e| e.to_string())?;
+    let stats = snapshot_stats_in(conn)?;
+    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;");
+    Ok(snapshot_stats_in(conn).unwrap_or(stats))
+}
+
+fn clear_snapshots_in(conn: &Connection) -> Result<SnapshotStats, String> {
+    conn.execute("DELETE FROM snapshots", [])
+        .map_err(|e| e.to_string())?;
+    let stats = snapshot_stats_in(conn)?;
+    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;");
+    Ok(snapshot_stats_in(conn).unwrap_or(stats))
 }
 
 fn migrate(conn: &Connection) -> Result<(), String> {
@@ -1496,17 +2043,132 @@ fn search_messages_in(
 }
 
 #[tauri::command]
-async fn list_log_files() -> Vec<LogFile> {
-    tauri::async_runtime::spawn_blocking(list_log_files_blocking)
-        .await
-        .unwrap_or_default()
+async fn list_log_files(app: tauri::AppHandle) -> Vec<LogFile> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut out = list_log_files_blocking();
+        if let Some(conn) = open_snapshot_db_if_exists(&app) {
+            let live_paths: HashSet<String> = out.iter().map(|file| file.path.clone()).collect();
+            let live_families: HashSet<String> = out
+                .iter()
+                .filter_map(|file| snapshot_family_key(&file.agent, &file.path))
+                .collect();
+            if let Ok(snapshots) = list_snapshot_sources(&conn, &live_paths, &live_families) {
+                out.extend(snapshots);
+            }
+        }
+        out.sort_by(|a, b| a.path.cmp(&b.path));
+        out
+    })
+    .await
+    .unwrap_or_default()
 }
 
 #[tauri::command]
-async fn read_log_file(path: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || read_log_file_blocking(&path))
-        .await
-        .map_err(|e| format!("read task failed: {e}"))?
+async fn read_log_file(
+    app: tauri::AppHandle,
+    path: String,
+    allow_snapshot: bool,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || match read_log_file_blocking(&path) {
+        Ok(text) => Ok(text),
+        Err(live_err) if !allow_snapshot => Err(live_err),
+        Err(live_err) => {
+            let Some(conn) = open_snapshot_db_if_exists(&app) else {
+                return Err(live_err);
+            };
+            match snapshot_content_in(&conn, &path) {
+                Ok(Some(text)) => Ok(text),
+                Err(err) => Err(err),
+                Ok(None) => match snapshot_sidecar_in(&conn, &path) {
+                    Ok(Some(text)) => Ok(text),
+                    Err(err) => Err(err),
+                    Ok(None) => Err(live_err),
+                },
+            }
+        }
+    })
+    .await
+    .map_err(|e| format!("read task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn snapshot_get_settings(app: tauri::AppHandle) -> Result<SnapshotSettings, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = open_snapshot_db(&app)?;
+        snapshot_settings_in(&conn)
+    })
+    .await
+    .map_err(|e| format!("snapshot task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn snapshot_set_settings(
+    app: tauri::AppHandle,
+    settings: SnapshotSettings,
+) -> Result<SnapshotSettings, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = open_snapshot_db(&app)?;
+        set_snapshot_settings_in(&conn, settings)
+    })
+    .await
+    .map_err(|e| format!("snapshot task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn snapshot_stats(app: tauri::AppHandle) -> Result<SnapshotStats, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = open_snapshot_db(&app)?;
+        snapshot_stats_in(&conn)
+    })
+    .await
+    .map_err(|e| format!("snapshot task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn list_snapshot_keys(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = open_snapshot_db(&app)?;
+        snapshot_keys_in(&conn)
+    })
+    .await
+    .map_err(|e| format!("snapshot task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn save_snapshots(
+    app: tauri::AppHandle,
+    inputs: Vec<SnapshotSaveInput>,
+    enforce_limit: bool,
+) -> Result<SnapshotBatchResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut conn = open_snapshot_db(&app)?;
+        save_snapshots_core(&mut conn, &inputs, enforce_limit, read_live_snapshot_input)
+    })
+    .await
+    .map_err(|e| format!("snapshot task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn delete_snapshot(
+    app: tauri::AppHandle,
+    source_key: String,
+) -> Result<SnapshotStats, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = open_snapshot_db(&app)?;
+        delete_snapshot_in(&conn, &source_key)
+    })
+    .await
+    .map_err(|e| format!("snapshot task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn clear_snapshots(app: tauri::AppHandle) -> Result<SnapshotStats, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let conn = open_snapshot_db(&app)?;
+        clear_snapshots_in(&conn)
+    })
+    .await
+    .map_err(|e| format!("snapshot task failed: {e}"))?
 }
 
 #[tauri::command]
@@ -2421,6 +3083,13 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             list_log_files,
             read_log_file,
+            snapshot_get_settings,
+            snapshot_set_settings,
+            snapshot_stats,
+            list_snapshot_keys,
+            save_snapshots,
+            delete_snapshot,
+            clear_snapshots,
             load_cache_snapshot,
             cache_sessions,
             prune_cache,
@@ -2668,6 +3337,210 @@ mod tests {
             "snippet: {}",
             title_hit.snippet
         );
+    }
+
+    fn memory_snapshot_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        create_snapshot_schema(&conn).unwrap();
+        conn
+    }
+
+    #[test]
+    fn snapshot_settings_default_and_roundtrip() {
+        let conn = memory_snapshot_db();
+        assert_eq!(
+            snapshot_settings_in(&conn).unwrap().max_bytes,
+            Some(DEFAULT_SNAPSHOT_MAX_BYTES)
+        );
+        assert!(!snapshot_settings_in(&conn).unwrap().auto_enabled);
+        let saved = set_snapshot_settings_in(
+            &conn,
+            SnapshotSettings {
+                auto_enabled: true,
+                max_bytes: None,
+            },
+        )
+        .unwrap();
+        assert!(saved.auto_enabled);
+        assert_eq!(saved.max_bytes, None);
+        let loaded = snapshot_settings_in(&conn).unwrap();
+        assert!(loaded.auto_enabled);
+        assert_eq!(loaded.max_bytes, None);
+    }
+
+    #[test]
+    fn snapshot_saves_reads_and_falls_back_to_snapshot_sources() {
+        let mut conn = memory_snapshot_db();
+        let input = SnapshotSaveInput {
+            source_key: "/logs/session-a.jsonl".to_string(),
+            agent: "codex".to_string(),
+            sidecar_path: Some("/logs/summary.json".to_string()),
+            original_stamp: "f:1:2".to_string(),
+        };
+        let content = "Quyết định về bảo mật";
+        let sidecar = "{\"title\":\"Quyết định\"}";
+        let result = save_snapshots_core(&mut conn, std::slice::from_ref(&input), true, |_| {
+            Ok((content.to_string(), Some(sidecar.to_string())))
+        })
+        .unwrap();
+        assert_eq!(result.saved_keys, vec![input.source_key.clone()]);
+        assert!(!result.paused_by_limit);
+        assert!(result.stored_bytes > 0);
+        assert_eq!(
+            snapshot_content_in(&conn, &input.source_key)
+                .unwrap()
+                .unwrap(),
+            content
+        );
+        assert_eq!(
+            snapshot_sidecar_in(&conn, "/logs/summary.json")
+                .unwrap()
+                .unwrap(),
+            sidecar
+        );
+        let stats = snapshot_stats_in(&conn).unwrap();
+        assert_eq!(stats.count, 1);
+        assert_eq!(
+            stats.source_bytes,
+            content.len() as i64 + sidecar.len() as i64
+        );
+        assert_eq!(
+            snapshot_keys_in(&conn).unwrap(),
+            vec![input.source_key.clone()]
+        );
+
+        let snapshots = list_snapshot_sources(&conn, &HashSet::new(), &HashSet::new()).unwrap();
+        assert_eq!(snapshots.len(), 1);
+        assert!(snapshots[0].snapshot);
+        assert_eq!(snapshots[0].path, input.source_key);
+        assert_eq!(
+            snapshots[0].meta_path.as_deref(),
+            Some("/logs/summary.json")
+        );
+        assert!(list_snapshot_sources(
+            &conn,
+            &HashSet::from([input.source_key.clone()]),
+            &HashSet::new()
+        )
+        .unwrap()
+        .is_empty());
+
+        let after_delete = delete_snapshot_in(&conn, &input.source_key).unwrap();
+        assert_eq!(after_delete.count, 0);
+        assert!(snapshot_content_in(&conn, &input.source_key)
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn snapshot_sources_skip_superseded_source_families() {
+        let mut conn = memory_snapshot_db();
+        let input = SnapshotSaveInput {
+            source_key: "/logs/.dsh/sessions/--project--/session-1/session.v1.jsonl".to_string(),
+            agent: "dsh".to_string(),
+            sidecar_path: None,
+            original_stamp: "f:1:2".to_string(),
+        };
+        save_snapshots_core(&mut conn, std::slice::from_ref(&input), false, |_| {
+            Ok(("old generation".to_string(), None))
+        })
+        .unwrap();
+        let family = HashSet::from(["/logs/.dsh/sessions/--project--/session-1".to_string()]);
+        assert!(list_snapshot_sources(&conn, &HashSet::new(), &family)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            snapshot_family_key("grok-build", "/logs/.grok/sessions/a/updates.jsonl").as_deref(),
+            Some("/logs/.grok/sessions/a")
+        );
+        assert_eq!(
+            snapshot_family_key("claude-code", "/logs/.claude/updates.jsonl"),
+            None
+        );
+    }
+
+    #[test]
+    fn snapshot_skips_oversize_content_and_keeps_previous_copy() {
+        let mut conn = memory_snapshot_db();
+        let input = SnapshotSaveInput {
+            source_key: "/logs/opencode-session".to_string(),
+            agent: "opencode".to_string(),
+            sidecar_path: None,
+            original_stamp: "v:1".to_string(),
+        };
+        let first = save_snapshots_core(&mut conn, std::slice::from_ref(&input), false, |_| {
+            Ok(("small snapshot".to_string(), None))
+        })
+        .unwrap();
+        assert_eq!(first.saved_keys.len(), 1);
+
+        let mut huge = Some("x".repeat((MAX_FILE_BYTES + 1) as usize));
+        let skipped = save_snapshots_core(&mut conn, std::slice::from_ref(&input), false, |_| {
+            Ok((huge.take().expect("oversize content"), None))
+        })
+        .unwrap();
+        assert!(skipped.saved_keys.is_empty());
+        assert_eq!(skipped.skipped, 1);
+        assert_eq!(
+            snapshot_content_in(&conn, &input.source_key)
+                .unwrap()
+                .unwrap(),
+            "small snapshot"
+        );
+    }
+
+    #[test]
+    fn snapshot_enforces_auto_limit_but_manual_can_override() {
+        let mut conn = memory_snapshot_db();
+        set_snapshot_settings_in(
+            &conn,
+            SnapshotSettings {
+                auto_enabled: true,
+                max_bytes: Some(1),
+            },
+        )
+        .unwrap();
+        let input = SnapshotSaveInput {
+            source_key: "/logs/large.jsonl".to_string(),
+            agent: "claude-code".to_string(),
+            sidecar_path: None,
+            original_stamp: "f:1:2".to_string(),
+        };
+        let content = "x".repeat(4096);
+        let paused = save_snapshots_core(&mut conn, std::slice::from_ref(&input), true, |_| {
+            Ok((content.clone(), None))
+        })
+        .unwrap();
+        assert!(paused.paused_by_limit);
+        assert_eq!(paused.stored_bytes, 0);
+        assert!(snapshot_keys_in(&conn).unwrap().is_empty());
+
+        let manual = save_snapshots_core(&mut conn, std::slice::from_ref(&input), false, |_| {
+            Ok((content.clone(), None))
+        })
+        .unwrap();
+        assert!(!manual.paused_by_limit);
+        assert_eq!(manual.saved_keys, vec![input.source_key.clone()]);
+        assert!(manual.stored_bytes > 0);
+        assert_eq!(snapshot_stats_in(&conn).unwrap().count, 1);
+    }
+
+    #[test]
+    fn snapshot_clear_removes_all_rows() {
+        let mut conn = memory_snapshot_db();
+        let inputs = ["/logs/a.jsonl", "/logs/b.jsonl"].map(|source_key| SnapshotSaveInput {
+            source_key: source_key.to_string(),
+            agent: "claude-code".to_string(),
+            sidecar_path: None,
+            original_stamp: "f:1:2".to_string(),
+        });
+        save_snapshots_core(&mut conn, &inputs, false, |_| {
+            Ok(("hello".to_string(), None))
+        })
+        .unwrap();
+        assert_eq!(snapshot_stats_in(&conn).unwrap().count, 2);
+        assert_eq!(clear_snapshots_in(&conn).unwrap().count, 0);
+        assert!(snapshot_keys_in(&conn).unwrap().is_empty());
     }
 
     #[test]

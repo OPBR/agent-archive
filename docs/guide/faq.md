@@ -32,6 +32,16 @@ The index is a single SQLite file in the app data directory:
 `agent-archive.db`. Per-platform paths and deletion instructions are in
 [Privacy and data](/guide/privacy#what-is-stored).
 
+## An agent cleaned up my old logs. Can I keep the history?
+
+Yes, if you kept local copies first. Open **Local snapshots** in the sidebar and
+choose **Keep a local copy** for a session or **Save all sessions** for existing
+history. Automatic snapshots are off by default and copy sessions created or
+updated after you enable them. Snapshot-only sessions remain in the timeline and
+search and can still be exported, but terminal resume is disabled because the
+source log is gone. Snapshots are stored locally in `snapshots.db`; automatic
+snapshots stop at the configured limit (default 2 GB, adjustable or unlimited).
+
 ## Does Agent Archive upload anything?
 
 No. Agent Archive does not upload sessions, logs, prompts or usage data, and

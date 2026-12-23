@@ -136,6 +136,10 @@ download the new package manually. See the
 - **Bilingual UI.** Complete English and Simplified Chinese interfaces.
 - **Local SQLite FTS5 cache.** Large histories stay fast; unchanged files
   are not re-parsed.
+- **Local snapshots.** Opt-in complete copies in the app data directory keep
+  sessions usable after an agent cleans up its logs. Automatic snapshots are
+  off by default and pause at a configurable limit (2 GB default); snapshot-only
+  sessions remain searchable and exportable.
 - **No built-in sample data.** The app starts from an empty state and shows
   only sessions found in your local agent logs.
 - **Tray residency and single instance.** Closing the window hides to the
@@ -149,7 +153,9 @@ download the new package manually. See the
 ## Privacy
 
 - **Local only.** Sessions are read from your disk and indexed in a SQLite
-  database in the app's local data directory. Nothing is uploaded.
+  database in the app's local data directory. Nothing is uploaded. Optional
+  local snapshots live in `snapshots.db` in the same directory; they are
+  unencrypted local copies that you can delete in the app.
 - **Read-only.** The app never writes to, deletes, or modifies a source log.
 - **No telemetry, accounts, or API keys.** Session data is never uploaded.
   v0.1.0 makes no network requests; from v0.1.1, the app contacts an update

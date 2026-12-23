@@ -51,12 +51,67 @@ export interface MessageHit {
   agent: AgentId
 }
 
+export interface SnapshotSettings {
+  autoEnabled: boolean
+  maxBytes: number | null
+}
+
+export interface SnapshotStats {
+  count: number
+  sourceBytes: number
+  storedBytes: number
+  updatedAt: string | null
+}
+
+export interface SnapshotSaveInput {
+  sourceKey: string
+  agent: AgentId
+  sidecarPath?: string
+  originalStamp: string
+}
+
+export interface SnapshotBatchResult {
+  savedKeys: string[]
+  skipped: number
+  pausedByLimit: boolean
+  storedBytes: number
+  maxBytes: number | null
+}
+
+export function snapshotGetSettings(): Promise<SnapshotSettings> {
+  return invoke<SnapshotSettings>('snapshot_get_settings')
+}
+
+export function snapshotSetSettings(settings: SnapshotSettings): Promise<SnapshotSettings> {
+  return invoke<SnapshotSettings>('snapshot_set_settings', { settings })
+}
+
+export function snapshotStats(): Promise<SnapshotStats> {
+  return invoke<SnapshotStats>('snapshot_stats')
+}
+
+export function listSnapshotKeys(): Promise<string[]> {
+  return invoke<string[]>('list_snapshot_keys')
+}
+
+export function saveSnapshots(inputs: SnapshotSaveInput[], enforceLimit: boolean): Promise<SnapshotBatchResult> {
+  return invoke<SnapshotBatchResult>('save_snapshots', { inputs, enforceLimit })
+}
+
+export function deleteSnapshot(sourceKey: string): Promise<SnapshotStats> {
+  return invoke<SnapshotStats>('delete_snapshot', { sourceKey })
+}
+
+export function clearSnapshots(): Promise<SnapshotStats> {
+  return invoke<SnapshotStats>('clear_snapshots')
+}
+
 export function listLogFiles(): Promise<SourceFile[]> {
   return invoke<SourceFile[]>('list_log_files')
 }
 
-export function readLogFile(path: string): Promise<string> {
-  return invoke<string>('read_log_file', { path })
+export function readLogFile(path: string, allowSnapshot = false): Promise<string> {
+  return invoke<string>('read_log_file', { path, allowSnapshot })
 }
 
 export function loadCacheSnapshot(): Promise<CacheSnapshot> {

@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { join, sep } from 'node:path'
 import type { AgentId, AgentSession, ParseResult } from './types'
 import { discoverExtraSources } from './cliExtraSources'
+import { discoverSnapshotSessions, snapshotFamilyKey } from './snapshotCli'
 import { parseClaudeCode } from './parsers/claude'
 import { parseCodex } from './parsers/codex'
 import { parseGrokBuild } from './parsers/grok'
@@ -158,6 +159,8 @@ export async function discoverSessions(home: string = homedir()): Promise<{
 }> {
   const sessions: AgentSession[] = []
   const errors: string[] = []
+  const liveSourceKeys = new Set<string>()
+  const liveFamilies = new Set<string>()
   let filesSeen = 0
   let filesParsed = 0
   let skippedLines = 0
@@ -177,6 +180,9 @@ export async function discoverSessions(home: string = homedir()): Promise<{
       })
     for (const file of files) {
       filesSeen++
+      liveSourceKeys.add(file)
+      const family = snapshotFamilyKey(source.agent, file)
+      if (family !== undefined) liveFamilies.add(family)
       let text: string
       let sidecarText: string | undefined
       try {
@@ -214,6 +220,19 @@ export async function discoverSessions(home: string = homedir()): Promise<{
   filesParsed += extra.filesParsed
   skippedLines += extra.skippedLines
   errors.push(...extra.errors)
+  for (const key of extra.sourceKeys) {
+    liveSourceKeys.add(key)
+    if (key.startsWith('opencode://') || key.startsWith('copilot://')) continue
+    const family = snapshotFamilyKey('dsh', key)
+    if (family !== undefined) liveFamilies.add(family)
+  }
+
+  const snapshots = discoverSnapshotSessions(home, liveSourceKeys, liveFamilies)
+  sessions.push(...snapshots.sessions)
+  filesSeen += snapshots.filesSeen
+  filesParsed += snapshots.filesParsed
+  skippedLines += snapshots.skippedLines
+  errors.push(...snapshots.errors)
   sessions.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   return { sessions, filesSeen, filesParsed, skippedLines, errors }
 }

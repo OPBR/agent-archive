@@ -77,8 +77,9 @@ stdio MCP clients use the generic snippet:
 ## Privacy and boundaries
 
 - The server communicates only over stdin/stdout; no port is opened.
-- It reads the same local source logs as the app and CLI; source files are
-  never modified.
+- It reads the same local source logs as the app and CLI plus snapshot-only
+  sessions from the app's local `snapshots.db`; source files are never modified
+  and snapshots are never uploaded.
 - No session text is sent anywhere. An agent you connect may pass tool results
   to its own model provider, like any file it reads.
 - Tool output is truncated to keep context use predictable. Do not paste tool

@@ -13,6 +13,10 @@ databases and DeepSeek Harness JSONL/Zstandard files. On Node versions without
 `node:sqlite` or zstd support those extra sources are skipped with a warning;
 file-based sources still work.
 
+The CLI and local MCP server also read snapshot-only sessions from the desktop
+app's `snapshots.db` (in the app data directory, or the path in
+`AGENT_ARCHIVE_SNAPSHOTS`). Snapshots are created in the desktop app.
+
 Run it from a source checkout:
 
 ```bash

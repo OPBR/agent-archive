@@ -48,6 +48,32 @@ databases are opened read-only.
 
 Deleting the database is safe. It is rebuilt on the next scan.
 
+### Local snapshots
+
+If you choose to keep local snapshots, complete session text (and an optional
+sidebar metadata file for agents that use one) is stored in a second SQLite
+database, `snapshots.db`, next to `agent-archive.db` in the same app data
+directory. Snapshots survive cache rebuilds and are not removed when you delete
+the cache.
+
+Snapshots are unencrypted copies of your logs and can contain the same API
+keys, private code, customer names or personal paths as the source. Delete
+individual snapshots or all snapshots from the Local snapshots dialog; clearing
+all of them compacts the database. They are never uploaded, and deleting or
+changing a snapshot never touches the source logs. The CLI and local MCP server
+read the same local `snapshots.db` for snapshot-only sessions.
+
+### Source diagnostics
+
+The desktop **Source files** dialog shows discovered source paths, file sizes,
+why a file was not included (no conversation found, over the 50 MB limit,
+unreadable or parse failed), and the physical size of SQLite databases whose
+sessions are read. Database sizes are shown separately from keepable log files
+because snapshots store per-session content, not the database files. This
+information is held in memory for the current session, never uploaded and never
+written to logs. It contains paths and file metadata only, not conversation
+text. **Copy path** writes to the system clipboard only when you click it.
+
 ## What is never done
 
 - **No writes to source logs.** The app does not edit, truncate, delete or

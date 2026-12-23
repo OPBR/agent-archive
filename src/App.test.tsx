@@ -7,7 +7,7 @@ import { APP_VERSION } from './lib/version'
 import type { AgentMessage, AgentSession, ParseResult, SourceFile } from './lib/types'
 import type { InstallOutcome, UpdateProgress, UpdateSummary } from './lib/updater'
 import type { CacheSnapshot } from './lib/cache'
-import type { MessageHit } from './lib/backend'
+import type { MessageHit, SnapshotBatchResult, SnapshotSettings, SnapshotStats } from './lib/backend'
 
 const mocks = vi.hoisted(() => ({
   isDesktop: vi.fn<() => boolean>(),
@@ -26,11 +26,18 @@ const mocks = vi.hoisted(() => ({
   mcpReadClientConfig: vi.fn<(clientId: string) => Promise<unknown>>(),
   mcpWriteClientConfig: vi.fn<(clientId: string, content: string) => Promise<unknown>>(),
   listLogFiles: vi.fn<() => Promise<SourceFile[]>>(),
-  readLogFile: vi.fn<(path: string) => Promise<string>>(),
+  readLogFile: vi.fn<(path: string, allowSnapshot?: boolean) => Promise<string>>(),
   loadCacheSnapshot: vi.fn<() => Promise<CacheSnapshot>>(),
   cacheSessions: vi.fn<(writes: unknown[]) => Promise<number>>(),
   pruneCache: vi.fn<(keepSourceKeys: string[]) => Promise<number>>(),
   searchMessages: vi.fn<(query: string, limit?: number) => Promise<MessageHit[]>>(),
+  snapshotGetSettings: vi.fn<() => Promise<SnapshotSettings>>(),
+  snapshotSetSettings: vi.fn<(settings: SnapshotSettings) => Promise<SnapshotSettings>>(),
+  snapshotStats: vi.fn<() => Promise<SnapshotStats>>(),
+  listSnapshotKeys: vi.fn<() => Promise<string[]>>(),
+  saveSnapshots: vi.fn<(inputs: unknown[], enforceLimit: boolean) => Promise<SnapshotBatchResult>>(),
+  deleteSnapshot: vi.fn<(sourceKey: string) => Promise<SnapshotStats>>(),
+  clearSnapshots: vi.fn<() => Promise<SnapshotStats>>(),
   parse: vi.fn<(task: unknown) => Promise<ParseResult>>(),
   dispose: vi.fn<() => void>(),
   openExternalHref: vi.fn<(href: string) => Promise<void>>(),
@@ -49,6 +56,13 @@ vi.mock('./lib/backend', () => ({
   cacheSessions: mocks.cacheSessions,
   pruneCache: mocks.pruneCache,
   searchMessages: mocks.searchMessages,
+  snapshotGetSettings: mocks.snapshotGetSettings,
+  snapshotSetSettings: mocks.snapshotSetSettings,
+  snapshotStats: mocks.snapshotStats,
+  listSnapshotKeys: mocks.listSnapshotKeys,
+  saveSnapshots: mocks.saveSnapshots,
+  deleteSnapshot: mocks.deleteSnapshot,
+  clearSnapshots: mocks.clearSnapshots,
   writeExport: mocks.writeExport,
   openInTerminal: mocks.openInTerminal,
   detectMcpClients: mocks.detectMcpClients,
@@ -267,6 +281,19 @@ beforeEach(() => {
   mocks.cacheSessions.mockResolvedValue(0)
   mocks.pruneCache.mockResolvedValue(0)
   mocks.searchMessages.mockResolvedValue([])
+  mocks.snapshotGetSettings.mockResolvedValue({ autoEnabled: false, maxBytes: 2 * 1024 * 1024 * 1024 })
+  mocks.snapshotSetSettings.mockImplementation(async (settings: SnapshotSettings) => settings)
+  mocks.snapshotStats.mockResolvedValue({ count: 0, sourceBytes: 0, storedBytes: 0, updatedAt: null })
+  mocks.listSnapshotKeys.mockResolvedValue([])
+  mocks.saveSnapshots.mockResolvedValue({
+    savedKeys: [],
+    skipped: 0,
+    pausedByLimit: false,
+    storedBytes: 0,
+    maxBytes: 2 * 1024 * 1024 * 1024,
+  })
+  mocks.deleteSnapshot.mockResolvedValue({ count: 0, sourceBytes: 0, storedBytes: 0, updatedAt: null })
+  mocks.clearSnapshots.mockResolvedValue({ count: 0, sourceBytes: 0, storedBytes: 0, updatedAt: null })
   mocks.parse.mockResolvedValue({ session: null, warnings: [], skippedLines: 0 })
   mocks.openExternalHref.mockResolvedValue(undefined)
   mocks.isMaximized.mockResolvedValue(false)
@@ -289,6 +316,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  Reflect.deleteProperty(navigator, 'clipboard')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -1597,5 +1625,217 @@ describe('about dialog and Star prompt', () => {
     expect(within(dialog).getByRole('link', { name: '去点 Star' }).getAttribute('href')).toBe(
       'https://github.com/OPBR/agent-archive',
     )
+  })
+})
+
+async function renderDesktopWithSourceIssues() {
+  const session = makeFixtureSessions()[0]!
+  mocks.listLogFiles.mockResolvedValue([
+    { agent: session.agent, path: session.filePath, stamp: 'f:1:2', sizeBytes: 2048 },
+    { agent: 'claude-code', path: '/logs/huge.jsonl', stamp: 'f:2:1', sizeBytes: 60 * 1024 * 1024 },
+    { agent: 'codex', path: '/logs/broken.jsonl', stamp: 'f:3:1', sizeBytes: 512 },
+    { agent: 'codex', path: '/logs/empty.jsonl', stamp: 'f:4:1', sizeBytes: 4096 },
+  ])
+  mocks.loadCacheSnapshot.mockResolvedValue({ summaries: [], sources: [] })
+  mocks.readLogFile.mockImplementation(async (path) => {
+    if (path === '/logs/huge.jsonl') throw new Error('file over 50 MB, skipped: /logs/huge.jsonl')
+    if (path === '/logs/broken.jsonl') throw new Error('permission denied')
+    return 'raw log text'
+  })
+  mocks.parse.mockImplementation(async (task) => {
+    const filePath = (task as { filePath?: string }).filePath
+    return filePath === session.filePath
+      ? { session, warnings: [], skippedLines: 0 }
+      : { session: null, warnings: [], skippedLines: 0 }
+  })
+  await renderDesktop(null)
+  await waitFor(() =>
+    expect(screen.getByText(/Found 1 session in 4 files\. 3 source files not included\./)).toBeTruthy(),
+  )
+}
+
+describe('source diagnostics', () => {
+  it('lists sources that were not included, reasons, sizes and copies their paths', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    await renderDesktopWithSourceIssues()
+    expect(mocks.readLogFile).toHaveBeenCalledWith('/logs/claude-auth.jsonl', false)
+    expect(mocks.readLogFile).toHaveBeenCalledWith('/logs/huge.jsonl', false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'View sources' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Source files' })
+    expect(within(dialog).getByText('Indexed sessions: 1')).toBeTruthy()
+    expect(within(dialog).getByText('Keepable log files: 2.00 KB')).toBeTruthy()
+    expect(within(dialog).getByText('Not included: 3 files, 60.0 MB')).toBeTruthy()
+    expect(within(dialog).getByText('No conversation found')).toBeTruthy()
+    expect(within(dialog).getByText('Over 50 MB')).toBeTruthy()
+    expect(within(dialog).getByText('Could not read')).toBeTruthy()
+    expect(within(dialog).getByText('/logs/huge.jsonl')).toBeTruthy()
+    expect(within(dialog).getByText('/logs/broken.jsonl')).toBeTruthy()
+    expect(within(dialog).getByText('/logs/empty.jsonl')).toBeTruthy()
+    expect(within(dialog).getByText('/logs/claude-auth.jsonl')).toBeTruthy()
+    expect(within(dialog).getAllByText(/60\.0 MB/).length).toBeGreaterThan(0)
+
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'Copy path' })[0]!)
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('/logs/huge.jsonl'))
+  })
+
+  it('shows SQLite database size separately from keepable log files', async () => {
+    const fileSession = makeFixtureSessions()[0]!
+    const databaseSession = {
+      ...makeFixtureSessions()[1]!,
+      id: 'opencode-db-1',
+      agent: 'opencode' as const,
+      filePath: 'opencode://db-one',
+      title: 'Database session',
+    }
+    mocks.listLogFiles.mockResolvedValue([
+      { agent: fileSession.agent, path: fileSession.filePath, stamp: 'f:1:2', sizeBytes: 2048 },
+      {
+        agent: 'opencode',
+        path: 'opencode://db-one',
+        stamp: 'v:1',
+        databasePath: '/data/opencode.db',
+        databaseBytes: 1024 * 1024 * 1024,
+      },
+    ])
+    mocks.loadCacheSnapshot.mockResolvedValue({ summaries: [], sources: [] })
+    mocks.readLogFile.mockResolvedValue('raw log text')
+    mocks.parse.mockImplementation(async (task) => {
+      const filePath = (task as { filePath?: string }).filePath
+      if (filePath === fileSession.filePath) return { session: fileSession, warnings: [], skippedLines: 0 }
+      if (filePath === 'opencode://db-one') return { session: databaseSession, warnings: [], skippedLines: 0 }
+      return { session: null, warnings: [], skippedLines: 0 }
+    })
+
+    await renderDesktop(null)
+    await waitFor(() => expect(screen.getByText(/Found 2 sessions/)).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'View sources' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Source files' })
+
+    expect(within(dialog).getByText('Indexed sessions: 2')).toBeTruthy()
+    expect(within(dialog).getByText('Keepable log files: 2.00 KB')).toBeTruthy()
+    expect(within(dialog).getByText('Database files')).toBeTruthy()
+    expect(within(dialog).getByText('/data/opencode.db')).toBeTruthy()
+    expect(within(dialog).getByText('1 session')).toBeTruthy()
+    expect(within(dialog).getByText('1.00 GB')).toBeTruthy()
+    expect(within(dialog).getByText('Snapshots keep session content, not the whole database file.')).toBeTruthy()
+  })
+
+  it('links the snapshot dialog to source diagnostics without showing a size estimate', async () => {
+    await renderDesktopWithSourceIssues()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Snapshots' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Local snapshots' })
+    expect(within(dialog).getByText('3 source files not included.')).toBeTruthy()
+    expect(within(dialog).getByText(/Source size only counts saved session text/)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save all sessions' }))
+    const confirm = within(dialog).getByRole('alertdialog')
+    expect(within(confirm).getByText(/Save complete local copies of 1 session/)).toBeTruthy()
+    expect(within(confirm).queryByText(/MB/)).toBeNull()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'View sources' }))
+    const sources = await screen.findByRole('dialog', { name: 'Source files' })
+    expect(screen.queryByRole('dialog', { name: 'Local snapshots' })).toBeNull()
+    expect(within(sources).getByText('Over 50 MB')).toBeTruthy()
+  })
+})
+
+describe('local snapshots', () => {
+  it('shows the first-scan prompt and remembers the dismissal', async () => {
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+
+    await waitFor(() => expect(screen.getByText(/Agent logs can be cleaned up automatically/)).toBeTruthy())
+    expect(screen.queryByText(/Source logs are about/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
+    expect(screen.queryByText(/Agent logs can be cleaned up automatically/)).toBeNull()
+    expect(localStorage.getItem('aa.snapshotPromptDismissed')).toBe('true')
+    expect(mocks.saveSnapshots).not.toHaveBeenCalled()
+  })
+
+  it('reports when a local copy cannot be kept', async () => {
+    mocks.saveSnapshots.mockResolvedValue({
+      savedKeys: [],
+      skipped: 1,
+      pausedByLimit: false,
+      storedBytes: 0,
+      maxBytes: 2 * 1024 * 1024 * 1024,
+    })
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+    fireEvent.click(screen.getByRole('button', { name: 'Keep a local copy' }))
+    expect(await screen.findByText(/1 session could not be kept/)).toBeTruthy()
+  })
+
+  it('configures auto snapshots and the limit, saves all, and clears all', async () => {
+    mocks.snapshotStats.mockResolvedValue({
+      count: 1,
+      sourceBytes: 2048,
+      storedBytes: 1024,
+      updatedAt: '2026-12-22T00:00:00Z',
+    })
+    mocks.saveSnapshots.mockResolvedValue({
+      savedKeys: ['/logs/real-1.jsonl'],
+      skipped: 0,
+      pausedByLimit: false,
+      storedBytes: 1024,
+      maxBytes: 2 * 1024 * 1024 * 1024,
+    })
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+    fireEvent.click(screen.getByRole('button', { name: 'Snapshots' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Local snapshots' })
+
+    const auto = within(dialog).getByRole('checkbox', { name: /Keep new sessions automatically/ })
+    fireEvent.click(auto)
+    await waitFor(() =>
+      expect(mocks.snapshotSetSettings).toHaveBeenCalledWith({ autoEnabled: true, maxBytes: 2 * 1024 * 1024 * 1024 }),
+    )
+
+    fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'unlimited' } })
+    await waitFor(() => expect(mocks.snapshotSetSettings).toHaveBeenCalledWith({ autoEnabled: true, maxBytes: null }))
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save all sessions' }))
+    const saveConfirm = within(dialog).getByRole('alertdialog')
+    expect(within(saveConfirm).getByText(/Save complete local copies of 1 session/)).toBeTruthy()
+    expect(within(saveConfirm).queryByText(/10\.0 MB/)).toBeNull()
+    fireEvent.click(within(saveConfirm).getByRole('button', { name: 'Save all sessions' }))
+    await waitFor(() => expect(mocks.saveSnapshots).toHaveBeenCalled())
+    const call = mocks.saveSnapshots.mock.calls[0]!
+    expect((call[0] as unknown[]).length).toBe(1)
+    expect(call[1]).toBe(false)
+    expect(await screen.findByText('Saved 1 snapshot: 2.00 KB source text, 1.00 KB used.')).toBeTruthy()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete all snapshots' }))
+    const clearConfirm = within(dialog).getByRole('alertdialog')
+    fireEvent.click(within(clearConfirm).getByRole('button', { name: 'Delete all snapshots' }))
+    await waitFor(() => expect(mocks.clearSnapshots).toHaveBeenCalled())
+    expect(await screen.findByText('Deleted all local snapshots.')).toBeTruthy()
+  })
+
+  it('disables resume for snapshot-only sessions and allows deleting the copy', async () => {
+    const session = makeFixtureSessions()[0]!
+    mocks.listLogFiles.mockResolvedValue([
+      { agent: session.agent, path: session.filePath, stamp: 'snapshot:1:2', snapshot: true },
+    ])
+    mocks.loadCacheSnapshot.mockResolvedValue({ summaries: [], sources: [] })
+    mocks.readLogFile.mockResolvedValue('raw log text')
+    mocks.listSnapshotKeys.mockResolvedValue([session.filePath])
+    mocks.snapshotStats.mockResolvedValue({
+      count: 1,
+      sourceBytes: 100,
+      storedBytes: 50,
+      updatedAt: '2026-12-22T00:00:00Z',
+    })
+    mockParseSession(session)
+    await renderDesktop(null)
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Export this session' }) as HTMLButtonElement).disabled).toBe(false),
+    )
+    expect(mocks.readLogFile).toHaveBeenCalledWith(session.filePath, true)
+    expect(screen.queryByRole('button', { name: 'Resume in terminal' })).toBeNull()
+    expect(screen.getByText('Local copy (source log removed)')).toBeTruthy()
+    expect(screen.getByText('The source log is no longer available, so terminal resume is disabled.')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete copy' }))
+    await waitFor(() => expect(mocks.deleteSnapshot).toHaveBeenCalledWith(session.filePath))
   })
 })

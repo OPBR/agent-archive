@@ -216,6 +216,16 @@ export interface SourceFile {
   witness?: string
   /** Optional allow-listed metadata file read alongside a source log. */
   metaPath?: string
+  /** On-disk size of a file-backed source, in bytes. */
+  sizeBytes?: number
+  /** On-disk size of an optional sidecar file, in bytes. */
+  metaBytes?: number
+  /** Physical database path for SQLite-backed virtual sources. */
+  databasePath?: string
+  /** On-disk size of the physical SQLite database, in bytes. */
+  databaseBytes?: number
+  /** True when this source only exists in the local snapshot store. */
+  snapshot?: boolean
 }
 
 export interface ParseWarning {

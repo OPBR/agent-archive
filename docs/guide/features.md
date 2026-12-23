@@ -127,6 +127,45 @@ that empty state. The scan status notice at the top of the session area has a
 close button; dismissing it hides the current scan status until the next scan
 starts.
 
+## Local snapshots
+
+Local snapshots keep a complete copy of selected sessions inside the app's data
+directory so they stay available after an agent cleans up its source logs.
+Source logs remain read-only.
+
+- **Manual:** keep, update or delete a copy for the selected session, or use
+  **Save all sessions** in the Local snapshots dialog.
+- **Automatic (off by default):** when enabled, sessions created or updated
+  after enabling are copied during scan. Existing history is only copied when
+  you choose Save all.
+- **Limit:** automatic snapshots pause at the configured limit (default 2 GB;
+  choose 512 MB–10 GB or No limit). Manual saves may exceed it after
+  confirmation. The dialog shows snapshot count, source text size and actual
+  stored size; files over 50 MB or with no conversation are not included.
+- **Snapshot-only sessions:** when a source log disappears, its snapshot source
+  stays in the timeline and search. Terminal resume is disabled because the
+  source is gone; viewing, searching and Markdown export still work. When a
+  DSH session moves to a newer generation or Grok Build switches transcript
+  files, an old snapshot is hidden while the new live source exists.
+- **Storage:** snapshots live in `snapshots.db` next to the cache in the app
+  data directory. They are unencrypted local copies of your logs and can be
+  deleted individually or all at once. They are never uploaded. Source size
+  counts only saved session text, not full SQLite databases or files with no
+  conversation. The CLI and local MCP server also read snapshot-only sessions;
+  creating snapshots stays in the desktop app.
+
+## Source files
+
+After a scan, **View sources** opens a local list of discovered source files.
+The summary separates keepable log files, files that were not included and
+physical SQLite database files. Files that were not included are shown first
+with their path, size and a plain-language reason: **No conversation found**,
+**Over 50 MB**, **Could not read** or **Parse failed**. Database entries show
+their path, session count and physical size; snapshots keep each session's
+content, not the whole database file. Indexed file sources are grouped by agent
+and collapsed by default. Copying a path uses only the local clipboard; no
+conversation text is shown, and paths and file metadata are never uploaded.
+
 ## In-app updates (v0.1.1+)
 
 Starting with v0.1.1, the desktop app can check for a newer version. v0.1.1

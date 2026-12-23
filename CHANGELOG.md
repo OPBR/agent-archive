@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Local snapshots.** Opt-in complete local copies of sessions are stored in a
+  separate `snapshots.db` in the app data directory, so sessions remain
+  viewable, searchable and exportable after an agent removes its source logs.
+  Automatic snapshots are off by default, apply to sessions created or updated
+  after enabling, and pause at a configurable limit (default 2 GB; 512 MB–10 GB
+  or no limit). The Local snapshots dialog shows snapshot count, source text
+  size and actual stored size, supports manual keep/update/delete and save-all
+  with confirmation above the limit, and shows a one-time first-scan prompt.
+  Snapshot-only sessions disable terminal resume because the source log is
+  gone. Source logs remain read-only. Live source reads never fall back to
+  snapshots, oversized snapshot content is skipped without replacing an
+  existing copy, and superseded DSH/Grok snapshot generations are hidden while
+  a live source in the same family exists.
+- **Source diagnostics.** The scan notice and Local snapshots dialog link to a
+  local Source files dialog. It separates keepable log files, files that were
+  not included (with path, size and reason: no conversation found, over 50 MB,
+  unreadable or parse failed) and physical SQLite database files. Database
+  entries show path, session count and size, with a note that snapshots keep
+  session content rather than the whole database file. Indexed file sources are
+  grouped by agent and collapsed. Only paths and metadata are shown; nothing is
+  uploaded.
+- **CLI and MCP snapshot reads.** The CLI and local MCP server read snapshot-only
+  sessions from the same `snapshots.db` (or `AGENT_ARCHIVE_SNAPSHOTS`),
+  preserving original source keys and session IDs when a live source is absent.
+
 ## [0.3.3] - 2026-12-22
 
 ### Fixed

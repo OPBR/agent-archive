@@ -87,10 +87,18 @@ export interface ExtraDiscoveryResult {
   filesParsed: number
   skippedLines: number
   errors: string[]
+  sourceKeys: string[]
 }
 
 function discoverOpenCode(home: string): ExtraDiscoveryResult {
-  const result: ExtraDiscoveryResult = { sessions: [], filesSeen: 0, filesParsed: 0, skippedLines: 0, errors: [] }
+  const result: ExtraDiscoveryResult = {
+    sessions: [],
+    filesSeen: 0,
+    filesParsed: 0,
+    skippedLines: 0,
+    errors: [],
+    sourceKeys: [],
+  }
   const path = opencodeDbPath(home)
   if (!path) return result
   const sqlite = loadSqlite()
@@ -132,6 +140,7 @@ function discoverOpenCode(home: string): ExtraDiscoveryResult {
       const id = str(row.id)
       if (!id || !/^[A-Za-z0-9_-]+$/.test(id)) continue
       result.filesSeen++
+      result.sourceKeys.push(`opencode://${id}`)
       try {
         const sessionRow = sessionStmt.get(id)
         if (!sessionRow) continue
@@ -184,7 +193,14 @@ function discoverOpenCode(home: string): ExtraDiscoveryResult {
 }
 
 function discoverCopilot(home: string): ExtraDiscoveryResult {
-  const result: ExtraDiscoveryResult = { sessions: [], filesSeen: 0, filesParsed: 0, skippedLines: 0, errors: [] }
+  const result: ExtraDiscoveryResult = {
+    sessions: [],
+    filesSeen: 0,
+    filesParsed: 0,
+    skippedLines: 0,
+    errors: [],
+    sourceKeys: [],
+  }
   const path = copilotDbPath(home)
   if (!path) return result
   const sqlite = loadSqlite()
@@ -211,6 +227,7 @@ function discoverCopilot(home: string): ExtraDiscoveryResult {
       const id = str(session.id)
       if (!id || !/^[A-Za-z0-9_-]+$/.test(id)) continue
       result.filesSeen++
+      result.sourceKeys.push(`copilot://${id}`)
       try {
         const turns = turnsStmt.all(id).map((turn) => ({
           user_message: str(turn.user_message),
@@ -274,7 +291,14 @@ function dshGeneration(path: string): number {
 }
 
 async function discoverDsh(home: string): Promise<ExtraDiscoveryResult> {
-  const result: ExtraDiscoveryResult = { sessions: [], filesSeen: 0, filesParsed: 0, skippedLines: 0, errors: [] }
+  const result: ExtraDiscoveryResult = {
+    sessions: [],
+    filesSeen: 0,
+    filesParsed: 0,
+    skippedLines: 0,
+    errors: [],
+    sourceKeys: [],
+  }
   const root = join(home, '.dsh', 'sessions')
   const files = (await walkFiles(root)).filter((path) => {
     const name = path.split(/[\\/]/).pop() ?? ''
@@ -311,6 +335,7 @@ async function discoverDsh(home: string): Promise<ExtraDiscoveryResult> {
     }
     if (!best) continue
     result.filesSeen++
+    result.sourceKeys.push(best)
     try {
       let text: string
       if (best.endsWith('.jsonl.zstd')) {
@@ -348,6 +373,7 @@ export async function discoverExtraSources(home: string): Promise<ExtraDiscovery
     filesParsed: 0,
     skippedLines: 0,
     errors: [],
+    sourceKeys: [],
   }
   for (const part of parts) {
     merged.sessions.push(...part.sessions)
@@ -355,6 +381,7 @@ export async function discoverExtraSources(home: string): Promise<ExtraDiscovery
     merged.filesParsed += part.filesParsed
     merged.skippedLines += part.skippedLines
     merged.errors.push(...part.errors)
+    merged.sourceKeys.push(...part.sourceKeys)
   }
   return merged
 }
