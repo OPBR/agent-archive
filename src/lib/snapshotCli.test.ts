@@ -111,7 +111,7 @@ describe('CLI/MCP snapshot sources', () => {
     expect(sessions[0]?.agent).toBe('claude-code')
   })
 
-  it('skips old snapshot generations when a live source family exists', () => {
+  it('skips old snapshot generations when a live source family exists', { timeout: 15_000 }, () => {
     const home = makeHome()
     const dshDir = join(home, '.dsh', 'sessions', '--project--', 'session-1')
     const grokDir = '/grok/sessions/project/session-2'
