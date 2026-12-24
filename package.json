@@ -61,7 +61,7 @@
     "versions:check": "node scripts/check-versions.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "^2.5.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
@@ -69,7 +69,7 @@
     "@tauri-apps/plugin-updater": "^2.14.1",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
-    "dompurify": "^3.5.1",
+    "dompurify": "^3.5.2",
     "highlight.js": "^11.13.0",
     "jsonc-parser": "^3.3.1",
     "marked": "^18.4.2",
@@ -94,11 +94,11 @@
     "oxlint": "^1.98.0",
     "postject": "1.0.0-alpha.6",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
     "vitepress": "^1.6.4",
     "vitest": "^5.1.2",
-    "vue": "^3.5.47"
+    "vue": "^3.5.48"
   },
   "engines": {
     "node": ">=22.12",
