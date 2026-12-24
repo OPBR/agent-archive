@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **In-app resume terminal.** Supported sessions can be continued in a docked
+  terminal panel inside the desktop app. The panel runs the same structured
+  resume command at the session's working directory, supports resize,
+  maximize, minimize-while-running, restart, copy command and system-terminal
+  fallback, and refreshes the archive after the agent exits. It is limited to
+  allow-listed agent resume commands rather than a general shell, and terminal
+  output is not stored in the archive or uploaded. Resize updates are
+  debounced/deduplicated, the default font is 14px with persisted zoom
+  shortcuts, and IME preedit/candidate placement follows the visible TUI caret
+  in Ink-style TUIs. Clipboard images are forwarded through the agent's
+  image-paste shortcut. Windows stops terminate the launched agent process
+  tree, and the terminal panel is loaded on demand so the main bundle stays
+  small.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

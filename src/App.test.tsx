@@ -7,7 +7,15 @@ import { APP_VERSION } from './lib/version'
 import type { AgentMessage, AgentSession, ParseResult, SourceFile } from './lib/types'
 import type { InstallOutcome, UpdateProgress, UpdateSummary } from './lib/updater'
 import type { CacheSnapshot } from './lib/cache'
-import type { MessageHit, SnapshotBatchResult, SnapshotSettings, SnapshotStats } from './lib/backend'
+import type {
+  MessageHit,
+  SnapshotBatchResult,
+  SnapshotSettings,
+  SnapshotStats,
+  TerminalInfo,
+  TerminalLaunchRequest,
+} from './lib/backend'
+import type { TerminalExitPayload } from './lib/terminal'
 
 const mocks = vi.hoisted(() => ({
   isDesktop: vi.fn<() => boolean>(),
@@ -34,6 +42,12 @@ const mocks = vi.hoisted(() => ({
   snapshotGetSettings: vi.fn<() => Promise<SnapshotSettings>>(),
   snapshotSetSettings: vi.fn<(settings: SnapshotSettings) => Promise<SnapshotSettings>>(),
   snapshotStats: vi.fn<() => Promise<SnapshotStats>>(),
+  terminalStart: vi.fn<(request: TerminalLaunchRequest) => Promise<TerminalInfo>>(),
+  terminalAttach: vi.fn<(id: string) => Promise<number[]>>(),
+  terminalWrite: vi.fn<(id: string, data: string) => Promise<void>>(),
+  terminalResize: vi.fn<(id: string, rows: number, cols: number) => Promise<void>>(),
+  terminalStop: vi.fn<(id: string) => Promise<void>>(),
+  listen: vi.fn<(event: string, handler: (event: { payload: unknown }) => void) => Promise<() => void>>(),
   listSnapshotKeys: vi.fn<() => Promise<string[]>>(),
   saveSnapshots: vi.fn<(inputs: unknown[], enforceLimit: boolean) => Promise<SnapshotBatchResult>>(),
   deleteSnapshot: vi.fn<(sourceKey: string) => Promise<SnapshotStats>>(),
@@ -59,6 +73,11 @@ vi.mock('./lib/backend', () => ({
   snapshotGetSettings: mocks.snapshotGetSettings,
   snapshotSetSettings: mocks.snapshotSetSettings,
   snapshotStats: mocks.snapshotStats,
+  terminalStart: mocks.terminalStart,
+  terminalAttach: mocks.terminalAttach,
+  terminalWrite: mocks.terminalWrite,
+  terminalResize: mocks.terminalResize,
+  terminalStop: mocks.terminalStop,
   listSnapshotKeys: mocks.listSnapshotKeys,
   saveSnapshots: mocks.saveSnapshots,
   deleteSnapshot: mocks.deleteSnapshot,
@@ -72,6 +91,38 @@ vi.mock('./lib/backend', () => ({
   mcpConnectionState: mocks.mcpConnectionState,
   mcpReadClientConfig: mocks.mcpReadClientConfig,
   mcpWriteClientConfig: mocks.mcpWriteClientConfig,
+}))
+
+vi.mock('@tauri-apps/api/event', () => ({ listen: mocks.listen }))
+
+vi.mock('@xterm/xterm', () => ({
+  Terminal: class {
+    rows = 24
+    cols = 80
+    options: Record<string, unknown> = {}
+    loadAddon() {}
+    open() {}
+    onData() {
+      return { dispose() {} }
+    }
+    attachCustomKeyEventHandler() {}
+    hasSelection() {
+      return false
+    }
+    getSelection() {
+      return ''
+    }
+    paste() {}
+    write() {}
+    focus() {}
+    dispose() {}
+  },
+}))
+
+vi.mock('@xterm/addon-fit', () => ({
+  FitAddon: class {
+    fit() {}
+  },
 }))
 
 vi.mock('./lib/parsePool', () => ({
@@ -284,6 +335,12 @@ beforeEach(() => {
   mocks.snapshotGetSettings.mockResolvedValue({ autoEnabled: false, maxBytes: 2 * 1024 * 1024 * 1024 })
   mocks.snapshotSetSettings.mockImplementation(async (settings: SnapshotSettings) => settings)
   mocks.snapshotStats.mockResolvedValue({ count: 0, sourceBytes: 0, storedBytes: 0, updatedAt: null })
+  mocks.terminalStart.mockResolvedValue({ id: 'term-1', pid: 123 })
+  mocks.terminalAttach.mockResolvedValue([])
+  mocks.terminalWrite.mockResolvedValue(undefined)
+  mocks.terminalResize.mockResolvedValue(undefined)
+  mocks.terminalStop.mockResolvedValue(undefined)
+  mocks.listen.mockResolvedValue(() => {})
   mocks.listSnapshotKeys.mockResolvedValue([])
   mocks.saveSnapshots.mockResolvedValue({
     savedKeys: [],
@@ -1738,6 +1795,58 @@ describe('source diagnostics', () => {
     const sources = await screen.findByRole('dialog', { name: 'Source files' })
     expect(screen.queryByRole('dialog', { name: 'Local snapshots' })).toBeNull()
     expect(within(sources).getByText('Over 50 MB')).toBeTruthy()
+  })
+})
+
+describe('integrated terminal', () => {
+  it('opens the in-app terminal, refreshes after exit, and supports panel controls', async () => {
+    const session = makeFixtureSessions()[0]!
+    await renderDesktopWithSessions([session])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue in app' }))
+    await waitFor(() =>
+      expect(mocks.terminalStart).toHaveBeenCalledWith({
+        tool: 'claude',
+        args: ['--resume', 'claude-auth'],
+        cwd: '/work/shop-api',
+        cols: 80,
+        rows: 24,
+      }),
+    )
+    const panel = await screen.findByRole('region', { name: 'Session terminal' })
+    await waitFor(() => expect(within(panel).getByText('Running')).toBeTruthy())
+    expect(within(panel).getByText(session.title)).toBeTruthy()
+
+    const exitCall = mocks.listen.mock.calls.find(([event]) => event === 'terminal-exit')
+    expect(exitCall).toBeTruthy()
+    const onExit = exitCall![1] as (event: { payload: TerminalExitPayload }) => void
+    await act(async () => {
+      onExit({ payload: { id: 'term-1', code: 0, success: true } })
+    })
+    await waitFor(() => expect(within(panel).getByText('Exited')).toBeTruthy())
+    await waitFor(() => expect(mocks.listLogFiles).toHaveBeenCalledTimes(2))
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Minimize' }))
+    expect(panel.className).toContain('minimized')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Restore' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Maximize' }))
+    expect(panel.className).toContain('maximized')
+    fireEvent.click(within(panel).getByRole('button', { name: 'Restore' }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Session terminal' })).toBeNull())
+  })
+
+  it('shows launch errors and falls back to the system terminal', async () => {
+    mocks.terminalStart.mockRejectedValue(new Error('claude CLI was not found on PATH'))
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue in app' }))
+    const panel = await screen.findByRole('region', { name: 'Session terminal' })
+    expect(await within(panel).findByText(/Could not start the built-in terminal/)).toBeTruthy()
+    fireEvent.click(within(panel).getAllByRole('button', { name: 'System terminal' })[0]!)
+    await waitFor(() =>
+      expect(mocks.openInTerminal).toHaveBeenCalledWith('/work/shop-api', expect.stringContaining('claude')),
+    )
   })
 })
 

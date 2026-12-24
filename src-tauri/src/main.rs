@@ -29,20 +29,21 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use portable_pty::{ChildKiller, CommandBuilder, MasterPty, NativePtySystem, PtySize, PtySystem};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::{BufReader, Read};
+use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-#[cfg(target_os = "macos")]
-use tauri::RunEvent;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use walkdir::WalkDir;
 
 const DB_SCHEMA_VERSION: i64 = 3;
@@ -50,6 +51,10 @@ const SNAPSHOT_DB_SCHEMA_VERSION: i64 = 1;
 const DEFAULT_SNAPSHOT_MAX_BYTES: i64 = 2 * 1024 * 1024 * 1024;
 const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_MESSAGE_CHARS: usize = 16_000;
+const TERMINAL_TOOLS: &[&str] = &[
+    "claude", "codex", "opencode", "kimi", "gemini", "copilot", "grok",
+];
+static TERMINAL_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 fn is_false(value: &bool) -> bool {
     !*value
@@ -2312,6 +2317,395 @@ async fn open_in_terminal(cwd: String, command: String) -> Result<(), String> {
         .map_err(|e| format!("terminal task failed: {e}"))?
 }
 
+struct TerminalOutputState {
+    attached: bool,
+    buffer: Vec<u8>,
+}
+
+struct TerminalHandle {
+    master: Mutex<Box<dyn MasterPty + Send>>,
+    writer: Mutex<Box<dyn Write + Send>>,
+    killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pid: Option<u32>,
+    output: Arc<Mutex<TerminalOutputState>>,
+}
+
+#[derive(Default)]
+struct TerminalManager {
+    sessions: Arc<Mutex<HashMap<String, TerminalHandle>>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TerminalLaunchRequest {
+    tool: String,
+    args: Vec<String>,
+    cwd: String,
+    cols: u16,
+    rows: u16,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TerminalInfo {
+    id: String,
+    pid: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TerminalOutputEvent {
+    id: String,
+    data: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TerminalExitEvent {
+    id: String,
+    code: u32,
+    success: bool,
+    error: Option<String>,
+}
+
+fn find_terminal_program(tool: &str) -> Option<PathBuf> {
+    let path_var = std::env::var_os("PATH")?;
+    #[cfg(windows)]
+    let extensions: Vec<String> = {
+        let mut exts: Vec<String> = std::env::var("PATHEXT")
+            .unwrap_or_default()
+            .split(';')
+            .filter(|ext| !ext.is_empty())
+            .map(|ext| ext.to_ascii_lowercase())
+            .collect();
+        for fallback in [".exe", ".cmd", ".bat", ".com", ".ps1"] {
+            if !exts.iter().any(|ext| ext == fallback) {
+                exts.push(fallback.to_string());
+            }
+        }
+        exts
+    };
+    #[cfg(not(windows))]
+    let extensions: Vec<String> = vec![String::new()];
+    for dir in std::env::split_paths(&path_var) {
+        for ext in &extensions {
+            let candidate = dir.join(format!("{tool}{ext}"));
+            if executable_file(&candidate) {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(windows)]
+fn quote_powershell(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+fn terminal_command(program: &Path, args: &[String], cwd: &Path) -> Result<CommandBuilder, String> {
+    #[cfg(windows)]
+    {
+        let is_script = program
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "cmd" | "bat" | "ps1"));
+        if is_script {
+            let quoted_program = quote_powershell(&program.to_string_lossy());
+            let quoted_args = args
+                .iter()
+                .map(|arg| quote_powershell(arg))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let command = if quoted_args.is_empty() {
+                format!("& {quoted_program}")
+            } else {
+                format!("& {quoted_program} {quoted_args}")
+            };
+            let mut builder = CommandBuilder::new("powershell.exe");
+            builder.args(["-NoLogo", "-NoProfile", "-Command", command.as_str()]);
+            builder.cwd(cwd);
+            return Ok(builder);
+        }
+    }
+    let mut builder = CommandBuilder::new(program);
+    builder.args(args);
+    builder.cwd(cwd);
+    #[cfg(unix)]
+    {
+        builder.env("TERM", "xterm-256color");
+        builder.env("COLORTERM", "truecolor");
+    }
+    Ok(builder)
+}
+
+fn terminal_start_blocking(
+    app: &AppHandle,
+    request: TerminalLaunchRequest,
+) -> Result<TerminalInfo, String> {
+    let tool = request.tool.trim();
+    if !TERMINAL_TOOLS.contains(&tool) {
+        return Err(format!("unsupported terminal tool: {}", request.tool));
+    }
+    let cwd_text = request.cwd.trim();
+    if cwd_text.is_empty() {
+        return Err("session has no working directory".to_string());
+    }
+    let cwd = PathBuf::from(cwd_text);
+    if !cwd.is_dir() {
+        return Err(format!("working directory does not exist: {cwd_text}"));
+    }
+    if request.args.len() > 16 || request.args.iter().any(|arg| arg.contains('\0')) {
+        return Err("invalid terminal arguments".to_string());
+    }
+    let program = find_terminal_program(tool).ok_or_else(|| {
+        format!("{tool} CLI was not found on PATH. Install it or open a system terminal.")
+    })?;
+    let command = terminal_command(&program, &request.args, &cwd)?;
+    let rows = request.rows.clamp(4, 200);
+    let cols = request.cols.clamp(20, 400);
+    let pty_system = NativePtySystem::default();
+    let pair = pty_system
+        .openpty(PtySize {
+            rows,
+            cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .map_err(|e| format!("cannot open terminal: {e}"))?;
+    let mut child = pair
+        .slave
+        .spawn_command(command)
+        .map_err(|e| format!("cannot start {tool}: {e}"))?;
+    drop(pair.slave);
+    let mut reader = match pair.master.try_clone_reader() {
+        Ok(reader) => reader,
+        Err(e) => {
+            let mut killer = child.clone_killer();
+            let _ = killer.kill();
+            return Err(format!("cannot read terminal: {e}"));
+        }
+    };
+    let writer = match pair.master.take_writer() {
+        Ok(writer) => writer,
+        Err(e) => {
+            let mut killer = child.clone_killer();
+            let _ = killer.kill();
+            return Err(format!("cannot write terminal: {e}"));
+        }
+    };
+    let killer = child.clone_killer();
+    let pid = child.process_id();
+    let id = format!(
+        "term-{}-{}",
+        now_millis(),
+        TERMINAL_COUNTER.fetch_add(1, Ordering::Relaxed)
+    );
+
+    let output = Arc::new(Mutex::new(TerminalOutputState {
+        attached: false,
+        buffer: Vec::new(),
+    }));
+    let manager = app.state::<TerminalManager>();
+    let sessions = manager.sessions.clone();
+    {
+        let mut map = sessions
+            .lock()
+            .map_err(|_| "terminal state lock failed".to_string())?;
+        map.insert(
+            id.clone(),
+            TerminalHandle {
+                master: Mutex::new(pair.master),
+                writer: Mutex::new(writer),
+                killer: Mutex::new(killer),
+                pid,
+                output: output.clone(),
+            },
+        );
+    }
+
+    let output_app = app.clone();
+    let output_id = id.clone();
+    let reader_output = output;
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 8192];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    let data = buf[..n].to_vec();
+                    let attached = match reader_output.lock() {
+                        Ok(mut state) => {
+                            if state.attached {
+                                true
+                            } else {
+                                state.buffer.extend_from_slice(&data);
+                                if state.buffer.len() > 256 * 1024 {
+                                    let overflow = state.buffer.len() - 256 * 1024;
+                                    state.buffer.drain(..overflow);
+                                }
+                                false
+                            }
+                        }
+                        Err(_) => break,
+                    };
+                    if attached {
+                        let _ = output_app.emit(
+                            "terminal-output",
+                            TerminalOutputEvent {
+                                id: output_id.clone(),
+                                data,
+                            },
+                        );
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+    });
+
+    let exit_app = app.clone();
+    let exit_id = id.clone();
+    let exit_sessions = sessions.clone();
+    std::thread::spawn(move || {
+        let result = child.wait();
+        if let Ok(mut map) = exit_sessions.lock() {
+            map.remove(&exit_id);
+        }
+        let (code, success, error) = match result {
+            Ok(status) => (status.exit_code(), status.success(), None),
+            Err(err) => (1, false, Some(err.to_string())),
+        };
+        let _ = exit_app.emit(
+            "terminal-exit",
+            TerminalExitEvent {
+                id: exit_id,
+                code,
+                success,
+                error,
+            },
+        );
+    });
+
+    Ok(TerminalInfo { id, pid })
+}
+
+fn terminate_terminal_handle(handle: &TerminalHandle) {
+    #[cfg(windows)]
+    if let Some(pid) = handle.pid {
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(0x0800_0000)
+            .status();
+    }
+    if let Ok(mut killer) = handle.killer.lock() {
+        let _ = killer.kill();
+    }
+}
+
+fn terminal_stop_in(manager: &TerminalManager, id: &str) -> Result<(), String> {
+    let mut sessions = manager
+        .sessions
+        .lock()
+        .map_err(|_| "terminal state lock failed".to_string())?;
+    if let Some(handle) = sessions.get(id) {
+        terminate_terminal_handle(handle);
+    }
+    sessions.remove(id);
+    Ok(())
+}
+
+fn terminal_stop_all(app: &AppHandle) {
+    let Some(manager) = app.try_state::<TerminalManager>() else {
+        return;
+    };
+    if let Ok(mut sessions) = manager.sessions.lock() {
+        for (_, handle) in sessions.drain() {
+            terminate_terminal_handle(&handle);
+        }
+    };
+}
+
+#[tauri::command]
+async fn terminal_start(
+    app: AppHandle,
+    request: TerminalLaunchRequest,
+) -> Result<TerminalInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || terminal_start_blocking(&app, request))
+        .await
+        .map_err(|e| format!("terminal task failed: {e}"))?
+}
+
+#[tauri::command]
+fn terminal_attach(app: AppHandle, id: String) -> Result<Vec<u8>, String> {
+    let manager = app.state::<TerminalManager>();
+    let sessions = manager
+        .sessions
+        .lock()
+        .map_err(|_| "terminal state lock failed".to_string())?;
+    let handle = sessions
+        .get(&id)
+        .ok_or_else(|| "terminal is not running".to_string())?;
+    let mut state = handle
+        .output
+        .lock()
+        .map_err(|_| "terminal state lock failed".to_string())?;
+    state.attached = true;
+    Ok(std::mem::take(&mut state.buffer))
+}
+
+#[tauri::command]
+fn terminal_write(app: AppHandle, id: String, data: String) -> Result<(), String> {
+    let manager = app.state::<TerminalManager>();
+    let sessions = manager
+        .sessions
+        .lock()
+        .map_err(|_| "terminal state lock failed".to_string())?;
+    let handle = sessions
+        .get(&id)
+        .ok_or_else(|| "terminal is not running".to_string())?;
+    let mut writer = handle
+        .writer
+        .lock()
+        .map_err(|_| "terminal state lock failed".to_string())?;
+    writer
+        .write_all(data.as_bytes())
+        .and_then(|_| writer.flush())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn terminal_resize(app: AppHandle, id: String, rows: u16, cols: u16) -> Result<(), String> {
+    let manager = app.state::<TerminalManager>();
+    let sessions = manager
+        .sessions
+        .lock()
+        .map_err(|_| "terminal state lock failed".to_string())?;
+    let handle = sessions
+        .get(&id)
+        .ok_or_else(|| "terminal is not running".to_string())?;
+    let master = handle
+        .master
+        .lock()
+        .map_err(|_| "terminal state lock failed".to_string())?;
+    master
+        .resize(PtySize {
+            rows: rows.clamp(4, 200),
+            cols: cols.clamp(20, 400),
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn terminal_stop(app: AppHandle, id: String) -> Result<(), String> {
+    let manager = app.state::<TerminalManager>();
+    terminal_stop_in(&manager, &id)
+}
+
 fn mcp_cli_candidates(app: &AppHandle) -> Vec<PathBuf> {
     let name = if cfg!(windows) { "aa.exe" } else { "aa" };
     let exe_dir = std::env::current_exe()
@@ -3056,6 +3450,7 @@ fn set_tray_locale(app: AppHandle, locale: String) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
+        .manage(TerminalManager::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
@@ -3096,6 +3491,11 @@ fn main() {
             search_messages,
             write_export,
             open_in_terminal,
+            terminal_start,
+            terminal_attach,
+            terminal_write,
+            terminal_resize,
+            terminal_stop,
             detect_mcp_clients,
             mcp_prepare_cli,
             mcp_connect_client,
@@ -3108,6 +3508,9 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building Agent Archive")
         .run(|app, event| {
+            if let RunEvent::Exit = &event {
+                terminal_stop_all(app);
+            }
             #[cfg(target_os = "macos")]
             if let RunEvent::Reopen { .. } = event {
                 show_main_window(app);
@@ -3343,6 +3746,47 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         create_snapshot_schema(&conn).unwrap();
         conn
+    }
+
+    #[test]
+    fn terminal_commands_use_structured_arguments() {
+        let cwd = if cfg!(windows) {
+            PathBuf::from("C:\\Windows")
+        } else {
+            PathBuf::from("/tmp")
+        };
+        let program = if cfg!(windows) {
+            PathBuf::from("C:\\tools\\codex.exe")
+        } else {
+            PathBuf::from("/usr/local/bin/codex")
+        };
+        let command = terminal_command(
+            &program,
+            &["resume".to_string(), "abc-123".to_string()],
+            &cwd,
+        )
+        .unwrap();
+        let argv = command.get_argv();
+        assert_eq!(argv[0], program.as_os_str());
+        assert_eq!(argv[1].to_string_lossy(), "resume");
+        assert_eq!(argv[2].to_string_lossy(), "abc-123");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn terminal_commands_wrap_windows_scripts_in_powershell() {
+        let command = terminal_command(
+            Path::new("C:\\tools\\claude.cmd"),
+            &["--resume".to_string(), "id".to_string()],
+            Path::new("C:\\Windows"),
+        )
+        .unwrap();
+        let argv = command.get_argv();
+        assert_eq!(argv[0].to_string_lossy(), "powershell.exe");
+        assert_eq!(
+            argv[4].to_string_lossy(),
+            "& 'C:\\tools\\claude.cmd' '--resume' 'id'"
+        );
     }
 
     #[test]

@@ -74,6 +74,20 @@ information is held in memory for the current session, never uploaded and never
 written to logs. It contains paths and file metadata only, not conversation
 text. **Copy path** writes to the system clipboard only when you click it.
 
+### In-app terminal
+
+The in-app terminal launches only allow-listed local agent resume commands in a
+PTY and displays their output in the current app session. Terminal output is
+not stored in the cache, snapshots, exports or application logs, and Agent
+Archive does not upload it. The launched agent CLI runs with your normal local
+environment and may make its own network requests under its own settings; that
+activity belongs to the agent, not to Agent Archive. Source logs remain written
+only by the agent itself. Clipboard text is sent only to the local agent
+process when you paste. When the clipboard contains an image, Agent Archive
+forwards the agent's image-paste shortcut without storing or reading the image
+into the archive; the agent handles its own clipboard access under your paste
+action. Nothing is uploaded by Agent Archive.
+
 ## What is never done
 
 - **No writes to source logs.** The app does not edit, truncate, delete or

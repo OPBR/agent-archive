@@ -127,9 +127,10 @@ download the new package manually. See the
   navigation (`/` search, `j`/`k` navigate, `e` export, `Esc` clear).
 - **Markdown export.** One session or the whole archive into a folder you
   choose on desktop, with an option to include or exclude tool calls.
-- **Resume in terminal.** Open a supported session back in your system terminal
-  at its working directory, or copy a safe resume command if no terminal is
-  available.
+- **Resume in an in-app terminal.** Continue a supported session in a docked
+  terminal panel inside the app, or open it in your system terminal at its
+  working directory. Copying a safe resume command remains available as a
+  fallback.
 - **Local read-only MCP server.** Connect Claude Code, Codex, Grok Build,
   OpenCode, Kimi Code, Gemini CLI, Copilot CLI and other MCP clients to search
   your archive over stdio — no port, no upload, no config writes.

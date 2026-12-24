@@ -166,6 +166,26 @@ content, not the whole database file. Indexed file sources are grouped by agent
 and collapsed by default. Copying a path uses only the local clipboard; no
 conversation text is shown, and paths and file metadata are never uploaded.
 
+## In-app terminal
+
+Sessions with a terminal resume command can be continued without leaving the
+desktop app. **Continue in app** opens a docked terminal panel at the session's
+working directory and runs the same resume command used by the system-terminal
+action. The panel can be resized, maximized, minimized while the agent keeps
+running, or opened in a system terminal as a fallback.
+
+The panel launches only allow-listed agent resume commands; it is not a general
+shell. Enter a running agent to keep using the terminal, and close the panel
+with confirmation if the agent is still running. Terminal output is shown
+in memory only and is not stored in the cache, snapshots or exports. The
+terminal font defaults to 14px; `Ctrl/Cmd` with `+`, `-`, or `0` adjusts or
+resets it. Chinese, Japanese and Korean IME preedit/candidate placement follows
+the visible input caret in Ink-style TUIs. Text paste uses bracketed paste;
+when the clipboard contains an image, the panel shows a local thumbnail
+preview and sends the agent's image-paste shortcut (for Claude Code on Windows,
+`Alt+V` is also supported). For snapshot-only sessions, terminal resume remains
+disabled because the source log is gone.
+
 ## In-app updates (v0.1.1+)
 
 Starting with v0.1.1, the desktop app can check for a newer version. v0.1.1

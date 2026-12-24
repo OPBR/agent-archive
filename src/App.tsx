@@ -1,5 +1,17 @@
-import { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  Suspense,
+  lazy,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
+import { listen } from '@tauri-apps/api/event'
 import { AGENTS, type AgentId, type AgentSession, type SessionSummary, type SourceFile } from './lib/types'
 import { PARSER_VERSION, mergeSummaries, reconcile, searchableText, sessionToSummary } from './lib/cache'
 import {
@@ -24,6 +36,8 @@ import {
   snapshotGetSettings,
   snapshotSetSettings,
   snapshotStats,
+  terminalStart,
+  terminalStop,
   writeExport,
   type CacheSessionInput,
   type CacheWriteInput,
@@ -49,6 +63,7 @@ import { initialSidebarCollapsed, persistSidebarCollapsed } from './lib/sidebarS
 import { initialAboutStarDismissed, persistAboutStarDismissed } from './lib/aboutState'
 import { copyCommand, currentPlatform, resumeCommand } from './lib/resume'
 import { buildSourceDiagnostics, type SourceAttempt, type SourceDiagnostics } from './lib/sourceDiagnostics'
+import type { TerminalExitPayload, TerminalLaunchSpec, TerminalSessionState } from './lib/terminal'
 import { MCP_CLIENT_IDS, mcpClients } from './lib/mcpClients'
 import { inspectOpenCodeConfig, updateOpenCodeConfig, type OpenCodeVariant } from './lib/openCodeConfig'
 import { inspectMcpServersConfig, updateMcpServersConfig } from './lib/mcpJsonConfig'
@@ -91,6 +106,29 @@ const MAX_LOADED_SESSIONS = 8
 const AGENT_IDS = Object.keys(AGENTS) as AgentId[]
 const JSON_MCP_CLIENTS = new Set(['claude', 'grok-desktop', 'kimi', 'gemini', 'copilot'])
 const SNAPSHOT_PROMPT_KEY = 'aa.snapshotPromptDismissed'
+const TerminalPanel = lazy(() =>
+  import('./components/TerminalPanel').then((module) => ({ default: module.TerminalPanel })),
+)
+
+const TERMINAL_HEIGHT_KEY = 'aa.terminalHeight'
+
+function initialTerminalHeight(): number {
+  try {
+    const value = Number(localStorage.getItem(TERMINAL_HEIGHT_KEY))
+    if (Number.isFinite(value) && value > 0) return Math.min(Math.max(value, 180), 640)
+  } catch {
+    /* ignore */
+  }
+  return 320
+}
+
+function persistTerminalHeight(value: number): void {
+  try {
+    localStorage.setItem(TERMINAL_HEIGHT_KEY, String(Math.round(value)))
+  } catch {
+    /* ignore */
+  }
+}
 
 function initialSnapshotPromptDismissed(): boolean {
   try {
@@ -448,6 +486,8 @@ export default function App() {
   const [snapshotPromptDismissed, setSnapshotPromptDismissed] = useState(initialSnapshotPromptDismissed)
   const [snapshotNotice, setSnapshotNotice] = useState<string | null>(null)
   const [snapshotError, setSnapshotError] = useState<string | null>(null)
+  const [terminal, setTerminal] = useState<TerminalSessionState | null>(null)
+  const [terminalHeight, setTerminalHeight] = useState(initialTerminalHeight)
   const [includeTools, setIncludeTools] = useState(false)
   const [viewerFilters, setViewerFilters] = useState(initialViewerFilters)
   const [scanStatus, setScanStatus] = useState<ScanStatus>(null)
@@ -477,6 +517,7 @@ export default function App() {
   const updateCheckStarted = useRef(false)
   const updateRequestId = useRef(0)
   const exportBusyRef = useRef(false)
+  const terminalLaunchToken = useRef(0)
   const poolRef = useRef<ParsePool | null>(null)
   const loadingRef = useRef<string | null>(null)
   const loadToken = useRef(0)
@@ -505,6 +546,10 @@ export default function App() {
     const timer = window.setTimeout(() => setSnapshotNotice(null), 8000)
     return () => window.clearTimeout(timer)
   }, [snapshotNotice])
+
+  useEffect(() => {
+    persistTerminalHeight(terminalHeight)
+  }, [terminalHeight])
 
   const refreshSnapshotState = useCallback(async () => {
     if (!isDesktop()) return
@@ -1113,6 +1158,157 @@ export default function App() {
     [getPool, refreshSnapshotState, t],
   )
 
+  const launchTerminal = useCallback(
+    async (next: {
+      sessionKey: string
+      agent: AgentId
+      title: string
+      spec: TerminalLaunchSpec
+      minimized?: boolean
+    }) => {
+      if (!isDesktop()) return
+      const token = ++terminalLaunchToken.current
+      setTerminal({
+        id: null,
+        sessionKey: next.sessionKey,
+        agent: next.agent,
+        title: next.title,
+        spec: next.spec,
+        status: 'starting',
+        minimized: next.minimized ?? false,
+        maximized: false,
+      })
+      try {
+        const info = await terminalStart({
+          tool: next.spec.tool,
+          args: next.spec.args,
+          cwd: next.spec.cwd,
+          cols: 80,
+          rows: 24,
+        })
+        if (terminalLaunchToken.current !== token) {
+          void terminalStop(info.id).catch(() => {})
+          return
+        }
+        setTerminal((current) =>
+          current && current.sessionKey === next.sessionKey && current.spec.tool === next.spec.tool
+            ? { ...current, id: info.id, status: 'running' }
+            : current,
+        )
+      } catch (e) {
+        if (terminalLaunchToken.current !== token) return
+        setTerminal((current) =>
+          current ? { ...current, id: null, status: 'error', error: errorMessage(e) } : current,
+        )
+      }
+    },
+    [],
+  )
+
+  const continueSelectedInApp = useCallback(async () => {
+    if (!selectedSummary || !selectedResume) return
+    const sessionKey = selectedSummary.sourceKey ?? selectedSummary.filePath
+    if (terminal && terminal.status === 'running' && terminal.sessionKey !== sessionKey) {
+      if (!window.confirm(t('terminalReplaceConfirm'))) return
+      if (terminal.id) await terminalStop(terminal.id).catch(() => {})
+    }
+    if (terminal && terminal.sessionKey === sessionKey && terminal.status === 'running') {
+      setTerminal((current) => (current ? { ...current, minimized: false, maximized: false } : current))
+      return
+    }
+    await launchTerminal({
+      sessionKey,
+      agent: selectedSummary.agent,
+      title: selectedSummary.title,
+      spec: {
+        tool: selectedResume.tool,
+        args: selectedResume.args,
+        cwd: selectedResume.cwd,
+        command: selectedResume.command,
+      },
+    })
+  }, [selectedSummary, selectedResume, terminal, launchTerminal, t])
+
+  const stopTerminal = useCallback(async () => {
+    if (!terminal?.id) return
+    const id = terminal.id
+    try {
+      await terminalStop(id)
+      setTerminal((current) => (current && current.id === id ? { ...current, status: 'exited' } : current))
+    } catch (e) {
+      setTerminal((current) =>
+        current && current.id === id ? { ...current, status: 'error', error: errorMessage(e) } : current,
+      )
+    }
+  }, [terminal])
+
+  const restartTerminal = useCallback(async () => {
+    if (!terminal) return
+    const { sessionKey, agent, title, spec, id } = terminal
+    if (id) await terminalStop(id).catch(() => {})
+    await launchTerminal({ sessionKey, agent, title, spec })
+  }, [terminal, launchTerminal])
+
+  const toggleTerminalMinimized = useCallback(() => {
+    setTerminal((current) => (current ? { ...current, minimized: !current.minimized, maximized: false } : current))
+  }, [])
+
+  const toggleTerminalMaximized = useCallback(() => {
+    setTerminal((current) => (current ? { ...current, maximized: !current.maximized, minimized: false } : current))
+  }, [])
+
+  const closeTerminal = useCallback(async () => {
+    if (!terminal) return
+    if (terminal.status === 'running' && terminal.id) {
+      if (!window.confirm(t('terminalCloseConfirm'))) return
+      await terminalStop(terminal.id).catch(() => {})
+    }
+    terminalLaunchToken.current += 1
+    setTerminal(null)
+  }, [terminal, t])
+
+  const copyTerminalCommand = useCallback(async () => {
+    if (!terminal) return
+    const copied = await copyCommand(terminal.spec.command)
+    setExportNotice(copied ? t('resumeCopied') : t('resumeFailed'))
+  }, [terminal, t])
+
+  const openTerminalExternal = useCallback(async () => {
+    if (!terminal) return
+    try {
+      await openInTerminal(terminal.spec.cwd, terminal.spec.command)
+      setExportNotice(t('resumeOpened', { cwd: terminal.spec.cwd }))
+    } catch {
+      const copied = await copyCommand(terminal.spec.command)
+      setExportNotice(copied ? t('resumeFailedCopied') : t('resumeFailed'))
+    }
+  }, [terminal, t])
+
+  useEffect(() => {
+    if (!isDesktop()) return
+    let disposed = false
+    let unlisten: (() => void) | undefined
+    void listen<TerminalExitPayload>('terminal-exit', (event) => {
+      if (disposed) return
+      const payload = event.payload
+      setTerminal((current) => {
+        if (!current || current.id !== payload.id) return current
+        return { ...current, status: 'exited', exitCode: payload.code, error: payload.error ?? current.error }
+      })
+      void scanReal(false)
+    })
+      .then((off) => {
+        if (disposed) off()
+        else unlisten = off
+        return undefined
+      })
+      .catch(() => {})
+    return () => {
+      disposed = true
+      unlisten?.()
+    }
+  }, [scanReal])
+
   const dismissSnapshotPrompt = useCallback(() => {
     setSnapshotPromptDismissed(true)
     persistSnapshotPromptDismissed()
@@ -1557,6 +1753,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (updateFlow.open || aboutOpen || snapshotsOpen || sourcesOpen) return
       const target = e.target as HTMLElement
+      if (target.closest?.('.terminal-panel')) return
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
         if (e.key === 'Escape') searchRef.current?.blur()
         return
@@ -1927,7 +2124,7 @@ export default function App() {
           </div>
         </aside>
 
-        <main className="main">
+        <main className={`main${terminal ? ' has-terminal' : ''}${terminal?.maximized ? ' terminal-maximized' : ''}`}>
           <div className="toolbar">
             <button
               type="button"
@@ -2186,7 +2383,10 @@ export default function App() {
                   {selectedSnapshotOnly && <p className="snapshot-only-hint">{t('snapshotOnlyHint')}</p>}
                   {selectedResume && (
                     <div className="resume-actions">
-                      <button className="btn primary" onClick={() => void resumeSelected()}>
+                      <button className="btn primary" onClick={() => void continueSelectedInApp()}>
+                        {t('terminalResume')}
+                      </button>
+                      <button className="btn" onClick={() => void resumeSelected()}>
                         {t('resumeTerminal')}
                       </button>
                       <button className="btn" onClick={() => void copyResumeSelected()}>
@@ -2213,6 +2413,30 @@ export default function App() {
               </div>
             )}
           </div>
+          {terminal && (
+            <Suspense
+              fallback={
+                <div className="terminal-loading" role="status">
+                  {t('terminalLoading')}
+                </div>
+              }
+            >
+              <TerminalPanel
+                t={t}
+                session={terminal}
+                theme={theme}
+                height={terminalHeight}
+                onHeightChange={setTerminalHeight}
+                onMinimize={toggleTerminalMinimized}
+                onMaximize={toggleTerminalMaximized}
+                onStop={() => void stopTerminal()}
+                onRestart={() => void restartTerminal()}
+                onClose={() => void closeTerminal()}
+                onCopyCommand={() => void copyTerminalCommand()}
+                onOpenExternal={() => void openTerminalExternal()}
+              />
+            </Suspense>
+          )}
         </main>
 
         {mcpOpen && (

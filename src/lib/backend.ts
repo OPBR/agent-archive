@@ -114,6 +114,39 @@ export function readLogFile(path: string, allowSnapshot = false): Promise<string
   return invoke<string>('read_log_file', { path, allowSnapshot })
 }
 
+export interface TerminalLaunchRequest {
+  tool: string
+  args: string[]
+  cwd: string
+  cols: number
+  rows: number
+}
+
+export interface TerminalInfo {
+  id: string
+  pid?: number | null
+}
+
+export function terminalStart(request: TerminalLaunchRequest): Promise<TerminalInfo> {
+  return invoke<TerminalInfo>('terminal_start', { request })
+}
+
+export function terminalAttach(id: string): Promise<number[]> {
+  return invoke<number[]>('terminal_attach', { id })
+}
+
+export function terminalWrite(id: string, data: string): Promise<void> {
+  return invoke<void>('terminal_write', { id, data })
+}
+
+export function terminalResize(id: string, rows: number, cols: number): Promise<void> {
+  return invoke<void>('terminal_resize', { id, rows, cols })
+}
+
+export function terminalStop(id: string): Promise<void> {
+  return invoke<void>('terminal_stop', { id })
+}
+
 export function loadCacheSnapshot(): Promise<CacheSnapshot> {
   return invoke<CacheSnapshot>('load_cache_snapshot')
 }
