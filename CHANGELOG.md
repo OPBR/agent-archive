@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-25
+
+### Added
+
+- **Insights** filters local activity by date, agent and project. Select a
+  bar to open matching sessions at the last relevant user message.
+- **Year in review** shows activity, streaks and coding assistants, with
+  three PNG card designs generated locally without project names or chat text.
+- A bilingual first-run guide is always available above sidebar search.
+
+### Changed
+
+- The disposable search cache rebuilds on first launch to index user message
+  timestamps. Original logs and local snapshots are unchanged.
+
 ## [0.5.0] - 2026-12-24
 
 ### Added
@@ -462,7 +477,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/OPBR/agent-archive/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/OPBR/agent-archive/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/OPBR/agent-archive/compare/v0.3.3...v0.4.0
 [0.3.3]: https://github.com/OPBR/agent-archive/compare/v0.3.2...v0.3.3

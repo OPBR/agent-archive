@@ -1,6 +1,6 @@
 {
   "name": "agent-archive",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Agent Archive — local-first, open-source archive for AI coding-agent conversations (Claude Code, Codex, Grok Build, Gemini CLI, OpenCode and more).",
   "keywords": [

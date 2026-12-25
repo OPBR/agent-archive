@@ -13,7 +13,12 @@ already shipped.
 
 ## Current status
 
-As of v0.3.0:
+As of v0.6.0:
+
+- Insights links local activity charts to sessions. Year in review exports
+  shareable PNG cards. The sidebar also offers a reusable first-run guide.
+- Optional local snapshots preserve conversations after source cleanup.
+  Supported live sessions can resume in the in-app terminal.
 
 - A desktop app, a CLI and shared TypeScript parsers cover twelve coding
   agents, including Grok Build desktop and CLI sessions, JSONL transcripts,
