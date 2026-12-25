@@ -316,6 +316,8 @@ beforeEach(() => {
   localStorage.clear()
   localStorage.setItem('aa.lang', 'en')
   localStorage.setItem('aa.theme', 'light')
+  // Most tests exercise the existing-profile workflow after onboarding.
+  localStorage.setItem('aa.guideSeen', 'true')
   document.documentElement.lang = 'en'
   document.documentElement.dataset.theme = 'light'
 
@@ -376,6 +378,38 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, 'clipboard')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+})
+
+it('opens the first-run guide, skips it, and lets a returning user reopen a topic', async () => {
+  localStorage.removeItem('aa.guideSeen')
+  const proto = HTMLDialogElement.prototype
+  const modal = proto.showModal
+  const close = proto.close
+  // jsdom lacks the native modal dialog methods.
+  proto.showModal = function () {
+    this.open = true
+  }
+  proto.close = function () {
+    this.open = false
+  }
+  try {
+    const first = await renderDesktop()
+    const guide = screen.getByRole('dialog', { name: 'User guide' })
+    expect(within(guide).getByText(/No sessions found/)).toBeTruthy()
+    fireEvent.click(within(guide).getByText('Skip guide'))
+    expect(localStorage.getItem('aa.guideSeen')).toBe('true')
+    first.unmount()
+    await renderApp()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'User guide' }))
+    const reopened = within(screen.getByRole('dialog', { name: 'User guide' }))
+    fireEvent.click(reopened.getByRole('button', { name: 'Insights' }))
+    expect(reopened.getByText('From a trend to a conversation')).toBeTruthy()
+  } finally {
+    cleanup()
+    proto.showModal = modal
+    proto.close = close
+  }
 })
 
 describe('App in browser demo mode', () => {

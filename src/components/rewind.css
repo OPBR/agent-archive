@@ -1,0 +1,421 @@
+#rewind {
+  container-type: inline-size;
+  color: #f7f7ff;
+  background: #0b0b18;
+  font:
+    15px/1.6 'Segoe UI',
+    'Microsoft YaHei',
+    sans-serif;
+  border-radius: 20px;
+  overflow: hidden;
+  position: fixed;
+  isolation: isolate;
+  --ice: #b6f8df;
+  touch-action: pan-y;
+}
+#rewind * {
+  box-sizing: border-box;
+}
+#rewind:before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 80% 40%, #44269b55, transparent 55%),
+    linear-gradient(90deg, #8982e009 1px, transparent 1px), linear-gradient(#8982e009 1px, transparent 1px);
+  background-size:
+    auto,
+    44px 44px,
+    44px 44px;
+  z-index: -1;
+}
+#rewind .rail,
+#rewind .rw-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#rewind .rail {
+  padding: 19px 5%;
+  justify-content: space-between;
+}
+#rewind .rw-brand {
+  font: 700 17px Arial;
+  letter-spacing: -0.5px;
+}
+#rewind .rw-brand svg {
+  width: 28px;
+}
+#rewind small,
+#rewind p {
+  color: #b7b6ce;
+  margin: 0;
+}
+#rewind button {
+  background: #ffffff08;
+  color: inherit;
+  border: 1px solid #ffffff32;
+  font: inherit;
+  font-size: 14px;
+  min-height: 44px;
+  padding: 0 17px;
+  border-radius: 32px;
+  cursor: pointer;
+  transition: 0.18s;
+}
+#rewind button:hover {
+  background: #ffffff20;
+  transform: translateY(-2px);
+}
+#rewind button:active {
+  transform: scale(0.96);
+}
+#rewind button.rw-main {
+  background: var(--ice);
+  color: #101322;
+  font-weight: 650;
+  border: none;
+  padding: 0 23px;
+}
+#rewind .rw-stage {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: 475px;
+  padding: 16px 7%;
+}
+#rewind .spread {
+  display: grid;
+  grid-template-columns: 46% 54%;
+  align-items: center;
+}
+#rewind h1,
+#rewind h2 {
+  margin: 14px 0;
+  line-height: 1.14;
+  color: inherit;
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  font-size: clamp(32px, 5cqw, 56px);
+}
+#rewind h1 {
+  white-space: nowrap;
+  font: 900 clamp(58px, 10.7cqw, 116px)/0.92 Arial;
+  letter-spacing: -0.08em;
+  margin-left: -0.045em;
+}
+#rewind .year {
+  font: italic 500 clamp(56px, 9.8cqw, 106px)/1 Georgia;
+  color: var(--ice);
+  letter-spacing: -0.05em;
+}
+#rewind .micro {
+  font:
+    600 12px/1.5 Consolas,
+    monospace;
+  letter-spacing: 2px;
+  color: var(--ice);
+}
+#rewind .big {
+  font: 700 clamp(60px, 11.2cqw, 120px)/1 Arial;
+  letter-spacing: -0.075em;
+  margin: 13px 0;
+}
+#rewind .big span {
+  font: 500 23px 'Microsoft YaHei';
+  margin-left: 12px;
+}
+#rewind .art {
+  display: block;
+  width: 112%;
+  margin: -6%;
+  animation: aaFloat 8s ease-in-out infinite;
+}
+#rewind .rw-copy {
+  position: relative;
+  z-index: 1;
+}
+#rewind .rw-copy p {
+  margin-top: 16px;
+  max-width: 28em;
+}
+#rewind .rw-stats {
+  display: flex;
+  gap: 6%;
+  margin: 23px 0;
+}
+#rewind .rw-stats b {
+  display: block;
+  font: 600 clamp(21px, 3.5cqw, 38px)/1.3 Arial;
+}
+#rewind .chart {
+  width: 100%;
+  display: block;
+}
+#rewind .rw-track {
+  display: flex;
+  gap: 5px;
+  flex: 1;
+  max-width: 390px;
+}
+#rewind .rw-track button {
+  flex: 1;
+  padding: 0;
+  min-width: 0;
+  background: none;
+  border: none;
+  display: grid;
+  align-items: center;
+}
+#rewind .rw-track button:after {
+  content: '';
+  height: 4px;
+  border-radius: 4px;
+  background: #ffffff30;
+}
+#rewind .rw-track .done:after {
+  background: #9081ec;
+}
+#rewind .rw-track [aria-current]:after {
+  background: var(--ice);
+  height: 7px;
+}
+#rewind .rail:last-child {
+  border-top: 1px solid #ffffff12;
+}
+#rewind .share {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6%;
+  align-items: center;
+}
+#rewind .poster {
+  width: min(100%, 335px);
+  justify-self: center;
+  border-radius: 12px;
+  box-shadow: 0 15px 48px #0008;
+}
+#rewind .opts {
+  display: grid;
+  gap: 8px;
+  margin: 18px 0;
+}
+#rewind .opts button {
+  text-align: left;
+  border-radius: 12px;
+}
+#rewind [aria-pressed='true'] {
+  border-color: var(--ice);
+  color: var(--ice);
+  background: #b6f8df0d;
+}
+#rewind [aria-pressed='true']:after {
+  content: '✓';
+  float: right;
+}
+#rewind .sw {
+  display: flex;
+  gap: 9px;
+  margin: 15px 0;
+  color: #cccbe3;
+  font-size: 14px;
+}
+#rewind input {
+  accent-color: var(--ice);
+}
+#rewind .rank {
+  margin: 18px 0;
+}
+#rewind .rank i {
+  display: block;
+  height: 9px;
+  border-radius: 10px;
+  margin-top: 6px;
+  transform-origin: left;
+  animation: aaGrow 0.65s both;
+}
+#rewind .rank b {
+  float: right;
+}
+#rewind .rw-count {
+  font:
+    13px Consolas,
+    monospace;
+  white-space: nowrap;
+}
+@keyframes aaFloat {
+  50% {
+    transform: translateY(-7px) rotate(3deg);
+  }
+}
+@keyframes aaGrow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@container (max-width:650px) {
+  #rewind .spread,
+  #rewind .share {
+    grid-template-columns: 1fr;
+    gap: 15px;
+  }
+  #rewind .rw-stage {
+    min-height: 555px;
+    padding: 18px 7%;
+  }
+  #rewind .art {
+    width: min(100%, 305px);
+    margin: -6px auto;
+  }
+  #rewind .rail {
+    gap: 7px;
+    padding: 12px 4%;
+  }
+  #rewind .rw-brand {
+    font-size: 14px;
+    gap: 6px;
+  }
+  #rewind .rw-brand small {
+    display: none;
+  }
+  #rewind button,
+  #rewind button.rw-main {
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  #rewind .rw-line {
+    gap: 6px;
+  }
+  #rewind .rw-track {
+    gap: 3px;
+  }
+  #rewind .poster {
+    width: min(100%, 263px);
+  }
+  #rewind .opts {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    margin: 10px 0;
+  }
+  #rewind .opts button {
+    text-align: center;
+    padding: 0 2px;
+    font-size: 12px;
+  }
+  #rewind .share h2 {
+    font-size: 23px;
+    margin: 5px 0;
+  }
+  #rewind .share .micro {
+    display: none;
+  }
+  #rewind .share small {
+    font-size: 11px;
+  }
+  #rewind .sw {
+    margin: 8px 0;
+  }
+  #rewind .chart {
+    margin: 22px 0;
+  }
+  #rewind .rank {
+    margin: 10px 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #rewind * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+#rewind {
+  padding: 0;
+  width: min(980px, 96vw);
+  max-width: none;
+  max-height: 92vh;
+  border: 0;
+  overflow: auto;
+  margin: auto;
+  overscroll-behavior: contain;
+}
+#rewind::backdrop {
+  background: #030412ac;
+}
+#rewind .rail {
+  flex-wrap: wrap;
+}
+#rewind select {
+  background: #202039;
+  color: #fff;
+  padding: 6px;
+  border: 1px solid #ffffff32;
+  border-radius: 9px;
+}
+#rewind .rw-stage {
+  overflow-wrap: anywhere;
+}
+#rewind .rw-scope {
+  padding: 0 5% 12px;
+  font-size: 13px;
+  color: #bebed5;
+}
+#rewind summary {
+  cursor: pointer;
+}
+#rewind .rw-main {
+  white-space: nowrap;
+}
+#rewind .rw-line {
+  flex-wrap: wrap;
+}
+#rewind .rw-body {
+  animation: rwSlide 0.38s cubic-bezier(0.18, 0.78, 0.23, 1);
+}
+#rewind .rank {
+  overflow-wrap: anywhere;
+}
+#rewind h2 {
+  font-size: clamp(27px, 4.5cqw, 50px);
+}
+#rewind .share h2 {
+  font-size: clamp(25px, 3.8cqw, 42px);
+}
+#rewind .share small {
+  display: block;
+}
+#rewind .rw-stats {
+  flex-wrap: wrap;
+}
+#rewind .rw-empty {
+  padding: 7%;
+}
+#rewind .sw input {
+  width: 16px;
+  height: 16px;
+}
+@keyframes rwSlide {
+  from {
+    opacity: 0.15;
+    transform: translateX(var(--slide)) scale(0.985);
+  }
+}
+@container (max-width:650px) {
+  #rewind .rail:first-child {
+    justify-content: center;
+  }
+  #rewind .rw-stage {
+    min-height: 0;
+  }
+  #rewind .rw-body {
+    min-height: 390px;
+    display: grid;
+    align-items: center;
+  }
+  #rewind .rw-line {
+    gap: 6px;
+  }
+  #rewind .rw-track {
+    min-width: 100px;
+  }
+}

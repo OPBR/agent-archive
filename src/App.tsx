@@ -59,7 +59,8 @@ import { APP_VERSION } from './lib/version'
 import { setTrayLocale } from './lib/tray'
 import { isWindowsDesktop } from './lib/window'
 import { isExternalHref, openExternalHref } from './lib/open'
-import { initialSidebarCollapsed, persistSidebarCollapsed } from './lib/sidebarState'
+import { ArchiveShortcuts, Guide, type GuideAction } from './components/Guide'
+import { dismissGuide, firstVisit, initialSidebarCollapsed, persistSidebarCollapsed } from './lib/sidebarState'
 import { initialAboutStarDismissed, persistAboutStarDismissed } from './lib/aboutState'
 import { copyCommand, currentPlatform, resumeCommand } from './lib/resume'
 import { buildSourceDiagnostics, type SourceAttempt, type SourceDiagnostics } from './lib/sourceDiagnostics'
@@ -70,6 +71,7 @@ import { inspectMcpServersConfig, updateMcpServersConfig } from './lib/mcpJsonCo
 import { AboutDialog } from './components/AboutDialog'
 import { AgentIcon } from './components/AgentIcon'
 import { MessageImages } from './components/MessageImages'
+import { userTimes } from './lib/rewind'
 import { SnapshotsDialog } from './components/SnapshotsDialog'
 import { SourcesDialog } from './components/SourcesDialog'
 import { TitleBar } from './components/TitleBar'
@@ -418,6 +420,7 @@ function cacheSession(summary: SessionSummary): CacheSessionInput {
   }
 }
 
+const Insights = lazy(() => import('./components/Insights'))
 interface ExportProgress {
   done: number
   total: number
@@ -471,8 +474,11 @@ export default function App() {
   const [agentFilter, setAgentFilter] = useState<AgentId | 'all'>('all')
   const [theme, setTheme] = useState<'light' | 'dark'>(initialTheme)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed)
+  const [guide, setGuide] = useState<'first' | 'manual' | null>(() => (isDesktop() && firstVisit() ? 'first' : null))
   const [aboutOpen, setAboutOpen] = useState(false)
   const [aboutStarDismissed, setAboutStarDismissed] = useState(initialAboutStarDismissed)
+  const [insightView, setInsightView] = useState<'open' | 'reading' | null>(null)
+  const [insightTarget, setInsightTarget] = useState<{ id: string; time: number } | null>(null)
   const [snapshotsOpen, setSnapshotsOpen] = useState(false)
   const [sourcesOpen, setSourcesOpen] = useState(false)
   const [sourceDiagnostics, setSourceDiagnostics] = useState<SourceDiagnostics | null>(null)
@@ -1018,7 +1024,7 @@ export default function App() {
               parserVersion: PARSER_VERSION,
               ok,
               skippedLines,
-              session: summary ? cacheSession(summary) : null,
+              session: summary && session ? { ...cacheSession(summary), userTimes: userTimes(session.messages) } : null,
               messages: session
                 ? session.messages.map((m, index) => ({
                     messageId: m.id,
@@ -1633,6 +1639,7 @@ export default function App() {
   }, [beginExport, endExport, exportSession, orderedSessions, pickExportDir, progressStore, t])
 
   const selectSession = useCallback((id: string) => {
+    setInsightTarget(null)
     setSelectedId(id)
     jumpToRef.current = null
     setJumpTo(null)
@@ -1751,7 +1758,8 @@ export default function App() {
   // Keyboard: / focuses search, j/k moves selection, Esc clears, e exports.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (updateFlow.open || aboutOpen || snapshotsOpen || sourcesOpen) return
+      if (guide || insightView === 'open' || updateFlow.open || aboutOpen || snapshotsOpen || sourcesOpen || mcpOpen)
+        return
       const target = e.target as HTMLElement
       if (target.closest?.('.terminal-panel')) return
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
@@ -1763,6 +1771,7 @@ export default function App() {
         searchRef.current?.focus()
       } else if (e.key === 'Escape') {
         setQuery('')
+        setInsightTarget(null)
         jumpToRef.current = null
         setJumpTo(null)
       } else if ((e.key === 'j' || e.key === 'k') && filtered.length > 0) {
@@ -1787,19 +1796,32 @@ export default function App() {
     aboutOpen,
     snapshotsOpen,
     sourcesOpen,
+    insightView,
+    guide,
+    mcpOpen,
   ])
 
+  const scrollTarget = useMemo(() => {
+    if (insightTarget && selectedId === insightTarget.id && selectedSession) {
+      return (
+        selectedSession.messages.find((m) => m.role === 'user' && Date.parse(m.timestamp ?? '') === insightTarget.time)
+          ?.id ?? null
+      )
+    }
+    return jumpTo
+  }, [insightTarget, selectedId, selectedSession, jumpTo])
   // The conversation may still be loading when a search hit is opened; retry
   // for a few frames until the target message is in the DOM. Skip while the
   // filter hides the target; turning the filter off re-runs this effect.
   useEffect(() => {
-    if (!jumpTo || !selectedSession) return
-    const target = selectedSession.messages.find((m) => m.id === jumpTo)
+    const jumpToId = scrollTarget
+    if (!jumpToId || !selectedSession || insightView === 'open') return
+    const target = selectedSession.messages.find((m) => m.id === jumpToId)
     if (target && isHiddenByViewerFilters(target, viewerFilters)) return
     let attempts = 0
     let frame = 0
     const tryScroll = () => {
-      const el = document.getElementById(`msg-${CSS.escape(jumpTo)}`)
+      const el = document.getElementById(`msg-${CSS.escape(jumpToId)}`)
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' })
         return
@@ -1808,9 +1830,10 @@ export default function App() {
     }
     tryScroll()
     return () => cancelAnimationFrame(frame)
-  }, [jumpTo, selectedSession, viewerFilters])
+  }, [scrollTarget, selectedSession, viewerFilters, insightView])
 
   const openHit = (hit: ResultView) => {
+    setInsightTarget(null)
     const cached = loadedSessions.get(hit.sessionId)
     const target = hit.messageId ? cached?.messages.find((m) => m.id === hit.messageId) : undefined
     if (target) {
@@ -1979,6 +2002,35 @@ export default function App() {
     }
   }
 
+  function toggleLanguage() {
+    const next = lang === 'zh' ? 'en' : 'zh'
+    persistLang(next)
+    setLang(next)
+  }
+  function closeGuide(action?: GuideAction) {
+    dismissGuide()
+    setGuide(null)
+    switch (action) {
+      case 'scan':
+        void scanReal(true)
+        break
+      case 'sessions':
+      case 'search':
+        setSidebarCollapsed(false)
+        if (window.matchMedia('(max-width: 760px)').matches) setSelectedId(null)
+        if (action === 'search') requestAnimationFrame(() => searchRef.current?.focus())
+        break
+      case 'insights':
+        setInsightView('open')
+        break
+      case 'snapshots':
+        openSnapshots(false)
+        break
+      case 'mcp':
+        void openMcpPanel()
+        break
+    }
+  }
   const showTitleBar = isWindowsDesktop()
   const sidebarToggleLabel = t(sidebarCollapsed ? 'expandSidebar' : 'collapseSidebar')
 
@@ -1992,7 +2044,12 @@ export default function App() {
               <img className="brand-logo" src="/logo.png" alt="" width={28} height={28} />
               <h1>Agent Archive</h1>
             </div>
-            <p>{t('tagline')}</p>
+            <ArchiveShortcuts
+              t={t}
+              enabled={isDesktop() && !scanning}
+              onInsights={() => setInsightView('open')}
+              onGuide={() => setGuide('manual')}
+            />
           </div>
           <div className="search-box">
             <input
@@ -2139,6 +2196,11 @@ export default function App() {
                 <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.2" />
               </svg>
             </button>
+            {insightView === 'reading' && (
+              <button className="btn" onClick={() => setInsightView('open')}>
+                ← {t('insList')}
+              </button>
+            )}
             <h2 title={selectedSummary ? selectedSummary.title : 'Agent Archive'}>
               {selectedSummary ? selectedSummary.title : 'Agent Archive'}
             </h2>
@@ -2165,17 +2227,7 @@ export default function App() {
                 <input type="checkbox" checked={includeTools} onChange={(e) => setIncludeTools(e.target.checked)} />
                 {t('includeTools')}
               </label>
-              <button
-                className="btn"
-                onClick={() =>
-                  setLang((l) => {
-                    const next = l === 'zh' ? 'en' : 'zh'
-                    persistLang(next)
-                    return next
-                  })
-                }
-                aria-label={t('languageAria')}
-              >
+              <button className="btn" onClick={toggleLanguage} aria-label={t('languageAria')}>
                 {t('languageButton')}
               </button>
               <button className="btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
@@ -2403,7 +2455,7 @@ export default function App() {
                   <ConversationView
                     key={selectedSession.id}
                     session={selectedSession}
-                    jumpTo={jumpTo}
+                    jumpTo={scrollTarget}
                     t={t}
                     locale={locale}
                     filters={viewerFilters}
@@ -2555,10 +2607,43 @@ export default function App() {
           </div>
         )}
 
+        {guide && (
+          <Guide
+            t={t}
+            desktop={isDesktop()}
+            count={summaries.length}
+            status={scanStatus?.kind}
+            first={guide === 'first'}
+            onClose={closeGuide}
+            onLanguage={toggleLanguage}
+          />
+        )}
         {aboutOpen && (
           <AboutDialog t={t} starDismissed={aboutStarDismissed} onDismissStar={dismissAboutStar} onClose={closeAbout} />
         )}
 
+        {insightView && (
+          <Suspense fallback={null}>
+            <Insights
+              open={insightView === 'open'}
+              onSession={(id, time) => {
+                selectSession(id)
+                setInsightTarget({ id, time })
+                setQuery('')
+                setAgentFilter('all')
+                setInsightView('reading')
+                setTerminal((current) =>
+                  current?.maximized ? { ...current, maximized: false, minimized: true } : current,
+                )
+              }}
+              summaries={summaries}
+              issues={sourceDiagnostics?.issues.length ?? 0}
+              t={t}
+              locale={locale}
+              onClose={() => setInsightView(null)}
+            />
+          </Suspense>
+        )}
         {sourcesOpen && sourceDiagnostics && (
           <SourcesDialog
             t={t}

@@ -104,6 +104,12 @@ App data locations if you want to delete the local index manually:
 
 ## First launch
 
+On a new desktop profile, the **User guide** opens while the local scan runs.
+Skip it or choose a topic to try a feature. To revisit the guide, select
+**User guide** above the sidebar search box. **Insights** beside it lets you
+filter local activity by date, agent and project, open the matching sessions
+and review a year of activity.
+
 1. Open Agent Archive. The first launch scans your local agent logs
    automatically (read-only).
 2. If no logs exist yet, the app shows an empty state; start a conversation in

@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SIDEBAR_COLLAPSED_KEY, initialSidebarCollapsed, persistSidebarCollapsed } from './sidebarState'
+import {
+  SIDEBAR_COLLAPSED_KEY,
+  initialSidebarCollapsed,
+  persistSidebarCollapsed,
+  firstVisit,
+  dismissGuide,
+} from './sidebarState'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -8,6 +14,14 @@ afterEach(() => {
 })
 
 describe('sidebar collapsed preference', () => {
+  it('shows the guide on fresh profiles only, including upgrades from the expanded sidebar', () => {
+    expect(firstVisit()).toBe(true)
+    dismissGuide()
+    expect(firstVisit()).toBe(false)
+    localStorage.clear()
+    persistSidebarCollapsed(false)
+    expect(firstVisit()).toBe(false)
+  })
   it('defaults to expanded and persists changes under its own key', () => {
     expect(initialSidebarCollapsed()).toBe(false)
     persistSidebarCollapsed(true)
@@ -27,5 +41,7 @@ describe('sidebar collapsed preference', () => {
     })
     expect(initialSidebarCollapsed()).toBe(false)
     expect(() => persistSidebarCollapsed(true)).not.toThrow()
+    expect(firstVisit()).toBe(false)
+    expect(() => dismissGuide()).not.toThrow()
   })
 })

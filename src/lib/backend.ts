@@ -8,7 +8,14 @@ import type { CacheSnapshot } from './cache'
  * tests swap the layer without touching UI code.
  */
 
+export function rewindTimes() {
+  return invoke<[string, string, string][]>('rewind_times')
+}
+export function saveRewind(year: number, png: Uint8Array) {
+  return invoke<boolean>('save_rewind', { year, png: Array.from(png) })
+}
 export interface CacheSessionInput {
+  userTimes?: (number | null)[]
   sessionId: string
   agent: AgentId
   title: string

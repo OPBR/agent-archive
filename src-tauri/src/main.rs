@@ -46,7 +46,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use walkdir::WalkDir;
 
-const DB_SCHEMA_VERSION: i64 = 3;
+const DB_SCHEMA_VERSION: i64 = 4;
 const SNAPSHOT_DB_SCHEMA_VERSION: i64 = 1;
 const DEFAULT_SNAPSHOT_MAX_BYTES: i64 = 2 * 1024 * 1024 * 1024;
 const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
@@ -166,6 +166,8 @@ struct CacheSnapshot {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CacheSession {
+    #[serde(default)]
+    user_times: Vec<Option<i64>>,
     session_id: String,
     agent: String,
     title: String,
@@ -1512,7 +1514,8 @@ fn create_schema(conn: &Connection) -> Result<(), String> {
             file_path          TEXT NOT NULL,
             source_stamp       TEXT NOT NULL,
             parser_version     INTEGER NOT NULL,
-            indexed_at         TEXT NOT NULL
+            indexed_at         TEXT NOT NULL,
+            user_times         TEXT NOT NULL
          );
          CREATE INDEX IF NOT EXISTS idx_session_cache_updated ON session_cache(updated_at DESC);
          CREATE INDEX IF NOT EXISTS idx_session_cache_agent   ON session_cache(agent);
@@ -1718,8 +1721,8 @@ fn cache_sessions_in(conn: &mut Connection, writes: &[CacheWrite]) -> Result<usi
             "INSERT INTO session_cache
                (source_key, session_id, agent, title, project, cwd, started_at,
                 updated_at, message_count, user_message_count, code_block_count,
-                file_path, source_stamp, parser_version, indexed_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                file_path, source_stamp, parser_version, indexed_at, user_times)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
              ON CONFLICT(source_key) DO UPDATE SET
                session_id=excluded.session_id,
                agent=excluded.agent,
@@ -1734,7 +1737,7 @@ fn cache_sessions_in(conn: &mut Connection, writes: &[CacheWrite]) -> Result<usi
                file_path=excluded.file_path,
                source_stamp=excluded.source_stamp,
                parser_version=excluded.parser_version,
-               indexed_at=excluded.indexed_at",
+               indexed_at=excluded.indexed_at, user_times=excluded.user_times",
             params![
                 write.source_key,
                 session.session_id,
@@ -1750,7 +1753,8 @@ fn cache_sessions_in(conn: &mut Connection, writes: &[CacheWrite]) -> Result<usi
                 session.file_path,
                 write.source_stamp,
                 write.parser_version,
-                now
+                now,
+                serde_json::to_string(&session.user_times).map_err(|e| e.to_string())?
             ],
         )
         .map_err(|e| e.to_string())?;
@@ -2221,6 +2225,66 @@ async fn search_messages(
     })
     .await
     .map_err(|e| format!("search task failed: {e}"))?
+}
+
+fn rewind_times_in(conn: &Connection) -> Result<Vec<(String, String, String)>, String> {
+    let mut stmt = conn
+        .prepare("SELECT source_key, source_stamp, user_times FROM session_cache")
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn rewind_times(app: tauri::AppHandle) -> Result<Vec<(String, String, String)>, String> {
+    tauri::async_runtime::spawn_blocking(move || rewind_times_in(&open_db(&app)?))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn save_rewind(app: tauri::AppHandle, year: u16, png: Vec<u8>) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+    if !png.starts_with(&[137, 80, 78, 71, 13, 10, 26, 10]) || png.len() > 16 * 1024 * 1024 {
+        return Err("Invalid PNG".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter("PNG", &["png"])
+            .set_file_name(format!("Agent-Archive-Rewind-{year}.png"))
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        if !path
+            .extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("png"))
+        {
+            return Err("Expected PNG".into());
+        }
+        let parent = path
+            .parent()
+            .ok_or("Missing output folder")?
+            .canonicalize()
+            .map_err(|e| e.to_string())?;
+        if parent
+            .components()
+            .any(|c| is_allowed_agent_dir(&c.as_os_str().to_string_lossy().to_ascii_lowercase()))
+            || path.is_symlink()
+        {
+            return Err("Choose a regular file outside agent data directories".into());
+        }
+        fs::write(path, png).map_err(|e| e.to_string())?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn write_export_file(dir: &str, filename: &str, content: &str) -> Result<String, String> {
@@ -3489,6 +3553,8 @@ fn main() {
             cache_sessions,
             prune_cache,
             search_messages,
+            rewind_times,
+            save_rewind,
             write_export,
             open_in_terminal,
             terminal_start,
@@ -3547,6 +3613,7 @@ mod tests {
             ok: true,
             skipped_lines: 0,
             session: Some(CacheSession {
+                user_times: vec![Some(123), None],
                 session_id: session_id.to_string(),
                 agent: "claude-code".to_string(),
                 title: title.to_string(),
@@ -3985,6 +4052,22 @@ mod tests {
         assert_eq!(snapshot_stats_in(&conn).unwrap().count, 2);
         assert_eq!(clear_snapshots_in(&conn).unwrap().count, 0);
         assert!(snapshot_keys_in(&conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn rewind_replaces_times_without_exposing_text() {
+        let mut conn = memory_db();
+        let mut row = write_for("src", "id", "secret", &[("m", 0, "user", "private")]);
+        cache_sessions_in(&mut conn, std::slice::from_ref(&row)).unwrap();
+        assert_eq!(
+            rewind_times_in(&conn).unwrap(),
+            vec![("src".into(), "f:1:1".into(), "[123,null]".into())]
+        );
+        row.session.as_mut().unwrap().user_times = vec![Some(456)];
+        cache_sessions_in(&mut conn, &[row]).unwrap();
+        assert_eq!(rewind_times_in(&conn).unwrap()[0].2, "[456]");
+        prune_cache_in(&mut conn, &[]).unwrap();
+        assert!(rewind_times_in(&conn).unwrap().is_empty());
     }
 
     #[test]
