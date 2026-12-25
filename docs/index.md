@@ -65,7 +65,7 @@ You can also let your coding agent install and connect everything with the
 
 ## See it in action
 
-![Agent Archive demo: unified timeline, search, conversation view and MCP connection](./assets/demo.gif)
+![Agent Archive demo: search by keyword or date, reopen a session and explore the year in review](./assets/demo.gif)
 
 ## Built for local-first work
 
