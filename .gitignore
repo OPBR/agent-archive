@@ -27,3 +27,10 @@ fixtures/real/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Local workspace and maintainer reports
+/.local/
+/.local-ops/
+/.claude/settings.local.json
+/download-stats.json
+/download-stats.md

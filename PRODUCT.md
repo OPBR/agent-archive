@@ -1,13 +1,6 @@
-# Agent Archive — Product Spec (v0.1)
+# Agent Archive product rationale
 
-**Working name:** Agent Archive (`agent-archive`)
-**Final name proposal:** keep **Agent Archive**. It says exactly what it is, it is
-searchable, and it does not collide with any of the small free tools found in
-research (ChatWizard, RelayHistory, Polylogue, ccxlog). A shorter CLI alias,
-`aa`, is reserved for v0.2. Do not rename the folder or the binary in v0.1 —
-renaming is churn with zero user value at this stage.
-
-**Status:** v0.1 MVP, built 2026-12-10. Open source (MIT), free, local-only.
+These notes capture the original v0.1 design choices. See the [README](README.md) for current features and the [decision records](docs/DECISIONS/) for changes since the first release.
 
 ## Problem
 
@@ -25,49 +18,6 @@ daily** and already pay for those agents. They are technical, they care about
 privacy, and they have been burned by tools that upload their code to a
 cloud. They will not pay for another chat client — they will pay (later, in
 v0.2+) for a daily tool that makes their past work findable in under a second.
-
-## What v0.1 does
-
-1. **Auto-discovery, read-only.** On “Scan my machine” it walks the four
-   known log locations and parses what it finds. Source files are never
-   written to, never deleted, never uploaded.
-   - Claude Code: `~/.claude/projects/**/*.jsonl`
-   - Codex: `~/.codex/sessions/**/rollout-*.jsonl`
-   - Cursor: `~/.cursor/projects/*/agent-transcripts/**/*.jsonl`
-   - Antigravity / Gemini CLI: `~/.gemini/**/*.jsonl` (best effort — the
-     least-documented source; unknown files are skipped, not errors)
-2. **Unified timeline.** Sessions from all agents in one list, grouped by
-   project / working directory, sorted by recency, with an agent badge on
-   every session.
-3. **Full-text search.** Across prompts, assistant replies, tool names and
-   tool inputs, with keyword-highlighted snippets and jump-to-message.
-   In-memory search in the app/CLI today; the Tauri backend also owns a
-   SQLite FTS5 cache (`index_sessions` / `search_index`) that only re-parses
-   changed files — the cache is populated on scan and is the fast path for
-   large histories.
-4. **Conversation view.** Markdown rendering with syntax-highlighted code,
-   collapsible tool calls and thinking blocks, clean typography, dark/light
-   themes, and keyboard navigation (`/` search, `j`/`k` move, `e` export,
-   `Esc` clear).
-5. **Export.** Single session or bulk export to clean Markdown — one file per
-   session plus `index.md` — with an option to include/exclude tool calls.
-6. **Sample data.** Four hand-written demo sessions ship with the app so it
-   is demoable without real logs. Real discovery is opt-in and clearly
-   labelled “Sample data” vs real scans.
-
-## What v0.1 explicitly does NOT do
-
-- No cloud, no sync, no account, no telemetry, no API keys, no AI
-  summarisation (nothing is sent to any model).
-- No editing, resuming, or continuing sessions inside the original agents.
-- No Cursor `state.vscdb` SQLite parsing. That database is live, WAL-mode,
-  and its schema changes often; opening it wrong risks locking Cursor.
-  It is a v0.2 item, read-only via `sqlite3`, with a copy-on-read fallback.
-- No team sharing, no multi-machine sync, no cost/token analytics dashboard.
-- No “AI memory” that feeds history back into a running agent (MCP server
-  is a v0.2 item — the parsers and search already support it).
-- No signed installer is published yet. Release automation exists, but code
-  signing and notarization are future work (see `docs/RELEASING.md`).
 
 ## UX principles
 
@@ -115,16 +65,4 @@ v0.2+) for a daily tool that makes their past work findable in under a second.
   beautiful app in 5 seconds, not an empty state or a scary permission
   prompt.
 
-## Verification status
-
-See `docs/VERIFICATION.md` for the dated matrix. Summary: on Windows 11,
-`pnpm check` passes (`oxlint`, `oxfmt --check`, `tsc`, 8/8 tests, version
-sync), the Rust backend passes `cargo fmt --check` and
-`cargo clippy -D warnings`, and `pnpm tauri:dev` launches and scans real logs
-read-only (100+ sessions, zero parse failures). The CLI was verified against
-synthetic logs for all four agents, including malformed-line handling and
-Markdown export. The browser build and preview were verified separately.
-
-Sample data is shown only when no real logs are found (or in the browser
-demo). The Tauri desktop build has not yet been verified on macOS or Linux
-hardware, and no signed installers exist.
+See the [verification log](docs/VERIFICATION.md) for dated test results.

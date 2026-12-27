@@ -531,7 +531,7 @@ export function buildMarkdown(report) {
   return lines.join('\n')
 }
 
-export const HELP = `Usage: node scripts/download-stats.mjs [options]
+export const HELP = `Usage: node tools/stats/downloads.mjs [options]
 
 Report download counts from GitHub release assets and, when configured, the
 Cloudflare mirror (dl.opbr.xyz). Server-side aggregation only; the app has no

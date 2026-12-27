@@ -4,7 +4,7 @@
  * local shell); the desktop app and CLI never call it. Secrets are read from
  * the environment and never printed.
  *
- * Usage: node scripts/download-stats.mjs --help
+ * Usage: node tools/stats/downloads.mjs --help
  */
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'

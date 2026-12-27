@@ -1,5 +1,7 @@
 # Releasing
 
+Run maintenance commands from the repository root. See the [tool index](../tools/README.md) for local checks and publishing commands.
+
 This is a maintainer document. It is excluded from the public documentation
 site.
 
@@ -46,7 +48,7 @@ The version must match in three files:
    `mirror-assets` job so parallel builds cannot race. The job fails early if
    the signing secrets are missing.
 8. Confirm the `mirror-assets` job succeeded. It runs
-   `scripts/updater-manifest.mjs --tag "$TAG"`, which replaces the draft
+   `tools/release/updater-manifest.mjs --tag "$TAG"`, which replaces the draft
    release body with `docs/releases/vX.Y.Z.md`, builds one verified
    `latest.json` with `notes` and `notes_i18n` from both release-notes pages,
    uploads it, and checks the uploaded copy. It also uploads versioned assets
@@ -57,7 +59,7 @@ The version must match in three files:
    notes and that `latest.json` has `notes_i18n.en` and `notes_i18n.zh`; if
    the notes need a manual fix, update both docs pages and regenerate with:
    ```bash
-   node scripts/updater-manifest.mjs --tag vX.Y.Z
+   node tools/release/updater-manifest.mjs --tag vX.Y.Z
    ```
 10. Only after the notes and assets are correct:
     ```bash
@@ -74,7 +76,7 @@ The version must match in three files:
   `microsoft/winget-pkgs` from `OPBR/winget-pkgs`. It requires secrets
   `RELEASE_BOT_TOKEN` and `WINGET_TOKEN`. The release must include the Windows
   portable zip, standalone `aa` platform binaries and `SHA256SUMS.txt`
-  (produced by `scripts/release-extras.mjs` and `scripts/release-checksums.mjs`).
+  (produced by `tools/release/release-extras.mjs` and `tools/release/release-checksums.mjs`).
 12. The same event runs `.github/workflows/docs-release.yml`, which POSTs to
     the Vercel Deploy Hook secret so the documentation site is rebuilt only
     after a release is public. `vercel.json` disables automatic production
@@ -139,7 +141,7 @@ key and its password are GitHub Actions secrets:
 `uploadUpdaterJson: false` so parallel build jobs do not race while rewriting
 `latest.json`. Each job uploads its signed update packages and `.sig` files;
 the single `mirror-assets` job then runs
-`node scripts/updater-manifest.mjs --tag "$TAG"`. That script requires both
+`node tools/release/updater-manifest.mjs --tag "$TAG"`. That script requires both
 `docs/releases/vX.Y.Z.md` and `docs/zh/releases/vX.Y.Z.md`, updates the GitHub
 Release body from the English page, builds `latest.json` with 15 platform
 entries, `notes` (English fallback), and `notes_i18n` (`en` and `zh`), uploads
@@ -198,7 +200,7 @@ from the environment and never prints them.
 
 Two-phase publication:
 
-1. `release.yml` → `mirror-assets` runs `node scripts/mirror-release.mjs
+1. `release.yml` → `mirror-assets` runs `node tools/mirror/mirror-release.mjs
    --mode assets --tag "$TAG"` while the release is a draft. It uploads only
    versioned assets and HEAD-verifies each object.
 2. `mirror-release.yml` runs after `release: published` in `manifest` mode.
@@ -223,7 +225,7 @@ gh workflow run mirror-release.yml --repo OPBR/agent-archive \
   -f tag=vX.Y.Z -f mode=manifest
 
 # Local plan without R2 credentials
-node scripts/mirror-release.mjs --mode dry-run --tag vX.Y.Z
+node tools/mirror/mirror-release.mjs --mode dry-run --tag vX.Y.Z
 
 # After bucket, domain and secrets exist: write, read back and delete a probe
 gh workflow run mirror-release.yml --repo OPBR/agent-archive -f mode=self-test
@@ -248,7 +250,7 @@ The in-app updater only reads the current `latest.json`, so versioned objects
 under `agent-archive/releases/<old-tag>/` are not needed after the stable
 aliases and manifest move on. After every successful mirror manifest update
 (including a `release: published` run), `mirror-release.yml` automatically
-runs `node scripts/prune-mirror.mjs --keep 4 --execute`, retaining the newest
+runs `node tools/mirror/prune-mirror.mjs --keep 4 --execute`, retaining the newest
 four semver release tags plus the tag referenced by the live
 `agent-archive/latest.json`. Old GitHub Releases remain available as the
 fallback. The manual workflow remains available for ad-hoc dry runs or
@@ -267,7 +269,7 @@ gh workflow run prune-mirror.yml --repo OPBR/agent-archive \
 The script protects non-semver tag prefixes and only deletes keys under
 `agent-archive/releases/<old-tag>/`. It never touches
 `agent-archive/latest.json`, `agent-archive/latest/*` aliases, or any other
-prefix in the shared bucket. Locally, `pnpm mirror:prune --keep 4` prints the
+prefix in the shared bucket. Locally, `node tools/mirror/prune-mirror.mjs --keep 4` prints the
 same plan (dry run by default); add `--execute` to delete, with the four R2
 environment variables set.
 
@@ -296,7 +298,7 @@ After a release has been live for a while, generate a private report:
 
 ```bash
 CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ZONE_ID=... \
-  pnpm stats:downloads
+  node tools/stats/downloads.mjs
 ```
 
 Or run **Download stats** in GitHub Actions (`workflow_dispatch`). The workflow

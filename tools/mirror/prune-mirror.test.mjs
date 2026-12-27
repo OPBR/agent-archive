@@ -137,10 +137,10 @@ describe('prune-mirror helpers', () => {
   })
 
   it('wires automatic pruning with keep=4 after mirror publication', () => {
-    const mirror = fs.readFileSync(new URL('../.github/workflows/mirror-release.yml', import.meta.url), 'utf8')
-    expect(mirror).toContain('node scripts/prune-mirror.mjs --keep 4 --execute')
+    const mirror = fs.readFileSync(new URL('../../.github/workflows/mirror-release.yml', import.meta.url), 'utf8')
+    expect(mirror).toContain('node tools/mirror/prune-mirror.mjs --keep 4 --execute')
     expect(mirror).toContain("github.event_name == 'release'")
-    const manual = fs.readFileSync(new URL('../.github/workflows/prune-mirror.yml', import.meta.url), 'utf8')
+    const manual = fs.readFileSync(new URL('../../.github/workflows/prune-mirror.yml', import.meta.url), 'utf8')
     expect(manual).toContain("default: '4'")
   })
 

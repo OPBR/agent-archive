@@ -8,6 +8,8 @@ description: Dated checks for the desktop app, CLI, tooling, docs site and relea
 This file records what was actually run and observed, so claims in the README
 stay honest. Dates are local to the maintainer's machine.
 
+Historical commands below use the paths active at the time. For current maintenance commands, see the [tool index](https://github.com/OPBR/agent-archive/blob/main/tools/README.md).
+
 ## 2026-12-16 — R2 mirror prune workflow
 
 Environment: GitHub Actions `ubuntu-latest`, workflow runs `49709654902`

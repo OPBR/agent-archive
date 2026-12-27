@@ -32,11 +32,11 @@ requires the app to send anything.
 Add a maintainer-only script and manual CI workflow that aggregate the two
 server-side signals and produce a private report:
 
-- `scripts/download-stats.mjs` (CLI) and `scripts/lib/download-stats.mjs`
+- `tools/stats/downloads.mjs` (CLI) and `tools/stats/lib/download-stats.mjs`
   (pure classification/aggregation helpers).
 - `.github/workflows/download-stats.yml`, triggered only by
   `workflow_dispatch`, with `contents: read`.
-- `pnpm stats:downloads` for local use.
+- `node tools/stats/downloads.mjs` for local use.
 
 The report is deliberately split into two sections that are **not added
 together**:

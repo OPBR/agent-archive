@@ -21,37 +21,13 @@ an ADR and a release note.
 - Contributions are accepted under MIT (see
   [CONTRIBUTING.md](https://github.com/OPBR/agent-archive/blob/main/CONTRIBUTING.md)).
 
-## What we learned from comparable projects
+## Funding and the MIT core
 
-| Project | License | Sustainability model |
-|---|---|---|
-| [cc-switch](https://github.com/farion1231/cc-switch) | MIT | Sponsorships and affiliate/promotion placements in the README; no paid tier. |
-| [Orca / stablyai](https://github.com/stablyai/orca) | MIT | YC-backed; core stays free and open source, with an open-core/remote-runtime direction. |
+The local app, CLI and parsers remain free under MIT. Existing features stay available without a paid subscription.
 
-Both keep the core MIT and avoid gating the local experience. Their
-monetization is adjacent to the product — audience, sponsorship, or optional
-hosted capabilities — not a paywall around the local tool.
+The project may accept donations or sponsorships. We will disclose sponsorships and affiliate links. We do not sell data or accept payment for rankings.
 
-## Our strategy
-
-1. **Win on the free, local product first.** A fast, beautiful, trustworthy
-   archive is the entire moat. Without adoption there is nothing to sustain.
-2. **Keep the core MIT forever.** No relicensing, no "open core trap", no
-   moving existing features behind a paywall. This is a commitment, not a
-   temporary tactic.
-3. **Monetize adjacency, not the archive.** If a commercial surface is ever
-   added, it should live in a **separate repository or service**, for
-   example:
-   - team sharing/sync of export bundles (opt-in, user-initiated upload),
-   - token/cost analytics across a team,
-   - a hosted MCP memory service for agents,
-   - support and integration work for companies.
-4. **Disclose every commercial relationship.** Sponsorships or affiliate
-   links in docs must be labelled. No paid ranking, no hidden telemetry, no
-   data sale. Ever.
-5. **Funding, not extraction.** GitHub Sponsors, one-off support, and
-   sponsorship placements are acceptable early options and do not require a
-   paid tier.
+Any future paid service will live outside this repository. Before introducing one, we will document its data flow, pricing and free features in an architecture decision record.
 
 ## Non-goals and red lines
 
@@ -61,12 +37,3 @@ hosted capabilities — not a paywall around the local tool.
 - No telemetry, analytics SDKs, or "anonymous usage" pings in the core.
 - No license rug-pull. If a paid product exists, it does not retroactively
   remove rights from the MIT core.
-
-## Practical next steps (when the time comes)
-
-1. Add a `FUNDING.yml` only when a real account exists — no placeholder
-   links.
-2. Write an ADR before the first paid surface, covering data flow, pricing,
-   and what remains free.
-3. Keep commercial code out of this repository to preserve the clarity of
-   the MIT core and the privacy story.

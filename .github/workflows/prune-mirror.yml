@@ -74,4 +74,4 @@ jobs:
           else
             args+=(--execute)
           fi
-          node scripts/prune-mirror.mjs "${args[@]}"
+          node tools/mirror/prune-mirror.mjs "${args[@]}"

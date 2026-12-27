@@ -49,4 +49,4 @@ jobs:
           WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
           WINGET_FORK: OPBR/winget-pkgs
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: node scripts/release-packages.mjs --tag "$TAG"
+        run: node tools/release/release-packages.mjs --tag "$TAG"

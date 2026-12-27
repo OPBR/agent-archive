@@ -39,7 +39,7 @@ jobs:
           args=(--json --markdown --out download-stats)
           if [ -n "$SINCE" ]; then args+=(--since "$SINCE"); fi
           if [ -n "$UNTIL" ]; then args+=(--until "$UNTIL"); fi
-          node scripts/download-stats.mjs "${args[@]}"
+          node tools/stats/downloads.mjs "${args[@]}"
 
       - name: Append Markdown to job summary
         run: cat download-stats.md >> "$GITHUB_STEP_SUMMARY"
