@@ -1,7 +1,7 @@
 # Trademark Policy
 
 The Agent Archive name, the Agent Archive logo, and the brand assets in
-`src-tauri/app-icon.png`, `src-tauri/icons/` and `public/logo.png` are
+`docs/public/icon.svg`, `src-tauri/app-icon.png`, `src-tauri/icons/` and `public/logo.png` are
 trademarks of the Agent Archive project. The MIT license in
 [LICENSE](LICENSE) covers the source code; it does not grant permission to
 use the project's name or logos.

@@ -1,20 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Agent Archive">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100" role="img" aria-label="Agent Archive">
   <defs>
-    <linearGradient id="bg" x1="10" y1="6" x2="118" y2="122" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#7C6CFF"/>
-      <stop offset="1" stop-color="#4B45C6"/>
-    </linearGradient>
-    <linearGradient id="sheen" x1="22" y1="10" x2="94" y2="118" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#FFFFFF" stop-opacity=".3"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    <linearGradient id="bg" x1="0" y1="0" x2=".6" y2="1">
+      <stop stop-color="#494d54"/>
+      <stop offset="1" stop-color="#101115"/>
     </linearGradient>
   </defs>
-  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#bg)"/>
-  <rect x="4" y="4" width="120" height="120" rx="30" fill="url(#sheen)"/>
-  <path
-    fill="#FFFFFF"
-    fill-rule="evenodd"
-    clip-rule="evenodd"
-    d="M64 23 97 105H80.6l-6.4-18.5H53.8L47.4 105H31L64 23Zm0 30.5L57.2 72h13.6L64 53.5Z"
-  />
+  <rect width="100" height="100" rx="23" fill="url(#bg)"/>
+  <rect x=".55" y=".55" width="98.9" height="98.9" rx="22.45" fill="none" stroke="#fff" stroke-opacity=".23" stroke-width="1.1"/>
+  <path fill="#fafbfc" d="M25 59 43 22Q45 18 49 18H53Q57 18 59 22L85 77H67L51 41 42 59Z"/>
+  <path fill="#b7bec9" d="M23 64H55L61 77H17Z"/>
 </svg>
