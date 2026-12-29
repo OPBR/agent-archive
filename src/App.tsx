@@ -59,7 +59,7 @@ import { APP_VERSION } from './lib/version'
 import { setTrayLocale } from './lib/tray'
 import { isWindowsDesktop } from './lib/window'
 import { isExternalHref, openExternalHref } from './lib/open'
-import { ArchiveShortcuts, Guide, type GuideAction } from './components/Guide'
+import { Guide, type GuideAction } from './components/Guide'
 import { dismissGuide, firstVisit, initialSidebarCollapsed, persistSidebarCollapsed } from './lib/sidebarState'
 import { initialAboutStarDismissed, persistAboutStarDismissed } from './lib/aboutState'
 import { copyCommand, currentPlatform, resumeCommand } from './lib/resume'
@@ -74,7 +74,8 @@ import { MessageImages } from './components/MessageImages'
 import { userTimes } from './lib/rewind'
 import { SnapshotsDialog } from './components/SnapshotsDialog'
 import { SourcesDialog } from './components/SourcesDialog'
-import { TitleBar } from './components/TitleBar'
+import Workspace, { type ResumeTask, type WorkspaceHandle } from './components/Workspace'
+import { initialNavigation, navigate } from './lib/workspace'
 import {
   DEFAULT_VIEWER_FILTERS,
   filterVisibleMessages,
@@ -102,6 +103,29 @@ interface ResultView {
   snippet: string
   title: string
   agent: AgentId
+}
+
+function SettingsIcon({ path }: { path: string }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={path} />
+    </svg>
+  )
+}
+
+function subscribeWindowWidth(refresh: () => void) {
+  window.addEventListener('resize', refresh)
+  return () => window.removeEventListener('resize', refresh)
 }
 
 const MAX_LOADED_SESSIONS = 8
@@ -195,11 +219,13 @@ const MessageBody = memo(function MessageBody({ text }: { text: string }) {
 
 const MessageItem = memo(function MessageItem({
   message: m,
+  prefix,
   t,
   locale,
   hideTools = false,
   hideThinking = false,
 }: {
+  prefix: string
   message: AgentSession['messages'][number]
   t: TFn
   locale: string
@@ -210,7 +236,7 @@ const MessageItem = memo(function MessageItem({
     if (hideTools) return null
     if (!m.toolName && !m.text && !m.toolInput && !m.images?.length) return null
     return (
-      <div className="msg" id={`msg-${m.id}`}>
+      <div className="msg" id={`${prefix}msg-${m.id}`}>
         <details className="tool-card">
           <summary>
             🔧 {t('tool')}: {m.toolName ?? t('tool')} {m.timestamp ? `· ${formatDate(m.timestamp, locale)}` : ''}
@@ -228,7 +254,7 @@ const MessageItem = memo(function MessageItem({
   const showToolCard = !hideTools && Boolean(m.toolName)
   const showNoText = !hasText && !hasVisibleThinking && !hasImages && !(hideTools && m.toolName) && !showToolCard
   return (
-    <div className={`msg ${m.role}`} id={`msg-${m.id}`}>
+    <div className={`msg ${m.role}`} id={`${prefix}msg-${m.id}`}>
       <div className="msg-head">
         <span className="msg-role">
           {m.role === 'user'
@@ -274,6 +300,7 @@ const MESSAGE_BATCH = 200
  * A search jump forces its target into the rendered range.
  */
 function ConversationView({
+  prefix = '',
   session,
   jumpTo,
   t,
@@ -281,6 +308,7 @@ function ConversationView({
   filters,
   onShowAll,
 }: {
+  prefix?: string
   session: AgentSession
   jumpTo: string | null
   t: TFn
@@ -347,6 +375,7 @@ function ConversationView({
       {messages.slice(0, shown).map((m) => (
         <MessageItem
           key={m.id}
+          prefix={prefix}
           message={m}
           t={t}
           locale={locale}
@@ -473,11 +502,17 @@ export default function App() {
   const [searching, setSearching] = useState(false)
   const [agentFilter, setAgentFilter] = useState<AgentId | 'all'>('all')
   const [theme, setTheme] = useState<'light' | 'dark'>(initialTheme)
+  const [narrowExpanded, setNarrowExpanded] = useState(false)
+  const width = useSyncExternalStore(subscribeWindowWidth, () => window.innerWidth)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(initialSidebarCollapsed)
   const [guide, setGuide] = useState<'first' | 'manual' | null>(() => (isDesktop() && firstVisit() ? 'first' : null))
   const [aboutOpen, setAboutOpen] = useState(false)
   const [aboutStarDismissed, setAboutStarDismissed] = useState(initialAboutStarDismissed)
-  const [insightView, setInsightView] = useState<'open' | 'reading' | null>(null)
+  const [navigation, go] = useReducer(navigate, initialNavigation)
+  const { page } = navigation
+  const [listHidden, setListHidden] = useState(false)
+  const [archiveProject, setArchiveProject] = useState('')
+  const [scope, setScope] = useState<{ matches: Map<string, number>; range: string } | null>(null)
   const [insightTarget, setInsightTarget] = useState<{ id: string; time: number } | null>(null)
   const [snapshotsOpen, setSnapshotsOpen] = useState(false)
   const [sourcesOpen, setSourcesOpen] = useState(false)
@@ -492,6 +527,10 @@ export default function App() {
   const [snapshotPromptDismissed, setSnapshotPromptDismissed] = useState(initialSnapshotPromptDismissed)
   const [snapshotNotice, setSnapshotNotice] = useState<string | null>(null)
   const [snapshotError, setSnapshotError] = useState<string | null>(null)
+  const [workspaceResume, setWorkspaceResume] = useState<ResumeTask | null>(null)
+  const workspace = useRef<WorkspaceHandle>(null)
+  const workspaceExit = useRef<((event: TerminalExitPayload) => void) | null>(null)
+
   const [terminal, setTerminal] = useState<TerminalSessionState | null>(null)
   const [terminalHeight, setTerminalHeight] = useState(initialTerminalHeight)
   const [includeTools, setIncludeTools] = useState(false)
@@ -517,7 +556,7 @@ export default function App() {
   const [updateFlow, dispatchUpdate] = useReducer(updateFlowReducer, initialUpdateFlow)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const aboutTriggerRef = useRef<HTMLButtonElement>(null)
+  const aboutTriggerRef = useRef<HTMLElement | null>(null)
   const updateDialogRef = useRef<HTMLDivElement>(null)
   const scannedOnce = useRef(false)
   const updateCheckStarted = useRef(false)
@@ -859,11 +898,26 @@ export default function App() {
     [summaries],
   )
 
-  const filtered = useMemo(() => {
-    const list = agentFilter === 'all' ? orderedSessions : orderedSessions.filter((s) => s.agent === agentFilter)
-    return list
-  }, [orderedSessions, agentFilter])
+  const folders = useMemo(() => [...new Set(orderedSessions.map((s) => s.cwd).filter(Boolean))], [orderedSessions])
+  const workspaceSessions = useMemo(
+    () => orderedSessions.filter((s) => !snapshotOnlyKeys.has(s.sourceKey ?? s.filePath)),
+    [orderedSessions, snapshotOnlyKeys],
+  )
 
+  const filtered = useMemo(
+    () =>
+      orderedSessions.filter(
+        (s) =>
+          (!scope || scope.matches.has(s.id)) &&
+          (!archiveProject || s.cwd === archiveProject) &&
+          (agentFilter === 'all' || s.agent === agentFilter),
+      ),
+    [orderedSessions, scope, archiveProject, agentFilter],
+  )
+  const matchingIds = useMemo(
+    () => (scope || archiveProject || agentFilter !== 'all' ? new Set(filtered.map((s) => s.id)) : null),
+    [scope, archiveProject, agentFilter, filtered],
+  )
   const grouped = useMemo(() => {
     const map = new Map<string, SessionSummary[]>()
     for (const s of filtered) {
@@ -903,16 +957,18 @@ export default function App() {
 
   const results = useMemo<ResultView[]>(
     () =>
-      remoteHits.map((h) => ({
-        key: `${h.sessionId}:${h.messageId}:${h.messageIndex}`,
-        sessionId: h.sessionId,
-        messageId: h.messageId,
-        messageIndex: h.messageIndex,
-        snippet: h.snippet,
-        title: h.title,
-        agent: h.agent,
-      })),
-    [remoteHits],
+      remoteHits
+        .filter((h) => !matchingIds || matchingIds.has(h.sessionId))
+        .map((h) => ({
+          key: `${h.sessionId}:${h.messageId}:${h.messageIndex}`,
+          sessionId: h.sessionId,
+          messageId: h.messageId,
+          messageIndex: h.messageIndex,
+          snippet: h.snippet,
+          title: h.title,
+          agent: h.agent,
+        })),
+    [remoteHits, matchingIds],
   )
 
   /**
@@ -1297,6 +1353,7 @@ export default function App() {
     void listen<TerminalExitPayload>('terminal-exit', (event) => {
       if (disposed) return
       const payload = event.payload
+      workspaceExit.current?.(payload)
       setTerminal((current) => {
         if (!current || current.id !== payload.id) return current
         return { ...current, status: 'exited', exitCode: payload.code, error: payload.error ?? current.error }
@@ -1701,7 +1758,10 @@ export default function App() {
 
   const dialogDismissable = canDismissUpdate(updateFlow.dialog)
 
-  const openAbout = useCallback(() => setAboutOpen(true), [])
+  const openAbout = useCallback(() => {
+    aboutTriggerRef.current = document.querySelector('.ws-settings-trigger')
+    setAboutOpen(true)
+  }, [])
 
   const closeAbout = useCallback(() => {
     setAboutOpen(false)
@@ -1755,20 +1815,57 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [sourcesOpen, closeSources])
 
+  const showSearch = useCallback(() => {
+    go('history')
+    setListHidden(false)
+    if (window.matchMedia?.('(max-width: 760px)').matches) setSelectedId(null)
+    searchRef.current?.focus()
+    requestAnimationFrame(() => searchRef.current?.focus())
+  }, [])
+  useEffect(() => {
+    const dismiss = (e: PointerEvent) => {
+      const menu = document.querySelector<HTMLDetailsElement>('.archive-more[open]')
+      if (menu && !menu.contains(e.target as Node)) menu.open = false
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [])
   // Keyboard: / focuses search, j/k moves selection, Esc clears, e exports.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (guide || insightView === 'open' || updateFlow.open || aboutOpen || snapshotsOpen || sourcesOpen || mcpOpen)
+      if (
+        guide ||
+        document.querySelector('dialog[open]') ||
+        updateFlow.open ||
+        aboutOpen ||
+        snapshotsOpen ||
+        sourcesOpen ||
+        mcpOpen
+      )
         return
       const target = e.target as HTMLElement
-      if (target.closest?.('.terminal-panel')) return
+      if (target.closest?.('.terminal-panel, .terminal-body')) return
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+        const destination = ({ '1': 'workspace', '2': 'history', '3': 'insights' } as const)[e.key as '1' | '2' | '3']
+        if (destination && (destination !== 'insights' || isDesktop())) {
+          e.preventDefault()
+          go(destination)
+          return
+        }
+        if (e.key.toLowerCase() === 'k') {
+          e.preventDefault()
+          showSearch()
+          return
+        }
+      }
+      if (page !== 'history' || target.closest?.('.ws')) return
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
         if (e.key === 'Escape') searchRef.current?.blur()
         return
       }
       if (e.key === '/') {
         e.preventDefault()
-        searchRef.current?.focus()
+        showSearch()
       } else if (e.key === 'Escape') {
         setQuery('')
         setInsightTarget(null)
@@ -1796,7 +1893,8 @@ export default function App() {
     aboutOpen,
     snapshotsOpen,
     sourcesOpen,
-    insightView,
+    page,
+    showSearch,
     guide,
     mcpOpen,
   ])
@@ -1815,13 +1913,13 @@ export default function App() {
   // filter hides the target; turning the filter off re-runs this effect.
   useEffect(() => {
     const jumpToId = scrollTarget
-    if (!jumpToId || !selectedSession || insightView === 'open') return
+    if (!jumpToId || !selectedSession || page !== 'history') return
     const target = selectedSession.messages.find((m) => m.id === jumpToId)
     if (target && isHiddenByViewerFilters(target, viewerFilters)) return
     let attempts = 0
     let frame = 0
     const tryScroll = () => {
-      const el = document.getElementById(`msg-${CSS.escape(jumpToId)}`)
+      const el = document.getElementById(`msg-${jumpToId}`)
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' })
         return
@@ -1830,7 +1928,7 @@ export default function App() {
     }
     tryScroll()
     return () => cancelAnimationFrame(frame)
-  }, [scrollTarget, selectedSession, viewerFilters, insightView])
+  }, [scrollTarget, selectedSession, viewerFilters, page])
 
   const openHit = (hit: ResultView) => {
     setInsightTarget(null)
@@ -2016,12 +2114,14 @@ export default function App() {
         break
       case 'sessions':
       case 'search':
+        go('history')
+        setListHidden(false)
         setSidebarCollapsed(false)
         if (window.matchMedia('(max-width: 760px)').matches) setSelectedId(null)
         if (action === 'search') requestAnimationFrame(() => searchRef.current?.focus())
         break
       case 'insights':
-        setInsightView('open')
+        go('insights')
         break
       case 'snapshots':
         openSnapshots(false)
@@ -2031,26 +2131,155 @@ export default function App() {
         break
     }
   }
-  const showTitleBar = isWindowsDesktop()
-  const sidebarToggleLabel = t(sidebarCollapsed ? 'expandSidebar' : 'collapseSidebar')
-
-  return (
-    <div className="window-shell">
-      {showTitleBar && <TitleBar t={t} />}
-      <div className={`app${selectedId ? ' has-selection' : ''}${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
-        <aside className="sidebar">
-          <div className="brand">
-            <div className="brand-row">
-              <img className="brand-logo" src="/logo.png" alt="" width={28} height={28} />
-              <h1>Agent Archive</h1>
-            </div>
-            <ArchiveShortcuts
-              t={t}
-              enabled={isDesktop() && !scanning}
-              onInsights={() => setInsightView('open')}
-              onGuide={() => setGuide('manual')}
-            />
+  const settings = (
+    <div className="ws-preferences">
+      {updateFlow.hint && (
+        <div className="update-card" role="status" aria-live="polite">
+          <div className="update-card-text">
+            <span className="update-card-title">
+              <span className="update-dot" aria-hidden="true" />
+              {t('updateFound', { version: updateFlow.hint.version })}
+            </span>
+            <span className="update-card-versions">
+              {t('updateFromTo', { current: APP_VERSION, latest: updateFlow.hint.version })}
+            </span>
           </div>
+          <button
+            className="btn primary update-card-btn"
+            onClick={() => dispatchUpdate({ type: 'open-hint' })}
+            disabled={isUpdateBusy(updateFlow.dialog)}
+          >
+            {t('updateAction')}
+          </button>
+        </div>
+      )}
+
+      <button
+        className="settings-action"
+        onClick={() => void checkUpdates()}
+        disabled={!isDesktop() || isUpdateBusy(updateFlow.dialog)}
+        title={isDesktop() ? undefined : t('updateDesktopOnly')}
+      >
+        <SettingsIcon path="M4 11a8 8 0 0 1 14-5l2 3m0-6v6h-6M20 13a8 8 0 0 1-14 5l-2-3m0 6v-6h6" />
+        {t('checkUpdates')}
+      </button>
+      <button
+        className="settings-action"
+        onClick={() => void openMcpPanel()}
+        disabled={!isDesktop()}
+        title={isDesktop() ? undefined : t('mcpDesktopOnly')}
+      >
+        <SettingsIcon path="M8 11l5-5 5 5-5 5H8v-5zM8 16l-5 5M15 8l4-4m-1 7 4-4" />
+        {t('connectAgents')}
+      </button>
+      <button
+        type="button"
+        className="settings-action"
+        title={t('snapshotIntro')}
+        onClick={() => openSnapshots(false)}
+        disabled={!isDesktop()}
+      >
+        <SettingsIcon path="M3 4h18v5H3zM5 9v11h14V9m-9 4h4" />
+        {t('snapshots')}
+      </button>
+      <button type="button" className="settings-action" onClick={openAbout}>
+        <SettingsIcon path="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.3" />
+        {t('about')}
+      </button>
+    </div>
+  )
+  const showTitleBar = isWindowsDesktop()
+  const narrow = width < (page === 'history' ? 1160 : 920)
+  const folded = narrow ? !narrowExpanded : sidebarCollapsed
+  const sidebarToggleLabel = t(listHidden ? 'wsShowList' : 'wsHideList')
+  function openArchive(path = '', id?: string) {
+    setScope(null)
+    setQuery('')
+    setAgentFilter('all')
+    setArchiveProject(path)
+    setListHidden(false)
+    const match = id || orderedSessions.find((s) => s.cwd === path)?.id
+    if (match) selectSession(match)
+    go('history')
+  }
+  return (
+    <div className={`window-shell page-${page}${folded ? ' rail-folded' : ''}`}>
+      <Workspace
+        t={t}
+        theme={theme}
+        navigation={navigation}
+        go={go}
+        folders={folders}
+        sessions={workspaceSessions}
+        loadSession={ensureSession}
+        onChatFinish={() => void scanReal(false)}
+        handle={workspace}
+        exit={workspaceExit}
+        framed={showTitleBar}
+        resume={workspaceResume}
+        onDismissResume={() => setWorkspaceResume(null)}
+        onTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        onLanguage={toggleLanguage}
+        onSearch={showSearch}
+        onArchive={openArchive}
+        collapsed={folded}
+        onCollapse={() => {
+          setNarrowExpanded(folded)
+          setSidebarCollapsed(!folded)
+        }}
+        onGuide={() => setGuide('manual')}
+        settings={settings}
+        updateHint={updateFlow.hint ? t('updateFound', { version: updateFlow.hint.version }) : undefined}
+        renderReference={(session) => (
+          <ConversationView
+            prefix={`ref-${session.id}-`}
+            session={session}
+            jumpTo={null}
+            t={t}
+            locale={locale}
+            filters={viewerFilters}
+            onShowAll={() => setViewerFilters({ ...DEFAULT_VIEWER_FILTERS })}
+          />
+        )}
+      />
+      <div className={`app${selectedId ? ' has-selection' : ''}${listHidden ? ' sidebar-collapsed' : ''}`}>
+        <aside className="sidebar" hidden={page !== 'history'}>
+          <div className="archive-heading">
+            <strong>{t('wsHistory')}</strong>
+            <select
+              aria-label={t('wsHistoryFilter')}
+              value={archiveProject}
+              title={archiveProject || t('wsAllProjects')}
+              onChange={(e) => {
+                const path = e.target.value
+                setArchiveProject(path)
+                const first = orderedSessions.find(
+                  (s) =>
+                    (!path || path === s.cwd) &&
+                    (!scope || scope.matches.has(s.id)) &&
+                    (agentFilter === 'all' || s.agent === agentFilter),
+                )
+                if (first) selectSession(first.id)
+              }}
+            >
+              <option value="">{t('wsAllProjects')}</option>
+              {folders.map((folder) => (
+                <option key={folder} value={folder}>
+                  {folder}
+                </option>
+              ))}
+            </select>
+          </div>
+          {scope && (
+            <div className="archive-scope">
+              <button onClick={() => go('insights')} title={t('insReturn')}>
+                ← {t('wsFromInsights', { range: scope.range })}
+              </button>
+              <button aria-label={t('insClear')} onClick={() => setScope(null)}>
+                ×
+              </button>
+            </div>
+          )}
           <div className="search-box">
             <input
               ref={searchRef}
@@ -2109,7 +2338,11 @@ export default function App() {
                     <button
                       key={s.id}
                       className={`session-item ${s.id === selectedId ? 'active' : ''}`}
-                      onClick={() => selectSession(s.id)}
+                      onClick={() => {
+                        selectSession(s.id)
+                        const time = scope?.matches.get(s.id)
+                        if (time) setInsightTarget({ id: s.id, time })
+                      }}
                     >
                       <span className="title">{s.title}</span>
                       <span className="meta">
@@ -2126,113 +2359,31 @@ export default function App() {
             )}
             {filtered.length === 0 && !query.trim() && <p className="list-note">{t('noSessions')}</p>}
           </div>
-          <div className="sidebar-footer">
-            <div className="sidebar-meta">
-              <span className="version-label">v{APP_VERSION}</span>
-              <button
-                className="linklike update-link"
-                onClick={() => void checkUpdates()}
-                disabled={!isDesktop() || isUpdateBusy(updateFlow.dialog)}
-                title={isDesktop() ? undefined : t('updateDesktopOnly')}
-              >
-                {t('checkUpdates')}
-              </button>
-              <button
-                className="linklike"
-                onClick={() => void openMcpPanel()}
-                disabled={!isDesktop()}
-                title={isDesktop() ? undefined : t('mcpDesktopOnly')}
-              >
-                {t('connectAgents')}
-              </button>
-              <button
-                type="button"
-                className="linklike"
-                onClick={() => openSnapshots(false)}
-                disabled={!isDesktop()}
-                title={isDesktop() ? undefined : t('snapshotIntro')}
-              >
-                {t('snapshots')}
-              </button>
-              <button type="button" ref={aboutTriggerRef} className="linklike" onClick={openAbout}>
-                {t('about')}
-              </button>
-            </div>
-            {updateFlow.hint && (
-              <div className="update-card" role="status" aria-live="polite">
-                <div className="update-card-text">
-                  <span className="update-card-title">
-                    <span className="update-dot" aria-hidden="true" />
-                    {t('updateFound', { version: updateFlow.hint.version })}
-                  </span>
-                  <span className="update-card-versions">
-                    {t('updateFromTo', { current: APP_VERSION, latest: updateFlow.hint.version })}
-                  </span>
-                </div>
-                <button
-                  className="btn primary update-card-btn"
-                  onClick={() => dispatchUpdate({ type: 'open-hint' })}
-                  disabled={isUpdateBusy(updateFlow.dialog)}
-                >
-                  {t('updateAction')}
-                </button>
-              </div>
-            )}
-          </div>
         </aside>
 
-        <main className={`main${terminal ? ' has-terminal' : ''}${terminal?.maximized ? ' terminal-maximized' : ''}`}>
+        <main
+          hidden={page !== 'history'}
+          className={`main${terminal ? ' has-terminal' : ''}${terminal?.maximized ? ' terminal-maximized' : ''}`}
+        >
           <div className="toolbar">
             <button
               type="button"
               className="btn sidebar-toggle"
               aria-label={sidebarToggleLabel}
-              aria-expanded={!sidebarCollapsed}
+              aria-expanded={!listHidden}
               title={sidebarToggleLabel}
-              onClick={() => setSidebarCollapsed((current) => !current)}
+              onClick={() => setListHidden((v) => !v)}
             >
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.2" />
                 <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.2" />
               </svg>
             </button>
-            {insightView === 'reading' && (
-              <button className="btn" onClick={() => setInsightView('open')}>
-                ← {t('insList')}
-              </button>
-            )}
-            <h2 title={selectedSummary ? selectedSummary.title : 'Agent Archive'}>
-              {selectedSummary ? selectedSummary.title : 'Agent Archive'}
-            </h2>
+            <button className="btn archive-back" onClick={() => setSelectedId(null)}>
+              ← {t('wsHistory')}
+            </button>
+            <h2 title={selectedSummary?.title}>{selectedSummary?.title || t('wsHistory')}</h2>
             <div className="toolbar-actions">
-              <button
-                type="button"
-                className={`chip viewer-toggle ${viewerFilters.hideTools ? 'active' : ''}`}
-                aria-pressed={viewerFilters.hideTools}
-                title={t('conversationOnlyHint')}
-                onClick={() => setViewerFilters((current) => ({ ...current, hideTools: !current.hideTools }))}
-              >
-                {t('conversationOnly')}
-              </button>
-              <button
-                type="button"
-                className={`chip viewer-toggle ${viewerFilters.hideThinking ? 'active' : ''}`}
-                aria-pressed={viewerFilters.hideThinking}
-                title={t('hideThinkingHint')}
-                onClick={() => setViewerFilters((current) => ({ ...current, hideThinking: !current.hideThinking }))}
-              >
-                {t('hideThinking')}
-              </button>
-              <label className="tool-check">
-                <input type="checkbox" checked={includeTools} onChange={(e) => setIncludeTools(e.target.checked)} />
-                {t('includeTools')}
-              </label>
-              <button className="btn" onClick={toggleLanguage} aria-label={t('languageAria')}>
-                {t('languageButton')}
-              </button>
-              <button className="btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
-                {theme === 'dark' ? t('themeLight') : t('themeDark')}
-              </button>
               <button
                 className="btn"
                 onClick={() => void scanReal(true)}
@@ -2242,19 +2393,119 @@ export default function App() {
                 {detectedAgents === null ? t('scan') : t('rescan')}
               </button>
               <button
-                className="btn"
-                onClick={() => void exportAll()}
-                disabled={orderedSessions.length === 0 || exportBusy}
-              >
-                {t('exportAll')}
-              </button>
-              <button
                 className="btn primary"
                 onClick={() => selectedSummary && void exportOne(selectedSummary)}
                 disabled={!selectedSummary || exportBusy}
               >
                 {t('exportOne')}
               </button>
+              <details
+                className="archive-more"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.stopPropagation()
+                    e.currentTarget.open = false
+                    e.currentTarget.querySelector('summary')?.focus()
+                  }
+                }}
+              >
+                <summary aria-label={t('wsOptions')} title={t('wsOptions')}>
+                  •••
+                </summary>
+                <div
+                  className="archive-options"
+                  onClick={(e) => {
+                    if ((e.target as Element).closest('button:not(.viewer-toggle)'))
+                      e.currentTarget.closest('details')!.open = false
+                  }}
+                >
+                  <button
+                    type="button"
+                    className={`chip viewer-toggle ${viewerFilters.hideTools ? 'active' : ''}`}
+                    aria-pressed={viewerFilters.hideTools}
+                    title={t('conversationOnlyHint')}
+                    onClick={() => setViewerFilters((current) => ({ ...current, hideTools: !current.hideTools }))}
+                  >
+                    {t('conversationOnly')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`chip viewer-toggle ${viewerFilters.hideThinking ? 'active' : ''}`}
+                    aria-pressed={viewerFilters.hideThinking}
+                    title={t('hideThinkingHint')}
+                    onClick={() => setViewerFilters((current) => ({ ...current, hideThinking: !current.hideThinking }))}
+                  >
+                    {t('hideThinking')}
+                  </button>
+                  <label className="tool-check">
+                    <input type="checkbox" checked={includeTools} onChange={(e) => setIncludeTools(e.target.checked)} />
+                    {t('includeTools')}
+                  </label>
+                  <button
+                    className="btn"
+                    onClick={() => void exportAll()}
+                    disabled={orderedSessions.length === 0 || exportBusy}
+                  >
+                    {t('exportAll')}
+                  </button>
+                  {isDesktop() && selectedSourceKey && (
+                    <div className="snapshot-actions">
+                      {selectedSnapshotOnly ? (
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={snapshotBusy}
+                          onClick={() => void deleteSelectedSnapshot()}
+                        >
+                          {t('snapshotDelete')}
+                        </button>
+                      ) : selectedHasSnapshot ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={snapshotBusy}
+                            onClick={() => void snapshotSelected()}
+                          >
+                            {t('snapshotUpdate')}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={snapshotBusy}
+                            onClick={() => void deleteSelectedSnapshot()}
+                          >
+                            {t('snapshotDelete')}
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={snapshotBusy}
+                          onClick={() => void snapshotSelected()}
+                        >
+                          {t('snapshotKeep')}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {selectedResume && (
+                    <>
+                      {' '}
+                      <button className="btn" onClick={() => void continueSelectedInApp()}>
+                        {t('terminalResume')}
+                      </button>
+                      <button className="btn" onClick={() => void resumeSelected()}>
+                        {t('resumeTerminal')}
+                      </button>
+                      <button className="btn" onClick={() => void copyResumeSelected()}>
+                        {t('resumeCopy')}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </details>
             </div>
           </div>
 
@@ -2390,62 +2641,7 @@ export default function App() {
                       <span className="badge snapshot-badge">{t('snapshotKept')}</span>
                     )}
                   </div>
-                  {isDesktop() && selectedSourceKey && (
-                    <div className="snapshot-actions">
-                      {selectedSnapshotOnly ? (
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={snapshotBusy}
-                          onClick={() => void deleteSelectedSnapshot()}
-                        >
-                          {t('snapshotDelete')}
-                        </button>
-                      ) : selectedHasSnapshot ? (
-                        <>
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={snapshotBusy}
-                            onClick={() => void snapshotSelected()}
-                          >
-                            {t('snapshotUpdate')}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={snapshotBusy}
-                            onClick={() => void deleteSelectedSnapshot()}
-                          >
-                            {t('snapshotDelete')}
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={snapshotBusy}
-                          onClick={() => void snapshotSelected()}
-                        >
-                          {t('snapshotKeep')}
-                        </button>
-                      )}
-                    </div>
-                  )}
                   {selectedSnapshotOnly && <p className="snapshot-only-hint">{t('snapshotOnlyHint')}</p>}
-                  {selectedResume && (
-                    <div className="resume-actions">
-                      <button className="btn primary" onClick={() => void continueSelectedInApp()}>
-                        {t('terminalResume')}
-                      </button>
-                      <button className="btn" onClick={() => void resumeSelected()}>
-                        {t('resumeTerminal')}
-                      </button>
-                      <button className="btn" onClick={() => void copyResumeSelected()}>
-                        {t('resumeCopy')}
-                      </button>
-                    </div>
-                  )}
                 </div>
                 {loadError && loadingId !== selectedSummary.id && (
                   <div className="notice error">{t('loadFailed', { error: loadError })}</div>
@@ -2465,6 +2661,42 @@ export default function App() {
               </div>
             )}
           </div>
+          {selectedSummary && (selectedSession || selectedResume) && (
+            <div className="resume-actions">
+              <span>{t('wsReadOnly')}</span>
+              {selectedSession && (
+                <button
+                  className="btn compare-action"
+                  onClick={() => {
+                    workspace.current?.compare(selectedSession, selectedResume)
+                  }}
+                >
+                  {t('wsCompare')}
+                </button>
+              )}
+
+              {selectedResume && (
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    if (workspace.current?.switchSession(selectedResume)) {
+                      go('workspace')
+                      return
+                    }
+                    setWorkspaceResume({
+                      agent: selectedSummary.agent,
+                      title: selectedSummary.title,
+                      spec: selectedResume,
+                      history: selectedSession?.messages,
+                    })
+                    go('workspace')
+                  }}
+                >
+                  {t('wsResume')}
+                </button>
+              )}
+            </div>
+          )}
           {terminal && (
             <Suspense
               fallback={
@@ -2474,6 +2706,7 @@ export default function App() {
               }
             >
               <TerminalPanel
+                visible={page === 'history'}
                 t={t}
                 session={terminal}
                 theme={theme}
@@ -2622,16 +2855,16 @@ export default function App() {
           <AboutDialog t={t} starDismissed={aboutStarDismissed} onDismissStar={dismissAboutStar} onClose={closeAbout} />
         )}
 
-        {insightView && (
-          <Suspense fallback={null}>
+        {navigation.insights && (
+          <Suspense fallback={page === 'insights' ? <p className="list-note">{t('rwLoading')}</p> : null}>
             <Insights
-              open={insightView === 'open'}
-              onSession={(id, time) => {
-                selectSession(id)
-                setInsightTarget({ id, time })
-                setQuery('')
-                setAgentFilter('all')
-                setInsightView('reading')
+              open={page === 'insights'}
+              onSessions={(matches, range, id) => {
+                const target = id ?? matches.keys().next().value
+                if (!target) return
+                openArchive('', target)
+                setScope({ matches, range })
+                setInsightTarget({ id: target, time: matches.get(target)! })
                 setTerminal((current) =>
                   current?.maximized ? { ...current, maximized: false, minimized: true } : current,
                 )
@@ -2640,7 +2873,7 @@ export default function App() {
               issues={sourceDiagnostics?.issues.length ?? 0}
               t={t}
               locale={locale}
-              onClose={() => setInsightView(null)}
+              onClose={() => go('closeInsights')}
             />
           </Suspense>
         )}

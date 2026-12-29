@@ -61,7 +61,7 @@ brew install --cask opbr/tap/agent-archive
 
 Linux and direct downloads are listed on the [download page](/download).
 
-After launching the desktop app, open **Connect agents** in the sidebar and use
+After launching the desktop app, open **Settings → Connect agents** in the lower left and use
 **Connect** for your client. See [MCP and resume](/guide/mcp) for config paths
 and the MCP tool list.
 

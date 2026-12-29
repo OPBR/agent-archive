@@ -57,7 +57,7 @@ brew install --cask opbr/tap/agent-archive
 
 Linux 和直接下载见[下载页](/zh/download)。
 
-启动桌面应用后，在侧栏打开「连接 Agent」，对检测到的客户端点击「一键连接」。
+启动桌面应用后，在左下角打开「设置 → 连接 Agent」，对检测到的客户端点击「一键连接」。
 客户端配置路径和 MCP 工具列表见 [MCP 与 resume](/zh/guide/mcp)。
 
 ## 辅助脚本

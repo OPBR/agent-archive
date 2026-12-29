@@ -345,7 +345,7 @@ export default function Rewind({ summaries, issues, t, locale, onClose }: Props)
     >
       <div className="rail">
         <div className="rw-line rw-brand">
-          ✦ Agent Archive
+          <img src="/logo.png" alt="" width={22} height={22} /> Agent Archive
           {card && data && (
             <select
               value={year}

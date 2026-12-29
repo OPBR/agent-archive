@@ -122,6 +122,7 @@ export function readLogFile(path: string, allowSnapshot = false): Promise<string
 }
 
 export interface TerminalLaunchRequest {
+  shell?: string
   tool: string
   args: string[]
   cwd: string

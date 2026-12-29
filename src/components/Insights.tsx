@@ -24,7 +24,7 @@ type Props = {
   t: TFunc
   locale: string
   onClose: () => void
-  onSession: (id: string, time: number) => void
+  onSessions: (matches: Map<string, number>, range: string, id?: string) => void
 }
 const pageSize = 6
 const icons = [
@@ -51,13 +51,7 @@ function Banner({ year, t, open }: { year: number; t: TFunc; open: () => void })
 }
 export default function Insights(props: Props) {
   const { open, summaries, t, onClose } = props
-  const ref = useRef<HTMLDialogElement>(null)
   const [source, setSource] = useState<{ sessions: SessionSummary[]; data: ActivityIndex | null }>()
-  useEffect(() => {
-    const el = ref.current!
-    if (open) el.showModal()
-    return () => el.close()
-  }, [open])
   useEffect(() => {
     if (!open || (source?.sessions === summaries && (!source.data || source.data.today === dayNumber(new Date()))))
       return
@@ -76,14 +70,7 @@ export default function Insights(props: Props) {
     }
   }, [open, summaries, source])
   return (
-    <dialog
-      ref={ref}
-      className="insights"
-      aria-label={t('insTitle')}
-      onCancel={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
+    <section hidden={!open} className="insights" aria-label={t('insTitle')}>
       {source?.data ? (
         <Dashboard {...props} data={source.data} />
       ) : (
@@ -92,7 +79,7 @@ export default function Insights(props: Props) {
           <button onClick={onClose}>{t('close')}</button>
         </div>
       )}
-    </dialog>
+    </section>
   )
 }
 
@@ -107,22 +94,29 @@ function rank(
   color: string,
   selected: boolean,
   action: () => void,
+  openLabel: string,
+  open: () => void,
 ) {
   return (
-    <button key={key} className="ins-rank" title={key} aria-pressed={selected} onClick={action}>
-      <span>
-        <i style={{ background: color }} />
-        {name}
-      </span>
-      <span>
-        <i style={{ background: color, width: n + '%' }} />
-      </span>
-      <b>{value}</b>
-    </button>
+    <div key={key} className="ins-rank-row">
+      <button className="ins-rank" title={key} aria-pressed={selected} onClick={action}>
+        <span>
+          <i style={{ background: color }} />
+          {name}
+        </span>
+        <span>
+          <i style={{ background: color, width: n + '%' }} />
+        </span>
+        <b>{value}</b>
+      </button>
+      <button aria-label={openLabel} title={openLabel} onClick={open}>
+        →
+      </button>
+    </div>
   )
 }
 
-function Dashboard({ summaries, issues, t, locale, onClose, onSession, data }: Props & { data: ActivityIndex }) {
+function Dashboard({ summaries, issues, t, locale, onSessions, data }: Props & { data: ActivityIndex }) {
   const [period, setPeriod] = useState<Period>('insMonth')
   const [custom, setCustom] = useState<Interval>({ from: data.today - 29, to: data.today })
   const [invalid, setInvalid] = useState(false)
@@ -130,12 +124,11 @@ function Dashboard({ summaries, issues, t, locale, onClose, onSession, data }: P
   const [project, setProject] = useState<string>()
   const [metric, setMetric] = useState<'sessions' | 'messages'>('messages')
   const [history, setHistory] = useState(false)
-  const [point, setPoint] = useState<Interval>()
   const [page, setPage] = useState(0)
   const [annual, setAnnual] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const active = useMemo(() => periodWindow(period, data, custom), [period, data, custom])
-  const current = point ?? active
+  const current = active
   const stats = useMemo(() => summarize(data, current, agent, project), [data, current, agent, project])
   const { results, bins, agents, projects } = stats
   const number = (n: number) => n.toLocaleString(locale)
@@ -145,7 +138,6 @@ function Dashboard({ summaries, issues, t, locale, onClose, onSession, data }: P
   const total = agents.reduce((n, a) => n + a[1], 0)
   const ticks = Math.min(5, bins.length)
   function reset() {
-    setPoint(undefined)
     setPage(0)
     setInvalid(false)
   }
@@ -154,10 +146,23 @@ function Dashboard({ summaries, issues, t, locale, onClose, onSession, data }: P
     setAgent(undefined)
     setProject(undefined)
   }
-  function showHistory(bin?: Interval) {
+  function browse(interval: Interval, id?: string, selectedAgent = agent, selectedProject = project) {
+    const rows =
+      interval === current && selectedAgent === agent && selectedProject === project
+        ? results
+        : summarize(data, interval, selectedAgent, selectedProject).results
+    const caption = [
+      label(interval),
+      selectedAgent && AGENTS[selectedAgent].label,
+      selectedProject && projectFromCwd(selectedProject),
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    onSessions(new Map(rows.map(({ summary, last }) => [summary.id, last])), caption, id)
+  }
+  function showHistory() {
     setHistory(true)
     reset()
-    setPoint(bin)
   }
   function overview() {
     setHistory(false)
@@ -172,9 +177,8 @@ function Dashboard({ summaries, issues, t, locale, onClose, onSession, data }: P
     <>
       <header className="ins-between">
         <div className="ins-row">
-          <strong>Agent Archive</strong>
           <button aria-pressed={!history} onClick={overview}>
-            {t('insTitle')}
+            {t('insOverview')}
           </button>
           <button aria-pressed={history} onClick={() => showHistory()}>
             {t('insHistory')}
@@ -186,9 +190,6 @@ function Dashboard({ summaries, issues, t, locale, onClose, onSession, data }: P
               {t('rwTitle')} ↗
             </button>
           )}
-          <button aria-label={t('close')} onClick={onClose}>
-            ×
-          </button>
         </div>
       </header>
       <section className="ins-page">
@@ -246,7 +247,7 @@ function Dashboard({ summaries, issues, t, locale, onClose, onSession, data }: P
             {invalid && <small role="alert">{t('insInvalid')}</small>}
           </form>
         )}
-        {(agent || project || point) && (
+        {(agent || project) && (
           <div className="ins-row ins-chips">
             {agent && (
               <button
@@ -269,7 +270,6 @@ function Dashboard({ summaries, issues, t, locale, onClose, onSession, data }: P
                 {projectFromCwd(project)} ×
               </button>
             )}
-            {point && <button onClick={reset}>{label(point)} ×</button>}
             <button onClick={clear}>{t('insClear')}</button>
           </div>
         )}
@@ -285,7 +285,7 @@ function Dashboard({ summaries, issues, t, locale, onClose, onSession, data }: P
             </div>
             <div className="ins-panel">
               {results.slice(idx * pageSize, (idx + 1) * pageSize).map(({ summary: s, last, count }) => (
-                <button className="ins-item" key={s.id} onClick={() => onSession(s.id, last)}>
+                <button className="ins-item" key={s.id} onClick={() => browse(current, s.id)}>
                   <span>
                     <b>{s.title}</b>
                     <small>
@@ -370,7 +370,7 @@ function Dashboard({ summaries, issues, t, locale, onClose, onSession, data }: P
                           disabled={!b.sessions}
                           aria-label={hint}
                           title={hint}
-                          onClick={() => showHistory({ from: b.from, to: b.to })}
+                          onClick={() => browse(b)}
                         >
                           <i style={{ height: (100 * b[metric]) / max + '%' }} />
                         </button>
@@ -393,7 +393,7 @@ function Dashboard({ summaries, issues, t, locale, onClose, onSession, data }: P
                   </div>
                   <div className="ins-between">
                     <small>{t('insHint')}</small>
-                    <button className="ins-link" onClick={() => showHistory()}>
+                    <button className="ins-link" onClick={() => browse(current)}>
                       {t('insView', { n: results.length })} →
                     </button>
                   </div>
@@ -413,6 +413,8 @@ function Dashboard({ summaries, issues, t, locale, onClose, onSession, data }: P
                         AGENTS[id].color,
                         id === agent,
                         () => setAgent(id === agent ? undefined : id),
+                        t('wsGoProject', { name: AGENTS[id].label }),
+                        () => browse(current, undefined, id),
                       ),
                     )}
                   </div>
@@ -422,19 +424,19 @@ function Dashboard({ summaries, issues, t, locale, onClose, onSession, data }: P
                       <small>{t('rwSessions')}</small>
                     </div>
                     {!projects.length && <p>{t('rwUnknown')}</p>}
-                    {projects
-                      .slice(0, expanded ? undefined : 5)
-                      .map(([path, n]) =>
-                        rank(
-                          path,
-                          projectFromCwd(path),
-                          (100 * n) / projects[0][1],
-                          number(n),
-                          '#9988d5',
-                          path === project,
-                          () => setProject(path === project ? undefined : path),
-                        ),
-                      )}
+                    {projects.slice(0, expanded ? undefined : 5).map(([path, n]) =>
+                      rank(
+                        path,
+                        projectFromCwd(path),
+                        (100 * n) / projects[0][1],
+                        number(n),
+                        'var(--ins-bar)',
+                        path === project,
+                        () => setProject(path === project ? undefined : path),
+                        t('wsGoProject', { name: projectFromCwd(path) }),
+                        () => browse(current, undefined, agent, path),
+                      ),
+                    )}
                     {projects.length > 5 && (
                       <button className="ins-link" onClick={() => setExpanded(!expanded)}>
                         {t(expanded ? 'insLess' : 'insMore')}

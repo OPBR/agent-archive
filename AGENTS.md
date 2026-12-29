@@ -93,6 +93,10 @@ Rust: `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`,
 
 ## Change discipline
 
+- Before starting a major feature, check the working tree and create a
+  descriptive branch from `main` (for example, `feat/agent-workspace`).
+  Reuse the matching branch when continuing that feature. Keep unrelated
+  work separate and preserve existing local changes. See CONTRIBUTING.md.
 - Match the surrounding style. TypeScript: no semicolons, single quotes,
   120 columns.
 - Keep the Rust layer thin; do not move parsing into Rust.

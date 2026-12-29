@@ -28,9 +28,8 @@ can be installed from inside the app.
 
 1. The desktop app requests `latest.json` over HTTPS once after launch, or
    whenever you choose **Check for updates**.
-2. The app compares the published version with your current version. The
-   sidebar always shows the current version. If a newer version exists, the
-   sidebar shows a **new version** card with the current and latest versions;
+2. The app compares the published version with your current version. A dot appears on
+   **Settings** when an update is available. Open **Settings** to compare versions and
    choose **Update** to open the update dialog. The dialog shows the current
    version, latest version, release date and release notes. Release notes come
    from the manifest's per-version release notes and are shown in the app's
@@ -112,7 +111,7 @@ Check your network, proxy or firewall. The Cloudflare mirror (first choice in
 later builds) and GitHub Releases must be reachable over HTTPS. A timeout on
 the first endpoint may not fall back automatically; use the manual download
 links on the [download page](/download) if the check keeps failing. A failed
-launch check is silent by design; use **Check for updates** in the sidebar to
+launch check is silent by design; use **Settings → Check for updates** to
 see the error.
 
 ### The install fails

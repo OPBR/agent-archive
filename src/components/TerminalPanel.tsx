@@ -12,6 +12,7 @@ import { AGENTS } from '../lib/types'
 import { AgentIcon } from './AgentIcon'
 
 interface TerminalPanelProps {
+  visible?: boolean
   t: TFunc
   session: TerminalSessionState
   theme: 'light' | 'dark'
@@ -46,48 +47,50 @@ function initialTerminalFontSize(): number {
 
 const LIGHT_THEME = {
   background: '#ffffff',
-  foreground: '#1f2937',
-  cursor: '#1f2937',
-  selectionBackground: '#bfdbfe',
-  black: '#1f2937',
+  foreground: '#303135',
+  cursor: '#303135',
+  selectionBackground: '#dededa',
+  black: '#303135',
   red: '#b91c1c',
   green: '#047857',
   yellow: '#a16207',
   blue: '#1d4ed8',
   magenta: '#7e22ce',
   cyan: '#0e7490',
-  white: '#e5e7eb',
+  white: '#e2e2e0',
 }
 
 const DARK_THEME = {
-  background: '#0b0f14',
-  foreground: '#e5e7eb',
-  cursor: '#e5e7eb',
-  selectionBackground: '#334155',
-  black: '#0b0f14',
+  background: '#1a1b1d',
+  foreground: '#e2e2e0',
+  cursor: '#e2e2e0',
+  selectionBackground: '#45464b',
+  black: '#1a1b1d',
   red: '#f87171',
   green: '#34d399',
   yellow: '#fbbf24',
   blue: '#60a5fa',
   magenta: '#c084fc',
   cyan: '#22d3ee',
-  white: '#e5e7eb',
+  white: '#e2e2e0',
 }
 
-export function TerminalPanel({
-  t,
-  session,
-  theme,
-  height,
-  onHeightChange,
-  onMinimize,
-  onMaximize,
-  onStop,
-  onRestart,
-  onClose,
-  onCopyCommand,
-  onOpenExternal,
-}: TerminalPanelProps) {
+interface WorkspaceTerminalProps {
+  embedded: true
+  active: boolean
+  theme: TerminalPanelProps['theme']
+  session: { id: string | null; agent: TerminalSessionState['agent'] | null }
+  t: TFunc
+}
+
+export function TerminalPanel(props: TerminalPanelProps | WorkspaceTerminalProps) {
+  const { session, theme, t } = props
+  const embedded = 'embedded' in props
+  const active = embedded ? props.active : props.visible !== false && !props.session.minimized
+  const activeRef = useRef(active)
+  useEffect(() => {
+    activeRef.current = active
+  }, [active])
   const containerRef = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
@@ -209,6 +212,7 @@ export function TerminalPanel({
     terminal.attachCustomKeyEventHandler((event) => {
       if (event.type !== 'keydown') return true
       const key = event.key.toLowerCase()
+      if (embedded && event.altKey && event.code === 'KeyT') return false
       if (
         event.altKey &&
         !event.ctrlKey &&
@@ -271,7 +275,7 @@ export function TerminalPanel({
       if (pending.length > 0) terminal.write(new Uint8Array(pending))
       attached = true
       for (const chunk of queued.splice(0)) terminal.write(chunk)
-      terminal.focus()
+      if (activeRef.current) terminal.focus()
     })()
 
     return () => {
@@ -294,7 +298,7 @@ export function TerminalPanel({
       fitRef.current = null
       fitAndResizeRef.current = null
     }
-  }, [terminalId, session.agent, zoomBy, resetFontSize])
+  }, [terminalId, session.agent, zoomBy, resetFontSize, embedded])
 
   useEffect(() => {
     themeRef.current = theme
@@ -312,16 +316,26 @@ export function TerminalPanel({
   }, [theme, fontSize])
 
   useEffect(() => {
-    if (session.minimized || !terminalId) return
+    if (!active || !terminalId) return
     const frame = requestAnimationFrame(() => {
       fitAndResizeRef.current?.(true)
       terminalRef.current?.focus()
     })
     return () => cancelAnimationFrame(frame)
-  }, [session.minimized, terminalId])
+  }, [active, terminalId])
 
+  if (embedded)
+    return (
+      <div className="terminal-body">
+        <div ref={containerRef} className="terminal-xterm" />
+        {!terminalId && <p className="terminal-starting">{t('terminalStarting')}</p>}
+      </div>
+    )
+
+  const { height, onHeightChange, onMinimize, onMaximize, onStop, onRestart, onClose, onCopyCommand, onOpenExternal } =
+    props
   const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (session.minimized || session.maximized) return
+    if (props.session.minimized || props.session.maximized) return
     dragCleanupRef.current?.()
     event.preventDefault()
     draggingRef.current = true
@@ -354,23 +368,23 @@ export function TerminalPanel({
   }
 
   const statusKey =
-    session.status === 'running'
+    props.session.status === 'running'
       ? 'terminalStatusRunning'
-      : session.status === 'exited'
+      : props.session.status === 'exited'
         ? 'terminalStatusExited'
-        : session.status === 'error'
+        : props.session.status === 'error'
           ? 'terminalStatusError'
           : 'terminalStatusStarting'
 
-  const showError = session.status === 'error' && !terminalId
+  const showError = props.session.status === 'error' && !terminalId
 
   return (
     <section
-      className={`terminal-panel${session.minimized ? ' minimized' : ''}${session.maximized ? ' maximized' : ''}`}
+      className={`terminal-panel${props.session.minimized ? ' minimized' : ''}${props.session.maximized ? ' maximized' : ''}`}
       aria-label={t('terminalTitle')}
-      style={!session.minimized && !session.maximized ? { height } : undefined}
+      style={!props.session.minimized && !props.session.maximized ? { height } : undefined}
     >
-      {!session.minimized && !session.maximized && (
+      {!props.session.minimized && !props.session.maximized && (
         <div
           className="terminal-resize-handle"
           role="separator"
@@ -382,22 +396,22 @@ export function TerminalPanel({
       <div className="terminal-header">
         <div className="terminal-heading">
           <span className="badge agent-badge">
-            <AgentIcon agent={session.agent} size={13} />
-            {AGENTS[session.agent].short}
+            <AgentIcon agent={props.session.agent} size={13} />
+            {AGENTS[props.session.agent].short}
           </span>
-          <strong title={session.title}>{session.title}</strong>
-          <span className={`terminal-status ${session.status}`}>{t(statusKey)}</span>
-          <span className="terminal-cwd" title={session.spec.cwd}>
-            {session.spec.cwd}
+          <strong title={props.session.title}>{props.session.title}</strong>
+          <span className={`terminal-status ${props.session.status}`}>{t(statusKey)}</span>
+          <span className="terminal-cwd" title={props.session.spec.cwd}>
+            {props.session.spec.cwd}
           </span>
         </div>
         <div className="terminal-actions">
-          {session.status === 'running' && (
+          {props.session.status === 'running' && (
             <button type="button" className="terminal-action" onClick={onStop}>
               {t('terminalStop')}
             </button>
           )}
-          {(session.status === 'exited' || session.status === 'error') && (
+          {(props.session.status === 'exited' || props.session.status === 'error') && (
             <button type="button" className="terminal-action" onClick={onRestart}>
               {t('terminalRestart')}
             </button>
@@ -409,11 +423,11 @@ export function TerminalPanel({
             {t('terminalOpenExternal')}
           </button>
           <button type="button" className="terminal-action" onClick={onMinimize}>
-            {session.minimized ? t('terminalRestore') : t('terminalMinimize')}
+            {props.session.minimized ? t('terminalRestore') : t('terminalMinimize')}
           </button>
-          {!session.minimized && (
+          {!props.session.minimized && (
             <button type="button" className="terminal-action" onClick={onMaximize}>
-              {session.maximized ? t('terminalRestore') : t('terminalMaximize')}
+              {props.session.maximized ? t('terminalRestore') : t('terminalMaximize')}
             </button>
           )}
           <button type="button" className="terminal-action terminal-close" onClick={onClose}>
@@ -424,7 +438,7 @@ export function TerminalPanel({
 
       {showError ? (
         <div className="terminal-error" role="alert">
-          <p>{t('terminalLaunchFailed', { error: session.error ?? '' })}</p>
+          <p>{t('terminalLaunchFailed', { error: props.session.error ?? '' })}</p>
           <div className="terminal-error-actions">
             <button type="button" className="btn primary" onClick={onOpenExternal}>
               {t('terminalOpenExternal')}
@@ -435,7 +449,7 @@ export function TerminalPanel({
           </div>
         </div>
       ) : (
-        <div className={`terminal-body${session.minimized ? ' terminal-hidden' : ''}`}>
+        <div className={`terminal-body${props.session.minimized ? ' terminal-hidden' : ''}`}>
           <div ref={containerRef} className="terminal-xterm" />
           {!terminalId && <p className="terminal-starting">{t('terminalStarting')}</p>}
         </div>

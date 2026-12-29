@@ -127,32 +127,32 @@ that empty state. The scan status notice at the top of the session area has a
 close button; dismissing it hides the current scan status until the next scan
 starts.
 
-## Local snapshots
+## Session backups
 
-Local snapshots keep a complete copy of selected sessions inside the app's data
+Session backups keep a complete copy of selected sessions inside the app's data
 directory so they stay available after an agent cleans up its source logs.
 Source logs remain read-only.
 
-- **Manual:** keep, update or delete a copy for the selected session, or use
-  **Save all sessions** in the Local snapshots dialog.
+- **Manual:** open **•••** in the history viewer to back up a session, update its backup or delete it.
+  To back up existing history, open **Settings → Session backups** in the lower left and choose **Back up all sessions**.
 - **Automatic (off by default):** when enabled, sessions created or updated
   after enabling are copied during scan. Existing history is only copied when
-  you choose Save all.
-- **Limit:** automatic snapshots pause at the configured limit (default 2 GB;
+  you choose **Back up all sessions**.
+- **Limit:** automatic backups pause at the configured limit (default 2 GB;
   choose 512 MB–10 GB or No limit). Manual saves may exceed it after
-  confirmation. The dialog shows snapshot count, source text size and actual
+  confirmation. The dialog shows backup count, source text size and actual
   stored size; files over 50 MB or with no conversation are not included.
-- **Snapshot-only sessions:** when a source log disappears, its snapshot source
+- **Backup-only sessions:** when a source log disappears, its backup source
   stays in the timeline and search. Terminal resume is disabled because the
   source is gone; viewing, searching and Markdown export still work. When a
   DSH session moves to a newer generation or Grok Build switches transcript
-  files, an old snapshot is hidden while the new live source exists.
-- **Storage:** snapshots live in `snapshots.db` next to the cache in the app
+  files, an old backup is hidden while the new live source exists.
+- **Storage:** backups live in `snapshots.db` next to the cache in the app
   data directory. They are unencrypted local copies of your logs and can be
   deleted individually or all at once. They are never uploaded. Source size
   counts only saved session text, not full SQLite databases or files with no
-  conversation. The CLI and local MCP server also read snapshot-only sessions;
-  creating snapshots stays in the desktop app.
+  conversation. The CLI and local MCP server also read backup-only sessions;
+  creating backups stays in the desktop app.
 
 ## Source files
 
@@ -161,7 +161,7 @@ The summary separates keepable log files, files that were not included and
 physical SQLite database files. Files that were not included are shown first
 with their path, size and a plain-language reason: **No conversation found**,
 **Over 50 MB**, **Could not read** or **Parse failed**. Database entries show
-their path, session count and physical size; snapshots keep each session's
+their path, session count and physical size; backups keep each session's
 content, not the whole database file. Indexed file sources are grouped by agent
 and collapsed by default. Copying a path uses only the local clipboard; no
 conversation text is shown, and paths and file metadata are never uploaded.
@@ -177,13 +177,13 @@ running, or opened in a system terminal as a fallback.
 The panel launches only allow-listed agent resume commands; it is not a general
 shell. Enter a running agent to keep using the terminal, and close the panel
 with confirmation if the agent is still running. Terminal output is shown
-in memory only and is not stored in the cache, snapshots or exports. The
+in memory only and is not stored in the cache, backups or exports. The
 terminal font defaults to 14px; `Ctrl/Cmd` with `+`, `-`, or `0` adjusts or
 resets it. Chinese, Japanese and Korean IME preedit/candidate placement follows
 the visible input caret in Ink-style TUIs. Text paste uses bracketed paste;
 when the clipboard contains an image, the panel shows a local thumbnail
 preview and sends the agent's image-paste shortcut (for Claude Code on Windows,
-`Alt+V` is also supported). For snapshot-only sessions, terminal resume remains
+`Alt+V` is also supported). For backup-only sessions, terminal resume remains
 disabled because the source log is gone.
 
 ## In-app updates (v0.1.1+)
@@ -192,9 +192,8 @@ Starting with v0.1.1, the desktop app can check for a newer version. v0.1.1
 reads its manifest from GitHub Releases; builds after it use a Cloudflare mirror
 first and GitHub as fallback. v0.2.0 and later check the
 manifest once, silently, at every launch and keep the manual **Check for
-updates** action. The sidebar always shows the current version; when a newer
-version exists, it shows a card with the current and latest versions and an
-**Update** button. The dialog shows both versions, version-specific release
+updates** action. A dot on **Settings** indicates an available update. Open
+**Settings** to see both versions and the **Update** button. The dialog shows both versions, version-specific release
 notes in the active UI language and progress, and installing still requires
 **Download and install**. Update
 packages are signed and verified before installation. The app does not poll

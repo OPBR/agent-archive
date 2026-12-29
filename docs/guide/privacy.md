@@ -48,20 +48,20 @@ databases are opened read-only.
 
 Deleting the database is safe. It is rebuilt on the next scan.
 
-### Local snapshots
+### Session backups
 
-If you choose to keep local snapshots, complete session text (and an optional
+If you choose to keep session backups, complete session text (and an optional
 sidebar metadata file for agents that use one) is stored in a second SQLite
 database, `snapshots.db`, next to `agent-archive.db` in the same app data
-directory. Snapshots survive cache rebuilds and are not removed when you delete
+directory. Backups survive cache rebuilds and are not removed when you delete
 the cache.
 
-Snapshots are unencrypted copies of your logs and can contain the same API
-keys, private code, customer names or personal paths as the source. Delete
-individual snapshots or all snapshots from the Local snapshots dialog; clearing
-all of them compacts the database. They are never uploaded, and deleting or
-changing a snapshot never touches the source logs. The CLI and local MCP server
-read the same local `snapshots.db` for snapshot-only sessions.
+Backups are unencrypted copies of your logs and can contain the same API
+keys, private code, customer names or personal paths as the source. Delete a single backup
+from the **•••** menu in session history or clear all backups in **Settings → Session backups**.
+Clearing all backups compacts the database. They are never uploaded, and deleting or
+changing a backup never touches the source logs. The CLI and local MCP server
+read the same local `snapshots.db` for backup-only sessions.
 
 ### Source diagnostics
 
@@ -69,7 +69,7 @@ The desktop **Source files** dialog shows discovered source paths, file sizes,
 why a file was not included (no conversation found, over the 50 MB limit,
 unreadable or parse failed), and the physical size of SQLite databases whose
 sessions are read. Database sizes are shown separately from keepable log files
-because snapshots store per-session content, not the database files. This
+because backups store per-session content, not the database files. This
 information is held in memory for the current session, never uploaded and never
 written to logs. It contains paths and file metadata only, not conversation
 text. **Copy path** writes to the system clipboard only when you click it.
@@ -78,7 +78,7 @@ text. **Copy path** writes to the system clipboard only when you click it.
 
 The in-app terminal launches only allow-listed local agent resume commands in a
 PTY and displays their output in the current app session. Terminal output is
-not stored in the cache, snapshots, exports or application logs, and Agent
+not stored in the cache, backups, exports or application logs, and Agent
 Archive does not upload it. The launched agent CLI runs with your normal local
 environment and may make its own network requests under its own settings; that
 activity belongs to the agent, not to Agent Archive. Source logs remain written

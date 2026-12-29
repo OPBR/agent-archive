@@ -38,31 +38,6 @@ function Icon({ id, size = 17 }: { id: number; size?: number }) {
   )
 }
 
-export function ArchiveShortcuts({
-  t,
-  enabled,
-  onInsights,
-  onGuide,
-}: {
-  t: TFunc
-  enabled: boolean
-  onInsights: () => void
-  onGuide: () => void
-}) {
-  return (
-    <div className="archive-shortcuts">
-      <button type="button" onClick={onInsights} disabled={!enabled} title={enabled ? undefined : t('guideDisabled')}>
-        <Icon id={4} />
-        {t('insTitle')}
-      </button>
-      <button type="button" onClick={onGuide}>
-        <Icon id={6} />
-        {t('guideTitle')}
-      </button>
-    </div>
-  )
-}
-
 function GuideArt({ page }: { page: number }) {
   return (
     <div className="guide-art" aria-hidden="true" key={page}>

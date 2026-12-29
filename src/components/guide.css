@@ -1,16 +1,6 @@
-.archive-shortcuts,
 .archive-guide {
   --guide-ink: color-mix(in srgb, var(--accent) 64%, var(--text));
 }
-.archive-shortcuts {
-  display: flex;
-  align-items: center;
-  margin: 12px 0 0;
-  border-radius: 9px;
-  background: var(--surface-2);
-  padding: 3px;
-}
-.archive-shortcuts button,
 .archive-guide button:not(.btn) {
   border: none;
   color: inherit;
@@ -20,32 +10,14 @@
   border-radius: 7px;
   line-height: 1.5;
 }
-.archive-shortcuts button,
 .archive-guide nav button {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.archive-shortcuts button {
-  flex: 1;
-  justify-content: center;
-  font-weight: 550;
-  white-space: nowrap;
-}
-.archive-shortcuts svg {
-  color: var(--guide-ink);
-}
-.archive-shortcuts button:hover:enabled {
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-.archive-shortcuts button:disabled,
 .archive-guide button:disabled {
   opacity: 0.5;
   cursor: default;
-}
-.sidebar .brand:has(.archive-shortcuts) {
-  padding-bottom: 0;
 }
 dialog.archive-guide {
   width: min(760px, 94vw);
@@ -227,11 +199,11 @@ dialog.archive-guide {
 }
 .guide-paper.sheet2 {
   background: var(--code-bg);
-  color: #b6f8df;
+  color: var(--code-text);
   transform: rotate(2deg);
 }
 .guide-paper.sheet2 i {
-  background: #b6f8df;
+  background: var(--code-text);
 }
 .guide-paper.sheet3 {
   box-shadow:

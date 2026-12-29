@@ -29,6 +29,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod chat;
+
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, NativePtySystem, PtySize, PtySystem};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -2404,6 +2406,7 @@ struct TerminalManager {
 #[serde(rename_all = "camelCase")]
 struct TerminalLaunchRequest {
     tool: String,
+    shell: Option<String>,
     args: Vec<String>,
     cwd: String,
     cols: u16,
@@ -2504,14 +2507,81 @@ fn terminal_command(program: &Path, args: &[String], cwd: &Path) -> Result<Comma
     Ok(builder)
 }
 
+// Ordinary terminals accept only a shell profile, never a command string or startup arguments.
+fn shell_program(profile: &str) -> Option<PathBuf> {
+    let path = Path::new(profile);
+    if path.is_absolute() {
+        let name = path.file_name()?.to_str()?.to_ascii_lowercase();
+        #[cfg(windows)]
+        let allowed = [
+            "powershell.exe",
+            "pwsh.exe",
+            "cmd.exe",
+            "bash.exe",
+            "wsl.exe",
+            "nu.exe",
+            "fish.exe",
+            "zsh.exe",
+        ];
+        #[cfg(not(windows))]
+        let allowed = [
+            "sh", "bash", "zsh", "fish", "nu", "pwsh", "dash", "ksh", "tcsh",
+        ];
+        return (allowed.contains(&name.as_str()) && executable_file(path))
+            .then(|| path.to_owned());
+    }
+    #[cfg(windows)]
+    {
+        if profile == "git-bash" {
+            let git =
+                find_terminal_program("git").and_then(|p| Some(p.parent()?.parent()?.to_owned()));
+            return [
+                git,
+                std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("Git")),
+            ]
+            .into_iter()
+            .flatten()
+            .map(|p| p.join("bin/bash.exe"))
+            .find(|p| p.is_absolute() && executable_file(p));
+        }
+        if !matches!(profile, "powershell" | "cmd" | "wsl" | "pwsh") {
+            return None;
+        }
+    }
+    #[cfg(not(windows))]
+    if !matches!(profile, "bash" | "zsh" | "fish" | "sh" | "pwsh") {
+        return None;
+    }
+    let program = find_terminal_program(profile).filter(|p| p.is_absolute())?;
+    #[cfg(windows)]
+    if !program.extension()?.eq_ignore_ascii_case("exe") {
+        return None;
+    }
+    Some(program)
+}
+
+fn launch_program(request: &TerminalLaunchRequest) -> Result<PathBuf, String> {
+    let tool = request.tool.trim();
+    if tool == "shell" && request.args.is_empty() {
+        return request
+            .shell
+            .as_deref()
+            .and_then(shell_program)
+            .ok_or_else(|| "Shell not found or unsupported".to_string());
+    }
+    if !TERMINAL_TOOLS.contains(&tool) || request.shell.is_some() {
+        return Err(format!("unsupported terminal tool: {}", request.tool));
+    }
+    find_terminal_program(tool).ok_or_else(|| {
+        format!("{tool} CLI was not found on PATH. Install it or open a system terminal.")
+    })
+}
+
 fn terminal_start_blocking(
     app: &AppHandle,
     request: TerminalLaunchRequest,
 ) -> Result<TerminalInfo, String> {
-    let tool = request.tool.trim();
-    if !TERMINAL_TOOLS.contains(&tool) {
-        return Err(format!("unsupported terminal tool: {}", request.tool));
-    }
+    let program = launch_program(&request)?;
     let cwd_text = request.cwd.trim();
     if cwd_text.is_empty() {
         return Err("session has no working directory".to_string());
@@ -2523,9 +2593,6 @@ fn terminal_start_blocking(
     if request.args.len() > 16 || request.args.iter().any(|arg| arg.contains('\0')) {
         return Err("invalid terminal arguments".to_string());
     }
-    let program = find_terminal_program(tool).ok_or_else(|| {
-        format!("{tool} CLI was not found on PATH. Install it or open a system terminal.")
-    })?;
     let command = terminal_command(&program, &request.args, &cwd)?;
     let rows = request.rows.clamp(4, 200);
     let cols = request.cols.clamp(20, 400);
@@ -2541,7 +2608,7 @@ fn terminal_start_blocking(
     let mut child = pair
         .slave
         .spawn_command(command)
-        .map_err(|e| format!("cannot start {tool}: {e}"))?;
+        .map_err(|e| format!("cannot start {}: {e}", request.tool))?;
     drop(pair.slave);
     let mut reader = match pair.master.try_clone_reader() {
         Ok(reader) => reader,
@@ -3515,6 +3582,7 @@ fn set_tray_locale(app: AppHandle, locale: String) -> Result<(), String> {
 fn main() {
     tauri::Builder::default()
         .manage(TerminalManager::default())
+        .manage(chat::Chats::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
@@ -3557,6 +3625,9 @@ fn main() {
             save_rewind,
             write_export,
             open_in_terminal,
+            chat::chat_start,
+            chat::chat_write,
+            chat::chat_stop,
             terminal_start,
             terminal_attach,
             terminal_write,
@@ -3575,6 +3646,7 @@ fn main() {
         .expect("error while building Agent Archive")
         .run(|app, event| {
             if let RunEvent::Exit = &event {
+                chat::stop_all(app);
                 terminal_stop_all(app);
             }
             #[cfg(target_os = "macos")]
@@ -3813,6 +3885,84 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         create_snapshot_schema(&conn).unwrap();
         conn
+    }
+
+    #[test]
+    #[ignore = "requires an interactive system shell and native PTY support"]
+    fn workspace_shell_pty_smoke() {
+        let program = shell_program(if cfg!(windows) { "cmd" } else { "sh" }).unwrap();
+        let command = terminal_command(&program, &[], &std::env::temp_dir()).unwrap();
+        let pair = NativePtySystem::default()
+            .openpty(PtySize::default())
+            .unwrap();
+        let mut child = pair.slave.spawn_command(command).unwrap();
+        drop(pair.slave);
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let mut writer = pair.master.take_writer().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = reader.read(&mut buf) {
+                if n == 0 || tx.send(buf[..n].to_vec()).is_err() {
+                    break;
+                }
+            }
+        });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let mut sent = false;
+        let mut bytes = Vec::new();
+        let mut ready = false;
+        while let Ok(chunk) =
+            rx.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+        {
+            bytes.extend_from_slice(&chunk);
+            let text = String::from_utf8_lossy(&bytes);
+            if text.contains("\x1b[6n") {
+                writer.write_all(b"\x1b[1;1R").unwrap();
+                bytes.clear();
+            } else if !sent && (!cfg!(windows) || text.contains('>')) {
+                if cfg!(windows) {
+                    writer.write_all(b"echo work^space-ok\r").unwrap();
+                } else {
+                    writer.write_all(b"echo work'space-ok'\r").unwrap();
+                }
+                writer.flush().unwrap();
+                sent = true;
+            } else if text.contains("workspace-ok") {
+                ready = true;
+                break;
+            }
+            if std::time::Instant::now() >= deadline {
+                break;
+            }
+        }
+        let _ = child.kill();
+        child.wait().unwrap();
+        assert!(
+            ready,
+            "shell did not print marker (input sent: {sent}, output bytes: {})",
+            bytes.len()
+        );
+    }
+
+    #[test]
+    fn workspace_shell_rejects_commands_and_paths_to_other_tools() {
+        let mut req = TerminalLaunchRequest {
+            tool: "shell".into(),
+            shell: Some(if cfg!(windows) { "cmd" } else { "sh" }.into()),
+            args: vec!["-c".into()],
+            cwd: String::new(),
+            cols: 80,
+            rows: 24,
+        };
+        assert!(launch_program(&req).is_err());
+        req.args.clear();
+        assert!(launch_program(&req).unwrap().is_absolute());
+        for invalid in ["../bash", "bash -c", "not-a-shell", "cmd.exe /c"] {
+            assert!(shell_program(invalid).is_none());
+        }
+        req.tool = "claude".into();
+        assert!(launch_program(&req).is_err());
     }
 
     #[test]

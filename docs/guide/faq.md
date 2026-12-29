@@ -34,13 +34,12 @@ The index is a single SQLite file in the app data directory:
 
 ## An agent cleaned up my old logs. Can I keep the history?
 
-Yes, if you kept local copies first. Open **Local snapshots** in the sidebar and
-choose **Keep a local copy** for a session or **Save all sessions** for existing
-history. Automatic snapshots are off by default and copy sessions created or
-updated after you enable them. Snapshot-only sessions remain in the timeline and
+Yes, if you kept local copies first. Choose **••• → Back up session** in the history viewer, or choose
+**Settings → Session backups → Back up all sessions** in the lower left. Automatic backups are off by default and copy sessions created or
+updated after you enable them. Backup-only sessions remain in the timeline and
 search and can still be exported, but terminal resume is disabled because the
-source log is gone. Snapshots are stored locally in `snapshots.db`; automatic
-snapshots stop at the configured limit (default 2 GB, adjustable or unlimited).
+source log is gone. Backups are stored locally in `snapshots.db`; automatic
+backups stop at the configured limit (default 2 GB, adjustable or unlimited).
 
 ## Does Agent Archive upload anything?
 
@@ -60,7 +59,7 @@ installer from the [download page](/download) or
 [GitHub Releases](https://github.com/OPBR/agent-archive/releases) and install
 it over your current version.
 
-Starting with v0.1.1, choose **Check for updates** in the sidebar, review the
+Choose **Settings → Check for updates** in the lower left, review the
 release notes, then download and restart. v0.2.0 and later also check once
 silently at launch and show a sidebar hint when a newer version exists, but
 installing still requires your confirmation. The app does not poll on a timer

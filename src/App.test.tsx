@@ -18,6 +18,7 @@ import type {
 import type { TerminalExitPayload } from './lib/terminal'
 
 const mocks = vi.hoisted(() => ({
+  rewindTimes: vi.fn<() => Promise<[string, string, string][]>>(),
   isDesktop: vi.fn<() => boolean>(),
   isWindowsDesktop: vi.fn<() => boolean>(),
   checkForUpdate: vi.fn<() => Promise<UpdateSummary | null>>(),
@@ -63,7 +64,11 @@ const mocks = vi.hoisted(() => ({
   onResized: vi.fn<(cb: () => void) => Promise<() => void>>(),
 }))
 
+// The annual report artwork uses a real browser canvas at module load.
+vi.mock('./components/rewindArt', () => ({ art: {} }))
+
 vi.mock('./lib/backend', () => ({
+  rewindTimes: mocks.rewindTimes,
   listLogFiles: mocks.listLogFiles,
   readLogFile: mocks.readLogFile,
   loadCacheSnapshot: mocks.loadCacheSnapshot,
@@ -311,6 +316,17 @@ async function renderDesktopWithSessions(sessions: AgentSession[]) {
   return utils
 }
 
+beforeEach(() => mockDialogs())
+
+function openSettings() {
+  const name = document.documentElement.lang.startsWith('zh') ? '设置' : 'Settings'
+  fireEvent.click(screen.getByRole('button', { name }))
+  return within(screen.getByRole('dialog', { name }))
+}
+function chooseSetting(name: string) {
+  fireEvent.click(openSettings().getByRole('button', { name }))
+}
+
 beforeEach(() => {
   vi.resetAllMocks()
   localStorage.clear()
@@ -382,34 +398,18 @@ afterEach(() => {
 
 it('opens the first-run guide, skips it, and lets a returning user reopen a topic', async () => {
   localStorage.removeItem('aa.guideSeen')
-  const proto = HTMLDialogElement.prototype
-  const modal = proto.showModal
-  const close = proto.close
-  // jsdom lacks the native modal dialog methods.
-  proto.showModal = function () {
-    this.open = true
-  }
-  proto.close = function () {
-    this.open = false
-  }
-  try {
-    const first = await renderDesktop()
-    const guide = screen.getByRole('dialog', { name: 'User guide' })
-    expect(within(guide).getByText(/No sessions found/)).toBeTruthy()
-    fireEvent.click(within(guide).getByText('Skip guide'))
-    expect(localStorage.getItem('aa.guideSeen')).toBe('true')
-    first.unmount()
-    await renderApp()
-    expect(screen.queryByRole('dialog')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'User guide' }))
-    const reopened = within(screen.getByRole('dialog', { name: 'User guide' }))
-    fireEvent.click(reopened.getByRole('button', { name: 'Insights' }))
-    expect(reopened.getByText('From a trend to a conversation')).toBeTruthy()
-  } finally {
-    cleanup()
-    proto.showModal = modal
-    proto.close = close
-  }
+  const first = await renderDesktop()
+  const guide = screen.getByRole('dialog', { name: 'User guide' })
+  expect(within(guide).getByText(/No sessions found/)).toBeTruthy()
+  fireEvent.click(within(guide).getByText('Skip guide'))
+  expect(localStorage.getItem('aa.guideSeen')).toBe('true')
+  first.unmount()
+  await renderApp()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'User guide' }))
+  const reopened = within(screen.getByRole('dialog', { name: 'User guide' }))
+  fireEvent.click(reopened.getByRole('button', { name: 'Insights' }))
+  expect(reopened.getByText('From a trend to a conversation')).toBeTruthy()
 })
 
 describe('App in browser demo mode', () => {
@@ -420,7 +420,9 @@ describe('App in browser demo mode', () => {
     expect(screen.getByText('No sessions yet.')).toBeTruthy()
     expect(screen.queryByText('Refactor auth middleware to use httpOnly cookies')).toBeNull()
     expect(screen.queryByText(/Load sample data|Back to real data/)).toBeNull()
-    expect(screen.getByText(`v${APP_VERSION}`)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull()
+    const settings = openSettings()
+    expect(settings.getByText(`v${APP_VERSION}`)).toBeTruthy()
     const updateButton = screen.getByRole('button', { name: 'Check for updates' })
     expect((updateButton as HTMLButtonElement).disabled).toBe(true)
     expect(updateButton.getAttribute('title')).toBe('Updates are available in the desktop app.')
@@ -686,11 +688,11 @@ describe('update checks, sidebar hint and dialog', () => {
   it('checks silently at launch and shows only a sidebar hint', async () => {
     await renderDesktop(V1)
     expect(mocks.checkForUpdate).toHaveBeenCalledTimes(1)
-    const card = await screen.findByRole('status')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-description')).toBe('New version v9.9.9')
+    const card = await openSettings().findByRole('status')
     expect(card.textContent).toContain('New version v9.9.9')
     expect(card.textContent).toContain(`v${APP_VERSION} → v9.9.9`)
-    expect(screen.queryByRole('dialog')).toBeNull()
-
     const updateButton = screen.getByRole('button', { name: 'Update' })
     fireEvent.click(updateButton)
     const dialog = screen.getByRole('dialog', { name: 'Agent Archive updates' })
@@ -715,7 +717,7 @@ describe('update checks, sidebar hint and dialog', () => {
     }
     await renderDesktop(localized)
     await screen.findByText('New version v9.9.9')
-    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    chooseSetting('Update')
     const dialog = screen.getByRole('dialog')
 
     expect(within(dialog).getByRole('heading', { name: 'English notes' })).toBeTruthy()
@@ -736,7 +738,7 @@ describe('update checks, sidebar hint and dialog', () => {
     await renderDesktop(V1)
     await screen.findByText('New version v9.9.9')
     fireEvent.click(screen.getByRole('button', { name: 'Switch language' }))
-    fireEvent.click(screen.getByRole('button', { name: '更新' }))
+    chooseSetting('更新')
     const dialog = screen.getByRole('dialog')
     expect(within(dialog).getByText('Important fixes and improvements.')).toBeTruthy()
     expect(within(dialog).getByText('更新说明')).toBeTruthy()
@@ -754,7 +756,7 @@ describe('update checks, sidebar hint and dialog', () => {
     expect(screen.queryByText(/New version/)).toBeNull()
 
     mocks.checkForUpdate.mockResolvedValueOnce(null)
-    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    chooseSetting('Check for updates')
     const dialog = await screen.findByRole('dialog', { name: 'Agent Archive updates' })
     await waitFor(() => expect(within(dialog).getByText('You are running the latest version.')).toBeTruthy())
     expect(within(dialog).getAllByText(`v${APP_VERSION}`)).toHaveLength(2)
@@ -768,7 +770,7 @@ describe('update checks, sidebar hint and dialog', () => {
     await renderDesktop(null)
     mocks.checkForUpdate.mockReturnValueOnce(pending.promise)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    chooseSetting('Check for updates')
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Checking for updates…')).toBeTruthy()
     fireEvent.keyDown(window, { key: '/' })
@@ -789,7 +791,7 @@ describe('update checks, sidebar hint and dialog', () => {
     mocks.checkForUpdate.mockResolvedValueOnce(null).mockResolvedValueOnce(V1)
     await renderApp()
     await waitFor(() => expect(mocks.checkForUpdate).toHaveBeenCalledTimes(1))
-    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    chooseSetting('Check for updates')
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => expect(within(dialog).getByText('Version 9.9.9 is available.')).toBeTruthy())
 
@@ -797,14 +799,14 @@ describe('update checks, sidebar hint and dialog', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByText('New version v9.9.9')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    chooseSetting('Update')
     const reopened = screen.getByRole('dialog')
     fireEvent.click(within(reopened).getByRole('button', { name: 'Close update dialog' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close update dialog' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByText('New version v9.9.9')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    chooseSetting('Update')
     expect(screen.getByRole('dialog')).toBeTruthy()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -815,7 +817,7 @@ describe('update checks, sidebar hint and dialog', () => {
     await renderDesktop(V1)
     expect(await screen.findByText('New version v9.9.9')).toBeTruthy()
     mocks.checkForUpdate.mockRejectedValueOnce(new Error('network down'))
-    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    chooseSetting('Check for updates')
     let dialog = await screen.findByRole('dialog')
     await waitFor(() => expect(within(dialog).getByText('Update failed: network down')).toBeTruthy())
     expect(within(dialog).getByText('v9.9.9')).toBeTruthy()
@@ -835,7 +837,7 @@ describe('update checks, sidebar hint and dialog', () => {
     await renderDesktop(V1)
     expect(await screen.findByText('New version v9.9.9')).toBeTruthy()
     mocks.checkForUpdate.mockRejectedValueOnce(new Error('network down'))
-    fireEvent.click(screen.getByRole('button', { name: 'Check for updates' }))
+    chooseSetting('Check for updates')
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => expect(within(dialog).getByText('Update failed: network down')).toBeTruthy())
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
@@ -852,14 +854,14 @@ describe('update checks, sidebar hint and dialog', () => {
     })
     await renderDesktop(V1)
     await screen.findByText('New version v9.9.9')
-    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    chooseSetting('Update')
     const dialog = screen.getByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Download and install' }))
 
     expect(mocks.installUpdate).toHaveBeenCalledWith('9.9.9', expect.any(Function))
     await waitFor(() => expect(within(dialog).getByText('Downloading… 0%')).toBeTruthy())
-    expect((screen.getByRole('button', { name: 'Check for updates' }) as HTMLButtonElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: 'Update' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByText('Check for updates') as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByText('Update') as HTMLButtonElement).disabled).toBe(true)
     expect(within(dialog).queryByRole('button', { name: 'Close update dialog' })).toBeNull()
 
     act(() => progress?.({ downloaded: 50, total: 100 }))
@@ -884,7 +886,7 @@ describe('update checks, sidebar hint and dialog', () => {
     mocks.installUpdate.mockRejectedValueOnce(new Error('signature mismatch'))
     await renderDesktop(V1)
     await screen.findByText('New version v9.9.9')
-    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    chooseSetting('Update')
     const dialog = screen.getByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Download and install' }))
 
@@ -892,7 +894,7 @@ describe('update checks, sidebar hint and dialog', () => {
     expect(within(dialog).getByText('v9.9.9')).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: 'Close' })).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: 'Retry' })).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Check for updates' }) as HTMLButtonElement).disabled).toBe(false)
+    expect((screen.getByText('Check for updates') as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('refreshes the dialog and hint when the manifest changes during install', async () => {
@@ -902,7 +904,7 @@ describe('update checks, sidebar hint and dialog', () => {
     })
     await renderDesktop(V1)
     await screen.findByText('New version v9.9.9')
-    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    chooseSetting('Update')
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Download and install' }))
 
     const dialog = screen.getByRole('dialog')
@@ -915,7 +917,7 @@ describe('update checks, sidebar hint and dialog', () => {
     mocks.installUpdate.mockResolvedValueOnce({ kind: 'up-to-date' })
     await renderDesktop(V1)
     await screen.findByText('New version v9.9.9')
-    fireEvent.click(screen.getByRole('button', { name: 'Update' }))
+    chooseSetting('Update')
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Download and install' }))
 
     await waitFor(() => expect(screen.getByText('You are running the latest version.')).toBeTruthy())
@@ -1609,19 +1611,19 @@ describe('collapsible sidebar and dismissible scan notice', () => {
   it('collapses the sidebar from the toolbar and persists the preference', async () => {
     localStorage.setItem('aa.sidebarCollapsed', 'true')
     const { container } = await renderApp()
-    const shell = () => container.querySelector('.app')!
-    expect(shell().classList.contains('sidebar-collapsed')).toBe(true)
+    const shell = () => container.querySelector('.window-shell')!
+    expect(shell().classList.contains('rail-folded')).toBe(true)
     const expand = screen.getByRole('button', { name: 'Expand sidebar' })
     expect(expand.getAttribute('aria-expanded')).toBe('false')
 
     fireEvent.click(expand)
-    expect(shell().classList.contains('sidebar-collapsed')).toBe(false)
+    expect(shell().classList.contains('rail-folded')).toBe(false)
     const collapse = screen.getByRole('button', { name: 'Collapse sidebar' })
     expect(collapse.getAttribute('aria-expanded')).toBe('true')
     await waitFor(() => expect(localStorage.getItem('aa.sidebarCollapsed')).toBe('false'))
 
     fireEvent.click(collapse)
-    expect(shell().classList.contains('sidebar-collapsed')).toBe(true)
+    expect(shell().classList.contains('rail-folded')).toBe(true)
     await waitFor(() => expect(localStorage.getItem('aa.sidebarCollapsed')).toBe('true'))
   })
 
@@ -1645,13 +1647,13 @@ describe('collapsible sidebar and dismissible scan notice', () => {
 })
 
 describe('about dialog and Star prompt', () => {
-  it('opens from the sidebar footer rather than the home page and links to GitHub', async () => {
+  it('opens from settings and links to GitHub', async () => {
     await renderApp()
 
     expect(screen.queryByRole('link', { name: 'Star on GitHub' })).toBeNull()
     expect(screen.queryByText(/please give it a Star on GitHub/)).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'About' }))
+    chooseSetting('About')
     const dialog = await screen.findByRole('dialog', { name: 'About Agent Archive' })
 
     expect(within(dialog).getByText(`Version v${APP_VERSION}`)).toBeTruthy()
@@ -1667,21 +1669,21 @@ describe('about dialog and Star prompt', () => {
 
   it('closes with Escape, the close button, or the backdrop and restores focus', async () => {
     await renderApp()
-    const aboutButton = screen.getByRole('button', { name: 'About' })
+    const settingsButton = screen.getByRole('button', { name: 'Settings' })
 
-    fireEvent.click(aboutButton)
+    chooseSetting('About')
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(document.activeElement).toBe(aboutButton)
+    expect(document.activeElement).toBe(settingsButton)
 
-    fireEvent.click(aboutButton)
+    chooseSetting('About')
     const dialog = await screen.findByRole('dialog', { name: 'About Agent Archive' })
     fireEvent.keyDown(window, { key: '/' })
     expect(document.activeElement).not.toBe(screen.getByRole('textbox', { name: 'Search sessions' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close about dialog' }))
     expect(screen.queryByRole('dialog')).toBeNull()
 
-    fireEvent.click(aboutButton)
+    chooseSetting('About')
     const reopened = await screen.findByRole('dialog', { name: 'About Agent Archive' })
     fireEvent.click(reopened.parentElement!)
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -1689,7 +1691,7 @@ describe('about dialog and Star prompt', () => {
 
   it('dismisses the Star bar and remembers the choice', async () => {
     const { unmount } = await renderApp()
-    fireEvent.click(screen.getByRole('button', { name: 'About' }))
+    chooseSetting('About')
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss Star prompt' }))
 
     expect(screen.queryByRole('link', { name: 'Star on GitHub' })).toBeNull()
@@ -1697,7 +1699,7 @@ describe('about dialog and Star prompt', () => {
     unmount()
 
     await renderApp()
-    fireEvent.click(screen.getByRole('button', { name: 'About' }))
+    chooseSetting('About')
     const dialog = await screen.findByRole('dialog', { name: 'About Agent Archive' })
     expect(within(dialog).queryByRole('link', { name: 'Star on GitHub' })).toBeNull()
     expect(within(dialog).queryByRole('button', { name: 'Dismiss Star prompt' })).toBeNull()
@@ -1706,7 +1708,7 @@ describe('about dialog and Star prompt', () => {
   it('shows the localized Chinese copy', async () => {
     await renderApp()
     fireEvent.click(screen.getByRole('button', { name: 'Switch language' }))
-    fireEvent.click(screen.getByRole('button', { name: '关于' }))
+    chooseSetting('关于')
 
     const dialog = await screen.findByRole('dialog', { name: '关于 Agent Archive' })
     expect(within(dialog).getByText(`版本 v${APP_VERSION}`)).toBeTruthy()
@@ -1810,25 +1812,237 @@ describe('source diagnostics', () => {
     expect(within(dialog).getByText('/data/opencode.db')).toBeTruthy()
     expect(within(dialog).getByText('1 session')).toBeTruthy()
     expect(within(dialog).getByText('1.00 GB')).toBeTruthy()
-    expect(within(dialog).getByText('Snapshots keep session content, not the whole database file.')).toBeTruthy()
+    expect(within(dialog).getByText('Backups contain the session content only.')).toBeTruthy()
   })
 
   it('links the snapshot dialog to source diagnostics without showing a size estimate', async () => {
     await renderDesktopWithSourceIssues()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Snapshots' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Local snapshots' })
+    chooseSetting('Session backups')
+    const dialog = await screen.findByRole('dialog', { name: 'Session backups' })
     expect(within(dialog).getByText('3 source files not included.')).toBeTruthy()
     expect(within(dialog).getByText(/Source size only counts saved session text/)).toBeTruthy()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save all sessions' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back up all sessions' }))
     const confirm = within(dialog).getByRole('alertdialog')
-    expect(within(confirm).getByText(/Save complete local copies of 1 session/)).toBeTruthy()
+    expect(within(confirm).getByText(/Back up 1 complete session/)).toBeTruthy()
     expect(within(confirm).queryByText(/MB/)).toBeNull()
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'View sources' }))
     const sources = await screen.findByRole('dialog', { name: 'Source files' })
-    expect(screen.queryByRole('dialog', { name: 'Local snapshots' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Session backups' })).toBeNull()
     expect(within(sources).getByText('Over 50 MB')).toBeTruthy()
+  })
+})
+
+function mockDialogs() {
+  const proto = HTMLDialogElement.prototype
+  const modal = proto.showModal
+  const close = proto.close
+  // jsdom lacks the native modal dialog methods.
+  proto.showModal = function () {
+    this.open = true
+  }
+  proto.close = function () {
+    this.open = false
+  }
+  return () => {
+    cleanup()
+    proto.showModal = modal
+    proto.close = close
+  }
+}
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+describe('workspace', () => {
+  it('groups app actions in settings and opens session backups without leaving the workspace', async () => {
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+    const sidebar = within(document.querySelector<HTMLElement>('.sidebar')!)
+    const names = ['Check for updates', 'Connect agents', 'Session backups', 'About']
+    for (const name of names) expect(sidebar.queryByRole('button', { name })).toBeNull()
+    click('Workspace')
+    const settings = openSettings()
+    for (const name of names) expect(settings.getByRole('button', { name })).toBeTruthy()
+    fireEvent.click(settings.getByRole('button', { name: 'Session backups' }))
+    expect(await screen.findByRole('dialog', { name: 'Session backups' })).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Workspace' }).getAttribute('aria-current')).toBe('page')
+  })
+  it('keeps drafts, read-only references and filters across insights and archive tabs', async () => {
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    const records = makeFixtureSessions().slice(0, 2)
+    mocks.rewindTimes.mockResolvedValue([[records[0]!.filePath, 'f:1:2', JSON.stringify([Date.now() - 60000])]])
+    await renderDesktopWithSessions(records)
+    expect(document.querySelectorAll('.titlebar-brand')).toHaveLength(1)
+    expect(document.querySelector('.ws-running')).toBeNull()
+    click('Resume in workspace')
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Resume in workspace' })).getByRole('button', {
+        name: 'Resume in workspace',
+      }),
+    )
+    const draft = await screen.findByPlaceholderText('Describe a task or paste an image…')
+    fireEvent.change(draft, { target: { value: 'keep me' } })
+    click('Session history')
+    fireEvent.click(document.querySelectorAll('.session-item')[1]!)
+    await screen.findByText('Message 1')
+    click('Compare in split')
+    const reference = document.querySelector('.ws-reference')
+    expect(reference?.textContent).toContain('Message 1')
+    expect(document.querySelectorAll('.ws-pane:not([hidden])')).toHaveLength(2)
+    click('Insights')
+    fireEvent.click(await screen.findByRole('button', { name: 'Last 7 days' }))
+    fireEvent.click(document.querySelector('.ins-bars button:enabled')!)
+    expect(document.querySelectorAll('.session-item')).toHaveLength(1)
+    expect(document.querySelector('.archive-scope')).toBeTruthy()
+    click('Insights tab')
+    expect(screen.getByRole('button', { name: 'Last 7 days' }).getAttribute('aria-pressed')).toBe('true')
+    click('Workspace')
+    expect(screen.getByDisplayValue('keep me')).toBe(draft)
+    expect(document.querySelector('.ws-reference')).toBe(reference)
+    canvas.mockRestore()
+    click('Continue here')
+    expect(document.querySelectorAll('.ws-pane:not([hidden]) textarea')).toHaveLength(2)
+    expect(screen.getByDisplayValue('keep me')).toBe(draft)
+    expect(mocks.terminalStart).not.toHaveBeenCalled()
+  })
+  it('filters recent resumable sessions, loads history and switches to an open draft from both entry points', async () => {
+    const sessions = makeFixtureSessions()
+    sessions.push(makeFixtureSession('other', 'codex', 'Other project', 'client', '2026-12-01T10:00:00.000Z'))
+    await renderDesktopWithSessions(sessions)
+    fireEvent.click(screen.getByRole('button', { name: 'Workspace' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume session' }))
+    const modal = await screen.findByRole('dialog', { name: 'Add pane' })
+    const dialog = within(modal)
+    const rows = () => Array.from(modal.querySelectorAll('.ws-results b'), (el) => el.textContent)
+    expect(rows()).toEqual([sessions[0]!.title, sessions[1]!.title])
+    fireEvent.change(dialog.getByLabelText('Project'), { target: { value: '' } })
+    expect(rows()).toHaveLength(3)
+    fireEvent.change(dialog.getByLabelText('All agents'), { target: { value: 'codex' } })
+    expect(rows()).toEqual([sessions[1]!.title, 'Other project'])
+    const field = dialog.getByRole('searchbox')
+    fireEvent.change(field, { target: { value: 'CLIENT' } })
+    expect(rows()).toEqual(['Other project'])
+    fireEvent.change(dialog.getByLabelText('All agents'), { target: { value: '' } })
+    mocks.searchMessages.mockResolvedValue([
+      {
+        sessionId: sessions[0]!.id,
+        messageId: 'm',
+        messageIndex: 0,
+        score: 1,
+        snippet: 'JWT',
+        title: 'auth',
+        agent: 'claude-code',
+      },
+    ])
+    fireEvent.change(field, { target: { value: 'JWT' } })
+    await waitFor(() => expect(rows()).toEqual([sessions[0]!.title]))
+    fireEvent.click(dialog.getByText(sessions[0]!.title))
+    const input = await screen.findByPlaceholderText('Describe a task or paste an image…')
+    expect(document.querySelector('.ws .chat-flow')?.textContent).toContain('Move the JWT')
+    fireEvent.change(input, { target: { value: 'retained' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Split right' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'Resume session' }))
+    fireEvent.click(dialog.getByText('Open · Switch'))
+    expect(document.querySelectorAll('.ws-tab')).toHaveLength(1)
+    expect(screen.getByDisplayValue('retained')).toBe(input)
+    fireEvent.click(screen.getByRole('button', { name: 'Session history' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Resume in workspace' }))
+    expect(document.querySelector('.ws dialog[open]')).toBeNull()
+    expect(document.querySelectorAll('.ws-tab')).toHaveLength(1)
+    expect(screen.getByDisplayValue('retained')).toBe(input)
+    expect(mocks.terminalStart).not.toHaveBeenCalled()
+  })
+  it('closes a background tab without switching to it, protects drafts, and restores an adjacent tab', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    try {
+      await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+      fireEvent.click(screen.getByRole('button', { name: 'Resume in workspace' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Resume in workspace' })
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Resume in workspace' }))
+      const field = await screen.findByPlaceholderText('Describe a task or paste an image…')
+      fireEvent.change(field, { target: { value: 'keep this' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Split right' }))
+      fireEvent.click(within(dialog).getByRole('button', { name: /Open (PowerShell|Bash)/ }))
+      const strip = within(document.querySelector<HTMLElement>('.ws-tabs')!)
+      const tabs = () => strip.getAllByRole('button', { name: /^Close tab:/ })
+      await waitFor(() => expect((tabs()[1] as HTMLButtonElement).disabled).toBe(false))
+      fireEvent.click(screen.getByRole('button', { name: 'Single' }))
+      fireEvent.click(tabs()[0])
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('unsent draft'))
+      expect(tabs()).toHaveLength(2)
+      expect(document.querySelector('.ws-tab.active')?.textContent).toMatch(/PowerShell|Bash/)
+      confirm.mockReturnValue(true)
+      fireEvent.click(tabs()[1])
+      await waitFor(() => expect(tabs()).toHaveLength(1))
+      expect(mocks.terminalStop).toHaveBeenCalledWith('term-1')
+      expect(document.querySelector('.ws-pane:not([hidden]) textarea')).toBe(field)
+      expect(screen.getByDisplayValue('keep this')).toBe(field)
+      fireEvent.click(tabs()[0])
+      expect(screen.queryByRole('button', { name: /^Close tab:/ })).toBeNull()
+      expect(document.querySelector('.ws-empty')).toBeTruthy()
+    } finally {
+      confirm.mockRestore()
+    }
+  })
+  it('opens history in chat by default and preserves the draft beside a shell', async () => {
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+    fireEvent.click(screen.getByRole('button', { name: 'Resume in workspace' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Resume in workspace' })
+    expect(within(dialog).getByText('Chat').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Resume in workspace' }))
+    const field = await screen.findByPlaceholderText('Describe a task or paste an image…')
+    fireEvent.change(field, { target: { value: 'draft' } })
+    expect(mocks.terminalStart).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Split right' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /Open (PowerShell|Bash)/ }))
+    await waitFor(() => expect(mocks.terminalStart).toHaveBeenCalledTimes(1))
+    expect(screen.getByDisplayValue('draft')).toBe(field)
+    fireEvent.click(screen.getByRole('button', { name: 'Single' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Side by side' }))
+    expect(screen.getByDisplayValue('draft')).toBe(field)
+  })
+  it('resumes a real session spec, splits a shell and preserves both across navigation', async () => {
+    const session = makeFixtureSessions()[0]!
+    await renderDesktopWithSessions([session])
+    mocks.terminalStart.mockResolvedValueOnce({ id: 'agent' }).mockResolvedValueOnce({ id: 'shell' })
+    fireEvent.click(screen.getByRole('button', { name: 'Resume in workspace' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Resume in workspace' })
+    expect(mocks.terminalStart).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'CLI terminal' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Resume in workspace' }))
+    await waitFor(() =>
+      expect(mocks.terminalStart).toHaveBeenCalledWith(
+        expect.objectContaining({ tool: 'claude', args: ['--resume', 'claude-auth'] }),
+      ),
+    )
+    const collapse = screen.getAllByRole('button', { name: 'Collapse sidebar' })[0]!
+    fireEvent.click(collapse)
+    expect(document.querySelector('.ws')?.classList.contains('folded')).toBe(true)
+    fireEvent.click(collapse)
+    expect(document.querySelector('.ws')?.classList.contains('folded')).toBe(false)
+    fireEvent.click(await screen.findByRole('button', { name: 'Split right' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: /Open (PowerShell|Bash)/ }))
+    await waitFor(() =>
+      expect(mocks.terminalStart).toHaveBeenLastCalledWith(
+        expect.objectContaining({ tool: 'shell', args: [], cwd: '/work/shop-api' }),
+      ),
+    )
+    expect(screen.getAllByRole('button', { name: 'Split down' })).toHaveLength(2)
+    fireEvent.click(screen.getAllByTitle('Hide pane and keep task')[1]!)
+    expect(screen.getAllByRole('button', { name: 'Split down' })).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Side by side' }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Session history' })[0]!)
+    fireEvent.click(document.querySelector('.ws-entry')!)
+    expect(screen.getAllByRole('button', { name: 'Split down' })).toHaveLength(2)
+    expect(mocks.terminalStop).not.toHaveBeenCalled()
+    expect(mocks.terminalStart).toHaveBeenCalledTimes(2)
+    const onExit = mocks.listen.mock.calls.find(([event]) => event === 'terminal-exit')![1] as (event: {
+      payload: TerminalExitPayload
+    }) => void
+    act(() => onExit({ payload: { id: 'shell', code: 3, success: false } }))
+    expect(await screen.findByText('Exited (3)')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Workspace' }).getAttribute('aria-description')).toBe('1 running')
+    expect(document.querySelector('.ws-running')?.textContent).toBe('1')
   })
 })
 
@@ -1905,7 +2119,7 @@ describe('local snapshots', () => {
       maxBytes: 2 * 1024 * 1024 * 1024,
     })
     await renderDesktopWithSessions([makeFixtureSessions()[0]!])
-    fireEvent.click(screen.getByRole('button', { name: 'Keep a local copy' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Back up session' }))
     expect(await screen.findByText(/1 session could not be kept/)).toBeTruthy()
   })
 
@@ -1924,10 +2138,10 @@ describe('local snapshots', () => {
       maxBytes: 2 * 1024 * 1024 * 1024,
     })
     await renderDesktopWithSessions([makeFixtureSessions()[0]!])
-    fireEvent.click(screen.getByRole('button', { name: 'Snapshots' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Local snapshots' })
+    chooseSetting('Session backups')
+    const dialog = await screen.findByRole('dialog', { name: 'Session backups' })
 
-    const auto = within(dialog).getByRole('checkbox', { name: /Keep new sessions automatically/ })
+    const auto = within(dialog).getByRole('checkbox', { name: /Back up new sessions automatically/ })
     fireEvent.click(auto)
     await waitFor(() =>
       expect(mocks.snapshotSetSettings).toHaveBeenCalledWith({ autoEnabled: true, maxBytes: 2 * 1024 * 1024 * 1024 }),
@@ -1936,22 +2150,22 @@ describe('local snapshots', () => {
     fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'unlimited' } })
     await waitFor(() => expect(mocks.snapshotSetSettings).toHaveBeenCalledWith({ autoEnabled: true, maxBytes: null }))
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save all sessions' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back up all sessions' }))
     const saveConfirm = within(dialog).getByRole('alertdialog')
-    expect(within(saveConfirm).getByText(/Save complete local copies of 1 session/)).toBeTruthy()
+    expect(within(saveConfirm).getByText(/Back up 1 complete session/)).toBeTruthy()
     expect(within(saveConfirm).queryByText(/10\.0 MB/)).toBeNull()
-    fireEvent.click(within(saveConfirm).getByRole('button', { name: 'Save all sessions' }))
+    fireEvent.click(within(saveConfirm).getByRole('button', { name: 'Back up all sessions' }))
     await waitFor(() => expect(mocks.saveSnapshots).toHaveBeenCalled())
     const call = mocks.saveSnapshots.mock.calls[0]!
     expect((call[0] as unknown[]).length).toBe(1)
     expect(call[1]).toBe(false)
-    expect(await screen.findByText('Saved 1 snapshot: 2.00 KB source text, 1.00 KB used.')).toBeTruthy()
+    expect(await screen.findByText('Saved 1 backup: 2.00 KB source text, 1.00 KB used.')).toBeTruthy()
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete all snapshots' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete all backups' }))
     const clearConfirm = within(dialog).getByRole('alertdialog')
-    fireEvent.click(within(clearConfirm).getByRole('button', { name: 'Delete all snapshots' }))
+    fireEvent.click(within(clearConfirm).getByRole('button', { name: 'Delete all backups' }))
     await waitFor(() => expect(mocks.clearSnapshots).toHaveBeenCalled())
-    expect(await screen.findByText('Deleted all local snapshots.')).toBeTruthy()
+    expect(await screen.findByText('Deleted all local backups.')).toBeTruthy()
   })
 
   it('disables resume for snapshot-only sessions and allows deleting the copy', async () => {
@@ -1975,10 +2189,10 @@ describe('local snapshots', () => {
     )
     expect(mocks.readLogFile).toHaveBeenCalledWith(session.filePath, true)
     expect(screen.queryByRole('button', { name: 'Resume in terminal' })).toBeNull()
-    expect(screen.getByText('Local copy (source log removed)')).toBeTruthy()
+    expect(screen.getByText('Backup (source log removed)')).toBeTruthy()
     expect(screen.getByText('The source log is no longer available, so terminal resume is disabled.')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete copy' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete backup' }))
     await waitFor(() => expect(mocks.deleteSnapshot).toHaveBeenCalledWith(session.filePath))
   })
 })

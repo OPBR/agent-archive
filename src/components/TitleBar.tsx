@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useEffect, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { TFunc } from '../lib/i18n'
 
@@ -33,7 +33,7 @@ function closeWindow() {
     .catch(() => {})
 }
 
-export function TitleBar({ t }: { t: TFunc }) {
+export function TitleBar({ t, children }: { t: TFunc; children: ReactNode }) {
   const [maximized, setMaximized] = useState(false)
 
   useEffect(() => {
@@ -86,10 +86,7 @@ export function TitleBar({ t }: { t: TFunc }) {
 
   return (
     <header className="titlebar" onMouseDown={handleMouseDown}>
-      <div className="titlebar-brand">
-        <img className="titlebar-logo" src="/logo.png" alt="" width={18} height={18} draggable={false} />
-        <span>Agent Archive</span>
-      </div>
+      {children}
       <div className="titlebar-controls">
         <button
           type="button"
