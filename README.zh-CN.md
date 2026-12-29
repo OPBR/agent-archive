@@ -1,103 +1,41 @@
-# Agent Archive
+# <img src="public/logo.png" width="36" height="36" align="absmiddle" alt="" /> Agent Archive
 
-**12 种 AI 编程助手，一个搜索框。**
+**上周那个 bug 是怎么修的？搜到那段对话，打开项目，接着做。**
 
-上周修复重复扣款时，用的是 Claude Code 还是 Codex？搜一次「结账」，就能跨助手找到当时的对话和代码。记不起关键词，也可以按项目和日期找回。
+Agent Archive 把 12 种编程助手的本机历史放进同一个搜索框。你可以在工作台里用 Claude Code 和 Codex 对话，旁边再开一个终端跑测试。
 
 [下载桌面版](https://archive.opbr.xyz/zh/download) · [使用文档](https://archive.opbr.xyz/zh/) · [版本记录](https://github.com/OPBR/agent-archive/releases) · [English](README.md)
 
 [![CI](https://github.com/OPBR/agent-archive/actions/workflows/ci.yml/badge.svg)](https://github.com/OPBR/agent-archive/actions/workflows/ci.yml)
-[![Docs](https://img.shields.io/badge/docs-live-5B5BD6)](https://archive.opbr.xyz/zh/)
+[![Docs](https://img.shields.io/badge/docs-live-555960)](https://archive.opbr.xyz/zh/)
 [![Release](https://img.shields.io/github/v/release/OPBR/agent-archive?include_prereleases&label=release)](https://github.com/OPBR/agent-archive/releases)
 [![License](https://img.shields.io/github/license/OPBR/agent-archive)](LICENSE)
 ![平台](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
-会话留在本机。无需登录或 API Key，无遥测，只读访问原始日志。
+![工作台中并排打开 Claude Code 和 Codex，分别准备检查重试逻辑和补充回归测试](docs/assets/workspace.zh-CN.png)
 
-![搜索「结账」，在数据洞察中选择日期，回到原始会话并查看年度报告](docs/assets/demo.zh-CN.gif)
+*截图使用模拟项目和未发送的草稿。支持 Windows、macOS 和 Linux。*
 
-*演示使用模拟会话。也可直接查看[搜索结果](docs/assets/search.zh-CN.png)和[数据洞察](docs/assets/insights.zh-CN.png)。*
+## 从旧对话回到代码
 
-## 你的 AI 编程年度报告
+假设结账接口又出现了重复扣款。你记得讨论过重试逻辑，却忘了当时用的是哪个助手。
 
-今年哪位助手收到的消息最多？你最常在几点写代码？打开 **数据洞察 → 年度报告**，翻看活跃天数、连续记录、常用项目和助手排行。
+1. **找线索。** 在历史会话里按 `/`，搜接口名、报错或 `checkout`。点开匹配的消息，查看当时的代码和工具输出。
+2. **接着做。** 打开 **新建任务 → 继续历史会话**，从当前项目最近的会话里选择支持续接的记录。已经打开的会话会直接切换到原标签。
+3. **分屏验证。** 从 **新建任务** 打开普通终端，拖动标签到窗格边缘分屏。切到历史会话或数据洞察再回来，草稿和分屏仍在。
 
-![三种年度分享卡片示例，从左到右依次为年度成绩单、人格海报和搭档排行](docs/assets/rewind.zh-CN.jpg)
+只想搜索历史？安装桌面版即可。使用图形对话前，请先在本机安装并登录 Claude Code 或 Codex。粘贴图片时，输入框会在光标位置留下编号，方便逐张说明。
 
-选择一张卡片保存为 PNG。卡片不含对话、项目名或路径，每日热力图由你选择是否展示。
+## 只记得大概是哪一天？
 
-> 统计只覆盖本机日志和快照中带有效时间的用户文本消息。换过设备、清理过日志或缺少时间戳，都可能让统计出现空缺。上图为模拟数据。
+在 **数据洞察** 选时间范围，按助手或项目筛选，再点柱形查看当天的会话。[查看示例](docs/assets/insights.zh-CN.png)
 
-## 从活跃的一天回到那段代码
-
-1. 在侧栏打开 **数据洞察**，选择最近 7 天、30 天或自定义日期。
-2. 按助手或项目缩小范围，点击某一天的柱子，查看匹配的历史会话。
-3. 打开会话，直接跳到这段时间内最后一条匹配的用户消息。返回时保留筛选条件。
-
-![数据洞察中的每日活动、助手分布和活跃项目](docs/assets/insights.zh-CN.png)
-
-首次打开应用会显示使用指南。随时可以从侧栏重新打开，了解搜索、导出和会话续接。
-
-## 功能
-
-- **继续上次的工作。** 在内置终端或系统终端中恢复受支持的会话。
-- **保留重要记录。** 导出 Markdown，或在日志被清理前保存本地快照。
-- **让助手查历史。** 通过本地只读 MCP 服务，让当前助手检索此前的会话。
+**年度报告** 可以导出总览、编程人格和助手排行三种 [分享卡片](docs/assets/rewind.zh-CN.jpg)。卡片省略项目名、路径和对话正文。统计只覆盖本机日志和备份里带时间戳的用户文本，换过设备、清理过日志或缺少时间戳都会造成遗漏。
 
 <details>
-<summary>展开完整功能清单</summary>
+<summary>查看历史搜索、数据洞察与年度报告的演示（v0.6 界面）</summary>
 
-- **自动发现，只读访问。** 自动找到本机所有受支持智能体的日志，源文件只会被
-  读取，不会被写入。
-- **统一时间线。** 所有助手会话汇总在一处，按项目分组，并标注来源。
-- **全文搜索。** 覆盖提问、回复、工具名称与工具入参，支持高亮片段和跳转到
-  对应消息。
-- **好用的会话视图。** Markdown 渲染、代码高亮、可折叠的工具调用与思考过程、
-  明暗主题，以及键盘操作（`/` 搜索、`j`/`k` 切换、`e` 导出、`Esc` 清除）。
-- **Markdown 导出。** 桌面端可选择目标文件夹导出单个会话或整个归档，并选择是否
-  包含工具调用。
-- **应用内终端继续。** 支持 resume 的会话可直接在应用底部终端面板中继续，也可以在
-  对应工作目录打开系统终端；仍可复制安全的 resume 命令作为兜底。
-- **本地只读 MCP 服务。** 通过 stdio 把本地归档提供给 Claude Code、Codex、Grok Build、
-  OpenCode、Kimi Code、Gemini CLI、Copilot CLI 等客户端查询；不开放端口、不上传、
-  不修改客户端配置。
-- **中英双语界面。** 英文与简体中文均完整实现。
-- **本地 SQLite FTS5 缓存。** 海量历史依然流畅，未变更的文件不会重复解析。
-- **本地快照。** 可选地把完整会话副本保存在应用数据目录，源日志被智能体清理后
-  仍可使用。自动快照默认关闭，达到可配置上限（默认 2 GB）后会暂停；仅快照会话
-  仍可搜索和导出。
-- **不内置示例数据。** 应用从空状态启动，只展示从本机智能体日志中找到的会话。
-- **托盘常驻与单实例。** 关闭窗口会隐藏到系统托盘，再次启动会聚焦已有窗口；
-  Windows 上自绘标题栏会跟随应用的浅色/深色主题。
-- **应用内更新（v0.1.1+）。** 更新包经过签名校验，通过 Cloudflare 镜像提供，
-  GitHub 作为后备；v0.2.0 及之后的版本每次启动静默检查一次并保留手动检查，
-  发现新版本时在侧边栏显示当前版本与最新版本；没有定时轮询或遥测。
-
-</details>
-
-## 支持的智能体
-
-Claude Code · Codex · Grok Build (Cursor) · Antigravity · WorkBuddy · CodeBuddy · OpenCode · OpenClaw · DeepSeek Harness · Kimi Code · Gemini CLI · GitHub Copilot CLI
-
-<details>
-<summary>查看 12 种助手的日志位置和支持范围</summary>
-
-| 智能体 | 数据位置 | 说明 |
-|---|---|---|
-| Claude Code | `~/.claude/projects/**/*.jsonl` | 文本、工具调用/结果、思考过程、AI 标题 |
-| Codex | `~/.codex/sessions/**/rollout-*.jsonl` | 会话元数据、消息、函数调用、推理 |
-| Grok Build（原 Cursor） | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl`（桌面端）和 `~/.grok/sessions/*/*/updates.jsonl`（CLI） | 桌面端 JSONL 与 CLI ACP 更新；支持 `GROK_HOME` |
-| Antigravity | `~/.gemini/**/*.jsonl` | 尽力解析；Gemini 聊天文件单独处理 |
-| WorkBuddy | `~/.workbuddy/projects/**/*.jsonl` | 兼容 `~/.workbuddy-*` 变体目录 |
-| CodeBuddy | `~/.codebuddy/projects/**/*.jsonl` | 与 WorkBuddy 相同的记录格式 |
-| OpenCode | `~/.local/share/opencode/opencode.db` | 只读 SQLite，每个会话一条记录 |
-| OpenClaw | `~/.openclaw/agents/*/sessions/*.jsonl` | 跳过子智能体与频道日志 |
-| DeepSeek Harness | `~/.dsh/sessions/**/session.v*.jsonl[.zstd]` | 每个会话取最新一代，应用内解压 zstd |
-| Kimi Code | `~/.kimi-code/sessions/*/*/agents/main/wire.jsonl` | 仅主智能体，跳过子智能体 |
-| Gemini CLI | `~/.gemini/tmp/*/chats/session-*.json[l]` | 支持 JSON 与 JSONL 会话文件 |
-| GitHub Copilot CLI | `~/.copilot/session-store.db` | 只读 SQLite，每个会话一条记录 |
-
-暂不支持：Grok Build 桌面端 `state.vscdb`、Windsurf、Cline、Roo Code、Aider。见下方路线图。
+![模拟会话演示](docs/assets/demo.zh-CN.gif)
 
 </details>
 
@@ -156,30 +94,48 @@ macOS 提示应用已损坏，请执行
 v0.1.0 没有内置更新器。如果你还在 v0.1.0，请先从
 [下载页](https://archive.opbr.xyz/zh/download)或
 [GitHub Releases](https://github.com/OPBR/agent-archive/releases) 手动安装
-一次 v0.1.1；从 v0.1.1 起，可以在侧边栏使用 **检查更新**。v0.2.0 及之后的版本每次启动还会静默检查一次，发现新版本时在侧边栏显示提示，但仍需
+一次 v0.1.1；从 v0.1.1 起，可以在左下角使用 **设置 → 检查更新**。v0.2.0 及之后的版本每次启动还会静默检查一次，发现新版本时在侧边栏显示提示，但仍需
 点击 **下载并安装** 才会安装；应用不会定时轮询，也不会自动下载。v0.1.1 从
 GitHub 读取更新清单；之后的构建优先访问 Cloudflare 镜像，失败时回退到 GitHub。
 无论哪种情况，更新包本身都可能从镜像下载。Linux `.deb`/`.rpm` 用户请使用包
 管理器，或手动下载新安装包。详见
 [更新指南](https://archive.opbr.xyz/zh/guide/updates)。
 
-## 隐私
+## 隐私与权限
 
-- **完全本地。** 会话从你的磁盘读取，索引保存在应用本地数据目录的 SQLite
-  数据库中，不会上传到任何地方。可选的本地快照保存在同目录的 `snapshots.db`，
-  是未加密的本机副本，可随时在应用内删除，不会上传。
-- **只读。** 应用不会写入、删除或修改任何源日志。
-- **无遥测、无账号、无 API Key。** 不会上传会话数据。v0.1.0 不发起网络
-  请求；从 v0.1.1 起，应用只会为了检查或安装更新而访问更新源：v0.1.1 使用
-  GitHub，之后的构建优先使用 Cloudflare 镜像、失败时回退到 GitHub。v0.2.0
-  及之后的版本每次启动还会静默请求一次更新清单；请求不包含会话数据或持久安装
-  ID，浏览器演示和 CLI 不发起任何网络请求。
-- **导出文件请自行检查。** 日志和导出内容可能包含密钥或私有代码，分享前请
-  先审阅。
+- **查看历史** 无需注册。应用只读源日志，搜索索引保存在本机。可在 **设置 → 会话备份** 开启本机备份，默认关闭。备份未加密，分享 Markdown 导出文件前请检查敏感内容。
+- **发送对话** 会把提示词和附件交给所选 CLI。它可能联系服务商、使用额度并按自身权限修改项目。续接时会传递会话标识。关闭窗口隐藏到托盘后，任务仍可继续运行。
+- **更新** 是应用自身的网络请求。无遥测，更新请求不携带会话数据或持久标识。浏览器演示和 Agent Archive 自带的 CLI 不联网。
+
+## 支持的智能体
+
+Claude Code · Codex · Grok Build (Cursor) · Antigravity · WorkBuddy · CodeBuddy · OpenCode · OpenClaw · DeepSeek Harness · Kimi Code · Gemini CLI · GitHub Copilot CLI
+
+<details>
+<summary>查看 12 种助手的日志位置和支持范围</summary>
+
+| 智能体 | 数据位置 | 说明 |
+|---|---|---|
+| Claude Code | `~/.claude/projects/**/*.jsonl` | 文本、工具调用/结果、思考过程、AI 标题 |
+| Codex | `~/.codex/sessions/**/rollout-*.jsonl` | 会话元数据、消息、函数调用、推理 |
+| Grok Build（原 Cursor） | `~/.cursor/projects/*/agent-transcripts/**/*.jsonl`（桌面端）和 `~/.grok/sessions/*/*/updates.jsonl`（CLI） | 桌面端 JSONL 与 CLI ACP 更新；支持 `GROK_HOME` |
+| Antigravity | `~/.gemini/**/*.jsonl` | 尽力解析；Gemini 聊天文件单独处理 |
+| WorkBuddy | `~/.workbuddy/projects/**/*.jsonl` | 兼容 `~/.workbuddy-*` 变体目录 |
+| CodeBuddy | `~/.codebuddy/projects/**/*.jsonl` | 与 WorkBuddy 相同的记录格式 |
+| OpenCode | `~/.local/share/opencode/opencode.db` | 只读 SQLite，每个会话一条记录 |
+| OpenClaw | `~/.openclaw/agents/*/sessions/*.jsonl` | 跳过子智能体与频道日志 |
+| DeepSeek Harness | `~/.dsh/sessions/**/session.v*.jsonl[.zstd]` | 每个会话取最新一代，应用内解压 zstd |
+| Kimi Code | `~/.kimi-code/sessions/*/*/agents/main/wire.jsonl` | 仅主智能体，跳过子智能体 |
+| Gemini CLI | `~/.gemini/tmp/*/chats/session-*.json[l]` | 支持 JSON 与 JSONL 会话文件 |
+| GitHub Copilot CLI | `~/.copilot/session-store.db` | 只读 SQLite，每个会话一条记录 |
+
+暂不支持：Grok Build 桌面端 `state.vscdb`、Windsurf、Cline、Roo Code、Aider。见下方路线图。
+
+</details>
 
 ## 连接 Agent（MCP）
 
-在桌面端侧栏点击 **连接 Agent**，可一键把 Agent Archive 接入 Claude Code、Codex、
+在桌面端左下角点击 **设置 → 连接 Agent**，可一键把 Agent Archive 接入 Claude Code、Codex、
 Grok Build、OpenCode、Kimi Code、Gemini CLI、GitHub Copilot CLI 以及其他 MCP
 客户端。应用会先写入 `.bak` 备份，并且只更新 `agent-archive` 这一项；也可以手动
 复制命令或配置。服务通过 stdio 在本地运行——不开放端口、不上传、不写入源日志：
@@ -246,25 +202,7 @@ Git 钩子（lefthook + commitlint）会随 `pnpm install` 自动安装。
 - [SECURITY.md](SECURITY.md) — 漏洞报告方式
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — 社区行为准则
 
-## 路线图
-
-**下一步：稳定与规模化**
-
-- 在 Windows、macOS 和 Linux 真机上完成桌面端验证。
-- 建立合成性能基准，并针对长列表、语法高亮、大文件和扫描进度做规模化优化。
-- 增加按智能体、项目和日期范围的搜索过滤，以及会话内搜索。
-- 操作系统代码签名：Windows 安装包签名，以及 macOS 签名与公证。
-- 本地只读 stdio MCP 服务器（`aa mcp`）已上线，桌面端侧栏「连接 Agent」可复制
-  Claude Code、Codex、Grok Build、OpenCode、Kimi Code 等客户端配置。
-
-**更远期**
-
-- 按项目和智能体统计 Token 与成本。
-- 通过导出包实现团队共享，无需云端账号。
-- 在独立仓库中选择性提供付费/开源核心服务，不削弱本地优先的核心承诺。
-  见[许可证与可持续策略](https://archive.opbr.xyz/BUSINESS)。
-
-完整状态和已考虑但未排期的项目见[路线图](https://archive.opbr.xyz/zh/guide/roadmap)。
+[路线图](https://archive.opbr.xyz/zh/guide/roadmap)
 
 ## 支持项目
 
