@@ -13,7 +13,9 @@ already shipped.
 
 ## Current status
 
-As of v0.6.0:
+As of v0.7.0:
+
+- The workspace combines Claude Code and Codex chat, split terminals, session history and Insights.
 
 - Insights links local activity charts to sessions. Year in review exports
   shareable PNG cards. The sidebar also offers a reusable first-run guide.

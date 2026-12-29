@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-29
+
+### Added
+
+- Chat with Claude Code and Codex using installed CLIs. Paste images inline and review supported approval requests.
+- Mix chat and terminal panes. Drag tabs to reorder or split them, and resume recent project sessions without duplicate tabs.
+
+### Changed
+
+- Workspace, history and Insights share navigation and keep open panes and drafts when switching views.
+- Settings now groups updates, agent connections, session backups and About.
+- New graphite icon and softer light and dark themes.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added
@@ -477,7 +490,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/OPBR/agent-archive/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/OPBR/agent-archive/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/OPBR/agent-archive/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/OPBR/agent-archive/compare/v0.3.3...v0.4.0
