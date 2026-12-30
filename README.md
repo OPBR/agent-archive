@@ -12,9 +12,9 @@ Agent Archive searches local sessions from 12 coding assistants. Open Claude Cod
 [![License](https://img.shields.io/github/license/OPBR/agent-archive)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
-![Claude Code and Codex drafts side by side in the workspace](docs/assets/workspace.png)
+![Open a session from Insights, then split the workspace between Claude Code and Codex](docs/assets/demo.gif)
 
-*Synthetic project and unsent drafts. Available for Windows, macOS and Linux.*
+*[Still image](docs/assets/workspace.png) · Synthetic project and unsent drafts. Available for Windows, macOS and Linux.*
 
 ## From an old conversation to a regression test
 
@@ -31,13 +31,6 @@ For search alone, just install the desktop app. For graphical chat, install and 
 In **Insights**, choose a date range, filter by project or assistant and click a bar to open matching sessions. [See an example](docs/assets/insights.png)
 
 **Year in review** exports three [sample card styles](docs/assets/rewind.jpg) covering your year, coding persona and assistant ranking. Cards omit project names, paths and conversation text. Counts cover timestamped user text in available local logs and backups. Other devices, deleted files and missing timestamps can leave gaps.
-
-<details>
-<summary>Watch search, Insights and year in review in the v0.6 interface</summary>
-
-![Demo with synthetic sessions](docs/assets/demo.gif)
-
-</details>
 
 ## Install
 

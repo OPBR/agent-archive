@@ -5,10 +5,10 @@ description: Local-first, open-source archive for Claude Code, Codex, Grok Build
 
 hero:
   name: Agent Archive
-  text: Every AI coding session, searchable — without leaving your machine.
-  tagline: One local timeline for every AI coding agent. Read-only discovery, instant full-text search and clean Markdown export. No cloud, no account, no telemetry.
+  text: Find the chat. Resume the work.
+  tagline: Search local history across 12 coding assistants. Resume a session in Claude Code or Codex and run tests in a terminal alongside it.
   image:
-    src: /icon.svg
+    src: /icon.svg?v=graphite
     alt: Agent Archive
   actions:
     - theme: brand

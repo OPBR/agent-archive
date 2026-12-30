@@ -5,10 +5,10 @@ description: 本地优先、开源的多智能体会话归档：支持 Claude Co
 
 hero:
   name: Agent Archive
-  text: 让每一次 AI 编程会话都能被找回
-  tagline: 在本地统一浏览所有 AI 编程智能体的会话历史。只读扫描、全文搜索、Markdown 导出，不需要云端、账号或遥测。
+  text: 找回上次的对话，接着写代码。
+  tagline: 在本机搜索 12 种编程助手的历史会话。用 Claude Code 或 Codex 继续对话，在旁边开一个终端跑测试。
   image:
-    src: /icon.svg
+    src: /icon.svg?v=graphite
     alt: Agent Archive
   actions:
     - theme: brand

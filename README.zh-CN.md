@@ -12,9 +12,9 @@ Agent Archive 把 12 种编程助手的本机历史放进同一个搜索框。�
 [![License](https://img.shields.io/github/license/OPBR/agent-archive)](LICENSE)
 ![平台](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
-![工作台中并排打开 Claude Code 和 Codex，分别准备检查重试逻辑和补充回归测试](docs/assets/workspace.zh-CN.png)
+![从数据洞察回到对话，再分屏使用 Claude Code 和 Codex](docs/assets/demo.zh-CN.gif)
 
-*截图使用模拟项目和未发送的草稿。支持 Windows、macOS 和 Linux。*
+*[分屏静态图](docs/assets/workspace.zh-CN.png) · 演示使用模拟项目和未发送的草稿。支持 Windows、macOS 和 Linux。*
 
 ## 从旧对话回到代码
 
@@ -31,13 +31,6 @@ Agent Archive 把 12 种编程助手的本机历史放进同一个搜索框。�
 在 **数据洞察** 选时间范围，按助手或项目筛选，再点柱形查看当天的会话。[查看示例](docs/assets/insights.zh-CN.png)
 
 **年度报告** 可以导出总览、编程人格和助手排行三种 [分享卡片](docs/assets/rewind.zh-CN.jpg)。卡片省略项目名、路径和对话正文。统计只覆盖本机日志和备份里带时间戳的用户文本，换过设备、清理过日志或缺少时间戳都会造成遗漏。
-
-<details>
-<summary>查看历史搜索、数据洞察与年度报告的演示（v0.6 界面）</summary>
-
-![模拟会话演示](docs/assets/demo.zh-CN.gif)
-
-</details>
 
 ## 安装
 
