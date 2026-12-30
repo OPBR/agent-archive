@@ -49,7 +49,10 @@ jobs:
           '@ | Set-Content dev.cjs
           $policy = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
           New-Item -Path $policy -Force | Out-Null
-          New-ItemProperty -Path $policy -Name 'agent-archive.exe' -Value '--remote-debugging-port=9237' | Out-Null
+          foreach ($appId in 'dev.agentarchive.app','agent-archive.exe') {
+            New-ItemProperty -Path $policy -Name $appId -Value '--remote-debugging-port=9237' | Out-Null
+          }
+          [Environment]::SetEnvironmentVariable('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS','--remote-debugging-port=9237','User')
       - name: Install 0.7.1 and upgrade via the updater's passive MSI command
         run: |
           function Install-Version($version, $flags) {
@@ -71,6 +74,7 @@ jobs:
           $app = Get-CimInstance Win32_Process -Filter "Name='agent-archive.exe'"
           if (!$app) { throw 'No automatic launch' }
           $parent = Get-Process -Id $app.ParentProcessId -ErrorAction SilentlyContinue
+          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object ParentProcessId -eq $app.ProcessId | ForEach-Object {"App webview diagnostic flag present: $($_.CommandLine.Contains('remote-debugging-port=9237'))"}
           "First app PID $($app.ProcessId), parent $($parent.Name)"
       - name: Run pnpm dev in the first automatically opened workspace
         run: node "$env:RUNNER_TEMP\tools\workspace-smoke.cjs"

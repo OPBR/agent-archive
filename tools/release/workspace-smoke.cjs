@@ -3,6 +3,13 @@ const path = require('node:path')
 const fs = require('node:fs')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function main() {
+  for (let attempt = 0; attempt < 16; attempt++) {
+    try {
+      if ((await fetch('http://127.0.0.1:9237/json/version')).ok) break
+    } catch {
+      await sleep(1000)
+    }
+  }
   const browser = await chromium.connectOverCDP('http://127.0.0.1:9237', { timeout: 30000 })
   const win = browser
     .contexts()
