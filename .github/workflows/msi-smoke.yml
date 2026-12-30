@@ -17,16 +17,17 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - name: Get both official installers and check digests
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
+          $expected = @{
+            '0.7.1'='4574249bdd6a08deba2080f2efd9c9b75bcd638b1572a30d209436ccb676ed8b'
+            '0.7.2'='770daab6e88d2071616987ad6fb8a9ed395fa47d8f316d79e2c67e49db2f985d'
+          }
           foreach ($v in '0.7.1','0.7.2') {
-            $tag = "v$v"
-            $asset = (gh release view $tag --json assets | ConvertFrom-Json).assets | Where-Object name -like "*_$($v)_x64_en-US.msi"
-            if (!$asset -or !$asset.digest) { throw "MSI missing for $tag" }
-            gh release download $tag -p $asset.name -O "$env:RUNNER_TEMP\$tag.msi"
-            if ("sha256:"+(Get-FileHash "$env:RUNNER_TEMP\$tag.msi").Hash -ine $asset.digest) { throw 'MSI digest mismatch' }
-            "$tag $($asset.digest)"
+            $file = "$env:RUNNER_TEMP\v$v.msi"
+            $url = "https://dl.opbr.xyz/agent-archive/releases/v$v/Agent.Archive_$($v)_x64_en-US.msi"
+            curl.exe --retry 3 -fsSL "$url" -o "$file"
+            if ($LASTEXITCODE -or ((Get-FileHash $file).Hash -ine $expected[$v])) { throw "MSI checksum mismatch for $v" }
+            "Verified $v"
           }
       - name: Prepare a disposable local project and WebView2 UI test
         run: |
