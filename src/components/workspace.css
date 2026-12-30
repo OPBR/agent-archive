@@ -283,40 +283,133 @@
 .ws-menu {
   position: absolute;
   z-index: 30;
-  top: calc(100% + 4px);
-  width: 220px;
-  max-height: min(70vh, 520px);
-  overflow: auto;
-  left: -80px;
+  top: calc(100% + 6px);
+  width: 272px;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: min(72vh, 560px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  left: -160px;
   border: 1px solid var(--border);
   background: var(--surface);
-  padding: 5px;
-  box-shadow: 0 10px 32px #0003;
-  border-radius: 10px;
+  padding: 6px;
+  box-shadow:
+    0 12px 36px #0004,
+    0 2px 8px #0002;
+  border-radius: 12px;
 }
 .ws-menu button {
   width: 100%;
   justify-content: flex-start;
-  padding: 8px 10px;
+  text-align: left;
+  gap: 10px;
+  min-height: 34px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.ws-menu button svg {
+  opacity: 0.85;
 }
 .ws-menu hr {
   width: 100%;
   border: 0;
   border-top: 1px solid var(--border);
-  margin: 4px 0;
+  margin: 6px 4px;
+}
+.ws-menu small {
+  margin: 0;
 }
 .ws-menu-label {
-  padding: 6px 10px 3px;
+  padding: 9px 10px 4px;
   font-size: 11px;
   font-weight: 600;
+  letter-spacing: 0.03em;
   color: var(--muted);
+}
+.ws-menu-note {
+  padding: 4px 10px 8px;
+  line-height: 1.45;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ws-menu-title {
+  display: block;
+  padding: 8px 10px 4px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.ws-menu .ws-menu-location {
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 46px;
+  padding: 7px 10px;
+  margin-bottom: 2px;
+  background: color-mix(in srgb, var(--surface-2) 55%, transparent);
+}
+.ws-menu-location > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+.ws-menu-location small {
+  font-size: 10px;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ws-menu-location b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.ws-menu-location em {
+  flex: none;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--accent);
+}
+.ws-dirs {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.ws-empty .ws-dirs {
+  align-items: stretch;
+  min-width: min(320px, 80vw);
+}
+.ws-dirs button {
+  justify-content: flex-start;
+  text-align: left;
+  min-width: 0;
+  gap: 10px;
+}
+.ws-dirs button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-dirs .ws-dir-back {
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  margin-top: 5px;
+  padding-top: 9px;
 }
 .ws-quick .ws-menu {
   left: 0;
   top: calc(100% + 6px);
-}
-.ws-quick .ws-menu small {
-  margin: 4px 8px 8px;
 }
 .ws-quick {
   position: relative;
@@ -326,7 +419,7 @@
   color: var(--muted);
   font-size: 12px;
 }
-.ws nav small {
+.ws nav > small {
   margin: 22px 9px 6px;
 }
 .ws-list {
@@ -755,28 +848,22 @@
 }
 .ws-quick {
   margin-bottom: 12px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
-.ws nav .ws-quick button {
+.ws nav .ws-quick > button {
   justify-content: center;
   min-height: 36px;
 }
 .ws nav .ws-quick > button {
   width: auto;
   flex: 0 0 auto;
-}
-.ws nav .ws-quick > button:first-child {
-  flex: 1 0 100%;
-}
-.ws nav .ws-quick > button:not(.btn) {
   border: 1px solid var(--border);
 }
-.ws nav .ws-quick > button:nth-child(2) {
+.ws nav .ws-quick > button:first-child {
   flex: 1;
   min-width: 0;
 }
-.ws nav .ws-quick > button:nth-child(3),
-.ws-quick > button:last-of-type {
+.ws nav .ws-quick > button:last-of-type {
   width: 36px;
 }
 .ws nav .ws-destination {
@@ -1038,4 +1125,17 @@
 }
 .ws.folded .ws-quick > button span {
   display: none;
+}
+.ws.folded .ws-quick .ws-menu {
+  width: 272px;
+}
+.ws.folded .ws-quick .ws-menu span {
+  display: inline;
+}
+.ws.folded .ws-quick .ws-menu .ws-menu-location > span {
+  display: flex;
+}
+.ws.folded .ws-menu button {
+  justify-content: flex-start;
+  padding: 7px 10px;
 }

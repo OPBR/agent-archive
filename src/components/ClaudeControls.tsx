@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { invoke } from '@tauri-apps/api/core'
 import type { ClaudeOptions } from '../lib/chatConnection'
+import type { ChatModel, ChatModelOption } from '../lib/chatProtocol'
 import type { TFunc } from '../lib/i18n'
 import { isDesktop } from '../lib/updater'
 import { AgentIcon } from './AgentIcon'
@@ -50,23 +51,41 @@ const efforts = [
 ] as const
 const models = ['sonnet', 'opus', 'haiku']
 const modelLabel = (model: string) => (models.includes(model) ? model[0].toUpperCase() + model.slice(1) : model)
+const fallbackModels: ChatModelOption[] = models.map((value) => ({ value, label: modelLabel(value) }))
 
 interface Props {
   t: TFunc
   value: ClaudeOptions
-  reported: string
+  model: ChatModel | null
+  models: ChatModelOption[]
   onChange: (options: ClaudeOptions) => void
   busy: boolean
   active: boolean
 }
 
-export function ClaudeControls({ t, value, reported, onChange, busy, active }: Props) {
+export function ClaudeControls({ t, value, model, models: reportedModels, onChange, busy, active }: Props) {
   const [panel, setPanel] = useState<'mode' | 'model' | null>(null)
   const [custom, setCustom] = useState('')
   const anchor = useRef<HTMLButtonElement | null>(null)
   const popup = useRef<HTMLDivElement>(null)
   const mode = t(modes.find(([v]) => v === value.mode)![1])
-  const model = modelLabel(reported || value.model || t('ccDefault'))
+  const choices = reportedModels.length ? reportedModels : fallbackModels
+  const currentOption = model
+    ? choices.find((item) => item.value === model.id || item.resolved === model.id)
+    : undefined
+  const actual = model ? modelLabel(model.label || currentOption?.label || model.id) : ''
+  const pending = value.model
+    ? modelLabel(choices.find((item) => item.value === value.model)?.label || value.model)
+    : ''
+  const shownModel = actual || pending || t('ccModelUnknown')
+  const detail = [
+    shownModel,
+    model?.id,
+    value.model && !actual ? t('ccModelPending') : '',
+    value.effort ? t(efforts.find(([v]) => v === value.effort)![1]) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const effort = value.effort ? t(efforts.find(([v]) => v === value.effort)![1]) : ''
   const valid = /^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,127}$/.test(custom.trim())
   function open(button: HTMLButtonElement, next: typeof panel) {
@@ -120,14 +139,14 @@ export function ClaudeControls({ t, value, reported, onChange, busy, active }: P
       <button
         className="cc-model"
         disabled={busy}
-        title={[model, effort].filter(Boolean).join(' · ')}
-        aria-label={t('ccModel') + ' · ' + model + ' ' + effort}
+        title={detail}
+        aria-label={t('ccModel') + ' · ' + detail}
         aria-haspopup="dialog"
         aria-expanded={panel === 'model'}
         onClick={(e) => open(e.currentTarget, 'model')}
       >
         <AgentIcon agent="claude-code" size={16} />
-        <span>{model}</span>
+        <span>{shownModel}</span>
         {effort && <em>{effort}</em>}
         <ComposerIcon name="down" />
       </button>
@@ -168,10 +187,24 @@ export function ClaudeControls({ t, value, reported, onChange, busy, active }: P
             ) : (
               <>
                 <strong>{t('ccModel')}</strong>
+                {model && (
+                  <div className="cc-current-model">
+                    <small>{t('ccCurrentModel')}</small>
+                    <b title={model.id}>{actual}</b>
+                  </div>
+                )}
                 <div className="cc-pills">
-                  {[undefined, ...models].map((v) => (
-                    <button key={v || 'default'} aria-pressed={v === value.model} onClick={() => choose({ model: v })}>
-                      {v ? modelLabel(v) : t('ccDefault')}
+                  <button aria-pressed={value.model === undefined} onClick={() => choose({ model: undefined })}>
+                    {t('ccFollowCli')}
+                  </button>
+                  {choices.map((item) => (
+                    <button
+                      key={item.value}
+                      title={item.description || item.resolved || item.value}
+                      aria-pressed={item.value === value.model}
+                      onClick={() => choose({ model: item.value })}
+                    >
+                      {modelLabel(item.label)}
                     </button>
                   ))}
                 </div>

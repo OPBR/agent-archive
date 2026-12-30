@@ -51,6 +51,20 @@ export interface ChatUsage {
   contextWindow?: number
   costUsd?: number
 }
+export interface ChatModel {
+  id: string
+  label?: string
+  provider?: string
+  effort?: string
+  resolved?: string
+}
+export interface ChatModelOption {
+  value: string
+  label: string
+  description?: string
+  resolved?: string
+  supportsEffort?: boolean
+}
 export interface ChatCommand {
   name: string
   description?: string
@@ -66,7 +80,8 @@ export type ChatEvent =
   | { kind: 'approval'; request: Approval }
   | { kind: 'resolved'; key: string }
   | { kind: 'session'; id: string }
-  | { kind: 'model'; name: string }
+  | { kind: 'model'; model: ChatModel }
+  | { kind: 'models'; models: ChatModelOption[] }
   | { kind: 'usage'; usage: ChatUsage }
   | { kind: 'commands'; commands: ChatCommand[] }
   | { kind: 'done' }
@@ -122,6 +137,24 @@ function parseCommands(value: unknown): ChatCommand[] {
   }
   return out
 }
+function parseModels(value: unknown): ChatModelOption[] {
+  const out: ChatModelOption[] = []
+  const seen = new Set<string>()
+  for (const item of list(value)) {
+    const entry = obj(item)
+    const id = str(entry.value) || str(entry.id) || str(entry.name)
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    out.push({
+      value: id,
+      label: str(entry.displayName) || str(entry.label) || id,
+      description: str(entry.description) || undefined,
+      resolved: str(entry.resolvedModel) || str(entry.resolved) || undefined,
+      supportsEffort: typeof entry.supportsEffort === 'boolean' ? entry.supportsEffort : undefined,
+    })
+  }
+  return out
+}
 
 // One state machine per stdio connection. IDs from the CLI are scoped to that connection.
 export class ChatProtocol {
@@ -140,7 +173,7 @@ export class ChatProtocol {
   private requests = new Map<number, string>()
   private fresh = true
   private usage: ChatUsage = { session: emptyCounts() }
-  private modelName = ''
+  private model: ChatModel | null = null
   private turnStartSession = emptyCounts()
   private claudeTurnUsage: ChatTokenCounts | null = null
   private claudeSeen = new Set<string>()
@@ -178,10 +211,32 @@ export class ChatProtocol {
   private emitUsage() {
     this.emit({ kind: 'usage', usage: { ...this.usage, session: { ...this.usage.session } } })
   }
-  private emitModel(name: string) {
-    if (!name || name === this.modelName) return
-    this.modelName = name
-    this.emit({ kind: 'model', name })
+  private emitModel(id: string, extra: Omit<ChatModel, 'id'> = {}) {
+    if (!id) return
+    const prev = this.model
+    const next: ChatModel = {
+      ...(prev?.id === id ? prev : {}),
+      id,
+      ...(extra.label ? { label: extra.label } : {}),
+      ...(extra.provider ? { provider: extra.provider } : {}),
+      ...(extra.effort ? { effort: extra.effort } : {}),
+      ...(extra.resolved ? { resolved: extra.resolved } : {}),
+    }
+    if (
+      prev &&
+      prev.id === next.id &&
+      prev.label === next.label &&
+      prev.provider === next.provider &&
+      prev.effort === next.effort &&
+      prev.resolved === next.resolved
+    )
+      return
+    this.model = next
+    this.emit({ kind: 'model', model: next })
+  }
+  private emitModels(value: unknown) {
+    const models = parseModels(value)
+    if (models.length) this.emit({ kind: 'models', models })
   }
   private emitCommands(value: unknown) {
     const commands = parseCommands(value)
@@ -288,8 +343,13 @@ export class ChatProtocol {
     if (msg.type === 'control_response' && this.pending && (this.prompt || this.images.length)) {
       const response = obj(msg.response)
       if (response.request_id === 'init') {
-        if (response.subtype === 'success') this.sendClaude()
-        else this.finish(str(response.error))
+        if (response.subtype === 'success') {
+          const init = obj(response.response)
+          this.emitModel(str(init.model))
+          this.emitModels(init.models)
+          this.emitCommands(init.commands)
+          this.sendClaude()
+        } else this.finish(str(response.error))
       }
       return
     }
@@ -392,9 +452,22 @@ export class ChatProtocol {
           }
         }
         const modelUsage = obj(msg.modelUsage)
-        const models = Object.keys(modelUsage)
-        if (models.length === 1) this.emitModel(models[0]!)
-        else this.emitModel(str(msg.model))
+        const usedModels = Object.keys(modelUsage)
+        let actualModel = str(msg.model)
+        if (usedModels.length === 1) actualModel = usedModels[0]!
+        else if (usedModels.length > 1 && (!actualModel || !usedModels.includes(actualModel))) {
+          let best = ''
+          let score = -1
+          for (const [name, raw] of Object.entries(modelUsage)) {
+            const total = tokenCounts(raw)?.total ?? 0
+            if (total > score) {
+              score = total
+              best = name
+            }
+          }
+          actualModel = best || actualModel
+        }
+        if (actualModel) this.emitModel(actualModel)
         let modelCost = 0
         for (const entry of Object.values(modelUsage)) {
           const info = obj(entry)
@@ -445,7 +518,10 @@ export class ChatProtocol {
           this.finish('')
           return
         }
-        this.emitModel(str(result.model))
+        this.emitModel(str(result.model), {
+          provider: str(result.modelProvider),
+          effort: str(result.reasoningEffort),
+        })
         this.session(id)
         this.startTurn()
       } else if (request === 'turn/start') this.turn = str(obj(result.turn).id)

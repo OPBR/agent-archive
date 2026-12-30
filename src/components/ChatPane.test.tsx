@@ -110,7 +110,7 @@ it('applies Claude settings only on send and resumes after the previous process 
   const receive = (msg: unknown) => act(() => invoke.mock.calls[0][1].events!.receive(JSON.stringify(msg)))
   receive({ type: 'control_response', response: { request_id: 'init', subtype: 'success' } })
   receive({ type: 'system', subtype: 'init', session_id: 'keep-me', model: 'actual-model' })
-  expect(screen.getByText('actual-model')).toBeTruthy()
+  expect(screen.getAllByText('actual-model').length).toBeGreaterThan(0)
   receive({ type: 'result', subtype: 'success', result: 'Done' })
   const field = screen.getByRole('textbox')
   fireEvent.change(field, { target: { value: 'next turn' } })
@@ -285,9 +285,23 @@ it('completes @ file mentions from the project listing and inserts a safe path',
 it('shows the real model and token usage reported by Claude and Codex', async () => {
   invoke.mockResolvedValue('p1')
   const view = render(<ChatPane {...opts} agent="claude-code" />)
+  expect(screen.getByRole('button', { name: /Model · Model pending from CLI/ })).toBeTruthy()
+  expect(document.querySelector('.cc-meta .chat-model')).toBeNull()
   submit('hi')
   const receive = (message: unknown) => act(() => invoke.mock.calls[0][1].events!.receive(JSON.stringify(message)))
-  receive({ type: 'control_response', response: { request_id: 'init', subtype: 'success' } })
+  receive({
+    type: 'control_response',
+    response: {
+      request_id: 'init',
+      subtype: 'success',
+      response: {
+        models: [
+          { value: 'sonnet', displayName: 'Sonnet 5.5', resolvedModel: 'claude-sonnet-5-5' },
+          { value: 'opus', displayName: 'Opus 5.5' },
+        ],
+      },
+    },
+  })
   receive({ type: 'system', subtype: 'init', session_id: 's', model: 'claude-sonnet-5-5', slash_commands: ['compact'] })
   receive({
     type: 'assistant',
@@ -305,10 +319,16 @@ it('shows the real model and token usage reported by Claude and Codex', async ()
     usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 30, cache_creation_input_tokens: 10 },
     total_cost_usd: 0.012,
   })
-  expect(screen.getByText('claude-sonnet-5-5')).toBeTruthy()
+  expect(screen.getByRole('button', { name: /Model · Sonnet 5\.5/ })).toBeTruthy()
+  expect(document.querySelector('.cc-meta .chat-model')?.textContent).toBe('Sonnet 5.5')
+  expect(document.querySelector('.cc-meta .chat-model')?.getAttribute('title')).toContain('claude-sonnet-5-5')
   expect(screen.getByText(/160 tokens/)).toBeTruthy()
   expect(screen.getByText(/\$0\.0120/)).toBeTruthy()
   expect(screen.getByTitle(/Input tokens: 100/)).toBeTruthy()
+  click(/Model · Sonnet 5\.5/)
+  expect(screen.getByRole('dialog', { name: 'Model' }).textContent).toContain('Current model')
+  expect(screen.getByRole('button', { name: 'Opus 5.5' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Follow CLI default' })).toBeTruthy()
   view.unmount()
 
   const second = render(<ChatPane {...opts} agent="codex" />)
@@ -318,7 +338,10 @@ it('shows the real model and token usage reported by Claude and Codex', async ()
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('chat_start', expect.anything()))
   const receiveCodex = (message: unknown) => act(() => invoke.mock.calls[0][1].events!.receive(JSON.stringify(message)))
   receiveCodex({ id: 1, result: {} })
-  receiveCodex({ id: 2, result: { thread: { id: 'new' }, model: 'gpt-5-codex' } })
+  receiveCodex({
+    id: 2,
+    result: { thread: { id: 'new' }, model: 'gpt-5-codex', modelProvider: 'openai', reasoningEffort: 'high' },
+  })
   receiveCodex({
     method: 'thread/tokenUsage/updated',
     params: {
@@ -332,6 +355,7 @@ it('shows the real model and token usage reported by Claude and Codex', async ()
     },
   })
   expect(second.getByText('gpt-5-codex')).toBeTruthy()
+  expect(second.getByText('openai · high')).toBeTruthy()
   expect(second.getByText(/480k tokens/)).toBeTruthy()
   expect(second.getByText(/Context 140k\/200k · 70%/)).toBeTruthy()
 })

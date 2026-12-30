@@ -1920,6 +1920,18 @@ describe('workspace', () => {
     }
   })
 
+  it('puts each session agent icon in a fixed left column', async () => {
+    await renderDesktopWithSessions(makeFixtureSessions().slice(0, 2))
+    const rows = Array.from(document.querySelectorAll('.session-item'))
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      expect(row.firstElementChild?.classList.contains('session-agent')).toBe(true)
+      expect(row.querySelector('.session-agent .agent-icon')).toBeTruthy()
+      expect(row.querySelector('.session-body .title')).toBeTruthy()
+      expect(row.querySelector('.badge.agent-badge')).toBeNull()
+    }
+  })
+
   it('splits history and insights side by side through the inline pane launcher', async () => {
     const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     try {
@@ -1948,14 +1960,21 @@ describe('workspace', () => {
     }
   })
 
-  it('creates AI sessions and terminals directly from the sidebar without dialogs', async () => {
+  it('creates AI sessions and terminals directly in the focused task directory without dialogs', async () => {
     await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+    click('Resume in workspace')
+    await screen.findByPlaceholderText('Describe a task or paste an image…')
     const before = document.querySelectorAll('.ws-tab').length
-    click('New AI session')
+    click('New task')
+    const first = await screen.findByRole('menu')
+    expect(within(first).getByText('shop-api')).toBeTruthy()
+    fireEvent.click(within(first).getByRole('menuitem', { name: /Claude Code/ }))
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(await screen.findByPlaceholderText('Describe a task or paste an image…')).toBeTruthy()
+    expect(screen.getAllByPlaceholderText('Describe a task or paste an image…')).toHaveLength(2)
     expect(document.querySelectorAll('.ws-tab')).toHaveLength(before + 1)
-    click('New terminal')
+    click('New task')
+    const second = await screen.findByRole('menu')
+    fireEvent.click(within(second).getByRole('menuitem', { name: 'Bash' }))
     await waitFor(() =>
       expect(mocks.terminalStart).toHaveBeenCalledWith(
         expect.objectContaining({ tool: 'shell', shell: 'bash', cwd: '/work/shop-api' }),
@@ -1964,17 +1983,47 @@ describe('workspace', () => {
     expect(document.querySelectorAll('.ws-tab')).toHaveLength(before + 2)
   })
 
+  it('asks for a directory before creating when no directory is selected', async () => {
+    mocks.dialogOpen.mockResolvedValue('/work/new-project')
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+    click('New task')
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByText('Not selected')).toBeTruthy()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Claude Code/ }))
+    expect(mocks.terminalStart).not.toHaveBeenCalled()
+    expect(document.querySelectorAll('.ws-tab')).toHaveLength(1)
+    expect(screen.getByText('Choose a new session location')).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: /Choose another folder/ }))
+    await waitFor(() => expect(mocks.dialogOpen).toHaveBeenCalledWith({ directory: true, multiple: false }))
+    await waitFor(() => expect(document.querySelectorAll('.ws-tab')).toHaveLength(2))
+    expect(await screen.findByText('/work/new-project')).toBeTruthy()
+  })
+
+  it('does not create a session when directory selection is cancelled', async () => {
+    mocks.dialogOpen.mockResolvedValue(null)
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+    click('New task')
+    const menu = await screen.findByRole('menu')
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Claude Code/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /Choose another folder/ }))
+    await waitFor(() => expect(mocks.dialogOpen).toHaveBeenCalled())
+    expect(document.querySelectorAll('.ws-tab')).toHaveLength(1)
+    expect(screen.getByText('Choose a new session location')).toBeTruthy()
+  })
+
   it('only lists locally installed agents and shells in the new menu', async () => {
     mocks.detectLocalTools.mockResolvedValue({ agents: ['claude-code'], shells: ['bash'], home: '/home/test' })
     await renderDesktopWithSessions([makeFixtureSessions()[0]!])
-    click('More')
+    click('Resume in workspace')
+    await screen.findByPlaceholderText('Describe a task or paste an image…')
+    click('New task')
     const menu = await screen.findByRole('menu')
     expect(within(menu).getByRole('menuitem', { name: /Claude Code/ })).toBeTruthy()
     expect(within(menu).queryByRole('menuitem', { name: /Codex/ })).toBeNull()
     expect(within(menu).getByRole('menuitem', { name: 'Bash' })).toBeTruthy()
     fireEvent.click(within(menu).getByRole('menuitem', { name: /Claude Code/ }))
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(await screen.findByPlaceholderText('Describe a task or paste an image…')).toBeTruthy()
+    expect(screen.getAllByPlaceholderText('Describe a task or paste an image…').length).toBeGreaterThan(0)
   })
 
   it('disables resume when the agent CLI is not installed locally', async () => {
@@ -1984,7 +2033,10 @@ describe('workspace', () => {
     await waitFor(() =>
       expect((screen.getByRole('button', { name: 'Resume in workspace' }) as HTMLButtonElement).disabled).toBe(true),
     )
-    expect(screen.getByRole('button', { name: 'New AI session' }).hasAttribute('disabled')).toBe(true)
+    click('New task')
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).queryByRole('menuitem', { name: /Claude Code/ })).toBeNull()
+    expect(within(menu).getByText('No local AI CLI was detected. Install one to start a session.')).toBeTruthy()
   })
 
   it('opens a resumed session in chat and splits with a shell from the pane launcher', async () => {
@@ -2049,7 +2101,9 @@ describe('workspace', () => {
       click('Resume in workspace')
       const field = await screen.findByPlaceholderText('Describe a task or paste an image…')
       fireEvent.change(field, { target: { value: 'keep this' } })
-      click('New terminal')
+      click('New task')
+      const menu = await screen.findByRole('menu')
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Bash' }))
       await waitFor(() => expect(mocks.terminalStart).toHaveBeenCalledTimes(1))
       const closeButtons = tabCloseButtons
       expect(closeButtons()).toHaveLength(3)

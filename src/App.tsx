@@ -2181,9 +2181,14 @@ export default function App() {
               {scanning && <p className="list-note">{t('indexUpdating')}</p>}
               {results.map((hit) => (
                 <button key={hit.key} className="session-item" onClick={() => openHit(hit)}>
-                  <span className="title" dangerouslySetInnerHTML={{ __html: hit.snippet }} />
-                  <span className="meta">
-                    {AGENTS[hit.agent].label} · {hit.title}
+                  <span className="session-agent" title={AGENTS[hit.agent].label}>
+                    <AgentIcon agent={hit.agent} size={15} />
+                  </span>
+                  <span className="session-body">
+                    <span className="title" dangerouslySetInnerHTML={{ __html: hit.snippet }} />
+                    <span className="meta">
+                      {AGENTS[hit.agent].label} · {hit.title}
+                    </span>
                   </span>
                 </button>
               ))}
@@ -2205,13 +2210,14 @@ export default function App() {
                       if (time) setInsightTarget({ id: s.id, time })
                     }}
                   >
-                    <span className="title">{s.title}</span>
-                    <span className="meta">
-                      <span className="badge agent-badge">
-                        <AgentIcon agent={s.agent} size={13} />
-                        {AGENTS[s.agent].short}
+                    <span className="session-agent" title={AGENTS[s.agent].label}>
+                      <AgentIcon agent={s.agent} size={15} />
+                    </span>
+                    <span className="session-body">
+                      <span className="title">{s.title}</span>
+                      <span className="meta">
+                        {formatDate(s.updatedAt, locale)} · {t('msgs', { n: s.messageCount })}
                       </span>
-                      {formatDate(s.updatedAt, locale)} · {t('msgs', { n: s.messageCount })}
                     </span>
                   </button>
                 ))}

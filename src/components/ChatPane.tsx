@@ -1,7 +1,16 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { connectChat, type ClaudeOptions } from '../lib/chatConnection'
 import { ClaudeContext, ClaudeControls, ComposerIcon } from './ClaudeControls'
-import type { Approval, ChatAgent, ChatCommand, ChatEntry, ChatEvent, ChatUsage } from '../lib/chatProtocol'
+import type {
+  Approval,
+  ChatAgent,
+  ChatCommand,
+  ChatEntry,
+  ChatEvent,
+  ChatModel,
+  ChatModelOption,
+  ChatUsage,
+} from '../lib/chatProtocol'
 import { renderMarkdown } from '../lib/markdown'
 import type { DictKey, TFunc } from '../lib/i18n'
 import { AGENTS, type AgentMessage } from '../lib/types'
@@ -53,6 +62,17 @@ function formatTokens(n: number) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M'
   if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k'
   return String(n)
+}
+
+function modelLabel(model: ChatModel | null, options: ChatModelOption[]) {
+  if (!model) return ''
+  const option = options.find((item) => item.value === model.id || item.resolved === model.id)
+  return model.label || option?.label || model.id
+}
+
+function modelDetail(model: ChatModel | null, options: ChatModelOption[]) {
+  if (!model) return ''
+  return [modelLabel(model, options), model.id, model.provider, model.effort].filter(Boolean).join(' · ')
 }
 
 function UsageBadge({ usage, t }: { usage: ChatUsage | null; t: TFunc }) {
@@ -170,7 +190,8 @@ export default function ChatPane({
   const connection = useRef<ReturnType<typeof connectChat> | null>(null)
   const closing = useRef<Promise<void> | undefined>(undefined)
   const [options, setOptions] = useState<ClaudeOptions>({})
-  const [reported, setReported] = useState('')
+  const [model, setModel] = useState<ChatModel | null>(null)
+  const [modelOptions, setModelOptions] = useState<ChatModelOption[]>([])
   const [usage, setUsage] = useState<ChatUsage | null>(null)
   const [commands, setCommands] = useState<ChatCommand[]>([])
   const [projectFiles, setProjectFiles] = useState<string[]>([])
@@ -289,7 +310,7 @@ export default function ChatPane({
   function changeOptions(next: ClaudeOptions) {
     if (busy || (next.mode === options.mode && next.model === options.model && next.effort === options.effort)) return
     disconnect()
-    if (next.model !== options.model) setReported('')
+    if (next.model !== options.model) setModel(null)
     setUsage(null)
     setOptions(next)
   }
@@ -378,7 +399,10 @@ export default function ChatPane({
       function handle(event: ChatEvent) {
         switch (event.kind) {
           case 'model':
-            setReported(event.name)
+            setModel(event.model)
+            break
+          case 'models':
+            setModelOptions(event.models)
             break
           case 'usage':
             setUsage(event.usage)
@@ -704,7 +728,8 @@ export default function ChatPane({
             <ClaudeControls
               t={t}
               value={options}
-              reported={reported}
+              model={model}
+              models={modelOptions}
               busy={busy}
               active={active}
               onChange={changeOptions}
@@ -734,24 +759,19 @@ export default function ChatPane({
           </div>
         )}
       </div>
-      {claude && (
-        <div className="cc-meta">
-          <ClaudeContext cwd={cwd} t={t} active={active} busy={busy} />
-          <UsageBadge usage={usage} t={t} />
-          <span role="status">{busy ? t(request ? 'chatWaiting' : 'chatBusy') : ''}</span>
-        </div>
-      )}
-      {!claude && (
-        <div className="cc-meta">
-          {reported && (
-            <span className="chat-model" title={reported}>
-              {reported}
-            </span>
-          )}
-          <UsageBadge usage={usage} t={t} />
-          <span role="status">{busy ? t(request ? 'chatWaiting' : 'chatBusy') : ''}</span>
-        </div>
-      )}
+      <div className="cc-meta">
+        {claude && <ClaudeContext cwd={cwd} t={t} active={active} busy={busy} />}
+        {model && (
+          <span className="chat-model" title={modelDetail(model, modelOptions)}>
+            {modelLabel(model, modelOptions)}
+          </span>
+        )}
+        {!claude && model && (model.provider || model.effort) && (
+          <span className="chat-model-meta">{[model.provider, model.effort].filter(Boolean).join(' · ')}</span>
+        )}
+        <UsageBadge usage={usage} t={t} />
+        <span role="status">{busy ? t(request ? 'chatWaiting' : 'chatBusy') : ''}</span>
+      </div>
     </div>
   )
 }

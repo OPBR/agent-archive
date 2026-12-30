@@ -157,11 +157,18 @@
   white-space: pre-wrap;
 }
 .chat-usage,
-.chat-model {
+.chat-model,
+.chat-model-meta {
   flex: none;
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+.chat-model-meta {
+  overflow: hidden;
+  max-width: 180px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .chat-model {
   overflow: hidden;
@@ -472,6 +479,25 @@
   padding: 5px 7px;
   line-height: 1.5;
   color: var(--muted);
+}
+.cc-current-model {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 7px;
+  min-width: 0;
+  font-size: 12px;
+}
+.cc-current-model small {
+  flex: none;
+  padding: 0;
+}
+.cc-current-model b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
 }
 .cc-popup button {
   font: inherit;

@@ -58,6 +58,8 @@ const shells: Record<string, string> =
     ? { powershell: 'PowerShell', 'git-bash': 'Git Bash', cmd: 'CMD', wsl: 'WSL', pwsh: 'PowerShell 7' }
     : { bash: 'Bash', zsh: 'Zsh', fish: 'Fish', sh: 'sh', pwsh: 'PowerShell' }
 type Place = 'single' | 'replace' | Axis
+type CreateRequest = { kind: 'agent'; agent: keyof typeof agents } | { kind: 'terminal'; shell: string }
+type CreateSurface = 'menu' | 'launcher' | 'empty'
 export type ResumeTask = {
   agent: AgentId
   title: string
@@ -235,6 +237,8 @@ export default function Workspace({
   const themeLabel = t(theme === 'dark' ? 'themeLight' : 'themeDark')
   const preferences = useRef<HTMLDialogElement>(null)
   const [menu, setMenu] = useState<'top' | 'side' | null>(null)
+  const [choosing, setChoosing] = useState<{ request: CreateRequest | null; place: CreateSurface } | null>(null)
+  const [chosenDir, setChosenDir] = useState('')
   const [projects, setProjects] = useState<string[]>([])
   const [project, setProject] = useState('')
   const [filter, setFilter] = useState('')
@@ -297,8 +301,18 @@ export default function Workspace({
   }, [localTools])
   const titleOf = (task: Task) =>
     task.page ? t(task.page === 'history' ? 'wsHistory' : 'insTitle') : task.launcher ? t('wsNew') : task.title
-  const defaultCwd = () =>
-    active?.cwd || project || tasks.findLast((task) => task.cwd)?.cwd || folders[0] || localTools?.home || ''
+  const recentDirs = useMemo(() => {
+    const seen = new Set<string>()
+    const out: string[] = []
+    for (const path of [...projects, project, ...tasks.map((task) => task.cwd), ...folders]) {
+      if (!path || seen.has(path)) continue
+      seen.add(path)
+      out.push(path)
+      if (out.length >= 6) break
+    }
+    return out
+  }, [projects, project, tasks, folders])
+  const targetCwd = () => chosenDir || project || (active && !active.page ? active.cwd : '')
   const pickAgent = () => {
     const saved = savedChoice(LAST_AGENT_KEY)
     return installedAgents.find((key) => key === saved) ?? installedAgents[0]
@@ -307,10 +321,27 @@ export default function Workspace({
     const saved = savedChoice(LAST_SHELL_KEY)
     return (installedShells.find(([key]) => key === saved) ?? installedShells[0])?.[0]
   }
+  function closeMenu() {
+    setMenu(null)
+    setChoosing((current) => (current?.place === 'menu' ? null : current))
+    setChosenDir('')
+  }
+  function toggleMenu(which: 'top' | 'side') {
+    if (menu === which) {
+      closeMenu()
+      return
+    }
+    setChoosing(null)
+    setChosenDir('')
+    setMenu(which)
+  }
   useEffect(() => {
     if (!menu) return
     const outside = (event: PointerEvent) => {
-      if (!(event.target as Element).closest('.ws-create, .ws-quick')) setMenu(null)
+      if (event.target instanceof Element && event.target.closest('.ws-create, .ws-quick')) return
+      setMenu(null)
+      setChoosing((current) => (current?.place === 'menu' ? null : current))
+      setChosenDir('')
     }
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
@@ -330,7 +361,12 @@ export default function Workspace({
           drag.cancel()
           return
         }
+        if (choosing) {
+          setChoosing(null)
+          return
+        }
         setMenu(null)
+        setChosenDir('')
         setZoom(false)
       }
     }
@@ -433,11 +469,7 @@ export default function Workspace({
     } else display(dynamic.key, 'replace')
     setProject('')
   }
-  function createAgent(kind: keyof typeof agents) {
-    if (!isDesktop()) {
-      setError(t('wsUnavailable'))
-      return
-    }
+  function createAgent(kind: keyof typeof agents, cwd: string) {
     saveChoice(LAST_AGENT_KEY, kind)
     const chat = chatAgent(kind, false)
     const task: Task = {
@@ -448,7 +480,7 @@ export default function Workspace({
       phase: chat ? 'ready' : undefined,
       agent: kind,
       title: AGENTS[kind].label,
-      cwd: defaultCwd(),
+      cwd,
       args: [],
       tool: agents[kind],
     }
@@ -456,24 +488,7 @@ export default function Workspace({
     addTask(task)
     if (!chat) void run(task)
   }
-  function createDefaultAgent() {
-    const kind = pickAgent()
-    if (!kind) {
-      setError(localTools ? t('wsNoAgents') : t('wsDetectTools'))
-      return
-    }
-    createAgent(kind)
-  }
-  function createTerminal(profileKey?: string) {
-    if (!isDesktop()) {
-      setError(t('wsUnavailable'))
-      return
-    }
-    const profile = profileKey ?? pickShell()
-    if (!profile) {
-      setError(localTools ? t('wsNoShells') : t('wsDetectTools'))
-      return
-    }
+  function createTerminal(profile: string, cwd: string) {
     saveChoice(LAST_SHELL_KEY, profile)
     const task: Task = {
       key: String(++next.current),
@@ -481,7 +496,7 @@ export default function Workspace({
       status: 'starting',
       agent: null,
       title: shells[profile] ?? profile,
-      cwd: defaultCwd(),
+      cwd,
       tool: 'shell',
       shell: profile,
       args: [],
@@ -490,8 +505,63 @@ export default function Workspace({
     addTask(task)
     void run(task)
   }
-  function createDefaultTerminal() {
-    createTerminal()
+  function performCreate(request: CreateRequest, cwd: string) {
+    setProjects((all) => [cwd, ...all.filter((item) => item !== cwd)])
+    if (request.kind === 'agent') createAgent(request.agent, cwd)
+    else createTerminal(request.shell, cwd)
+  }
+  function finishCreate() {
+    setChoosing(null)
+    setChosenDir('')
+    setMenu(null)
+  }
+  function requestCreate(request: CreateRequest, place: CreateSurface) {
+    if (!isDesktop()) {
+      setError(t('wsUnavailable'))
+      return
+    }
+    const cwd = targetCwd()
+    if (cwd) {
+      performCreate(request, cwd)
+      finishCreate()
+      return
+    }
+    if (place === 'menu' && !menu) setMenu('side')
+    setChoosing({ request, place })
+  }
+  function chooseDirectory(path: string, pending: { request: CreateRequest | null } | null) {
+    setProjects((all) => [path, ...all.filter((item) => item !== path)])
+    if (pending?.request) {
+      performCreate(pending.request, path)
+      finishCreate()
+      return
+    }
+    setChosenDir(path)
+    setChoosing(null)
+  }
+  async function pickDirectory(pending: { request: CreateRequest | null } | null) {
+    try {
+      const path = await open({ directory: true, multiple: false })
+      if (typeof path === 'string' && path) chooseDirectory(path, pending)
+    } catch {
+      setError(t('wsPickFailed'))
+    }
+  }
+  function createDefaultAgent(place: CreateSurface = 'menu') {
+    const kind = pickAgent()
+    if (!kind) {
+      setError(localTools ? t('wsNoAgents') : t('wsDetectTools'))
+      return
+    }
+    requestCreate({ kind: 'agent', agent: kind }, place)
+  }
+  function createDefaultTerminal(place: CreateSurface = 'menu') {
+    const profile = pickShell()
+    if (!profile) {
+      setError(localTools ? t('wsNoShells') : t('wsDetectTools'))
+      return
+    }
+    requestCreate({ kind: 'terminal', shell: profile }, place)
   }
   function splitPane(task: Task, axis: Axis) {
     if (ids.length >= 4) {
@@ -504,7 +574,7 @@ export default function Workspace({
       id: null,
       agent: null,
       title: '',
-      cwd: task.cwd || defaultCwd(),
+      cwd: task.cwd,
       tool: '',
       args: [],
       status: 'running',
@@ -515,6 +585,7 @@ export default function Workspace({
     setFocus(key)
     setZoom(false)
     setProject('')
+    setChoosing(null)
     setError('')
   }
   function openResume(target: ResumeTask, cliMode = false) {
@@ -672,7 +743,7 @@ export default function Workspace({
     removeTabRef.current(task.key)
   }
   async function browse() {
-    setMenu(null)
+    closeMenu()
     try {
       const path = await open({ directory: true, multiple: false })
       if (typeof path !== 'string') return
@@ -767,83 +838,123 @@ export default function Workspace({
       (task.chat ? task.phase === 'busy' || task.phase === 'waiting' : task.status === 'running'),
   ).length
   const recent = filter ? sessions.filter((s) => matches(s.title) || matches(s.cwd)).slice(0, 4) : sessions.slice(0, 4)
-  const renderMenu = () => (
-    <div className="ws-menu" role="menu">
-      <small className="ws-menu-label">{t('wsAgents')}</small>
-      {installedAgents.length ? (
-        installedAgents.map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setMenu(null)
-              createAgent(kind)
-            }}
-          >
-            <AgentIcon agent={kind} size={15} />
-            {AGENTS[kind].label}
-          </button>
-        ))
-      ) : (
-        <small>{localTools ? t('wsNoAgents') : t('wsDetectTools')}</small>
-      )}
-      <small className="ws-menu-label">{t('wsShell')}</small>
-      {installedShells.length ? (
-        installedShells.map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setMenu(null)
-              createTerminal(key)
-            }}
-          >
-            <Icon name="shell" />
-            {label}
-          </button>
-        ))
-      ) : (
-        <small>{localTools ? t('wsNoShells') : t('wsDetectTools')}</small>
-      )}
-      <hr />
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => {
-          setMenu(null)
-          openPage('history')
-        }}
-      >
-        <Icon name="history" />
-        {t('wsHistory')}
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        disabled={!isDesktop()}
-        onClick={() => {
-          setMenu(null)
-          openPage('insights')
-        }}
-      >
-        <Icon name="chart" />
-        {t('insTitle')}
-      </button>
-      <button type="button" role="menuitem" disabled={!isDesktop()} onClick={() => void browse()}>
+  const renderDirectoryChooser = (pending: { request: CreateRequest | null; place: CreateSurface }) => (
+    <div className="ws-dirs">
+      <strong className="ws-menu-title">{t('wsChooseDir')}</strong>
+      {recentDirs.length > 0 && <small className="ws-menu-label">{t('wsRecentDirs')}</small>}
+      {recentDirs.map((path) => (
+        <button key={path} type="button" role="menuitem" title={path} onClick={() => chooseDirectory(path, pending)}>
+          <Icon name="folder" />
+          <span>{nameOf(path)}</span>
+        </button>
+      ))}
+      <button type="button" role="menuitem" onClick={() => void pickDirectory(pending)}>
         <Icon name="folder" />
-        {t('wsProject')}…
+        {t('wsOtherDir')}…
       </button>
+      {pending.place === 'menu' && (
+        <button type="button" role="menuitem" className="ws-dir-back" onClick={() => setChoosing(null)}>
+          <Icon name="back" />
+          {t('wsBack')}
+        </button>
+      )}
     </div>
   )
-  const launchActions = (
+  const menuCwd = targetCwd()
+  const renderMenu = () => {
+    if (choosing?.place === 'menu') {
+      return (
+        <div className="ws-menu" role="menu">
+          {renderDirectoryChooser(choosing)}
+        </div>
+      )
+    }
+    return (
+      <div className="ws-menu" role="menu">
+        <button
+          type="button"
+          role="menuitem"
+          className="ws-menu-location"
+          title={menuCwd || t('wsNoDir')}
+          onClick={() => setChoosing({ request: null, place: 'menu' })}
+        >
+          <Icon name="folder" />
+          <span>
+            <small>{t('wsCreateIn')}</small>
+            <b>{menuCwd ? nameOf(menuCwd) : t('wsNoDir')}</b>
+          </span>
+          <em>{t('wsChangeDir')}</em>
+        </button>
+        <small className="ws-menu-label">{t('wsAgents')}</small>
+        {installedAgents.length ? (
+          installedAgents.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              role="menuitem"
+              onClick={() => requestCreate({ kind: 'agent', agent: kind }, 'menu')}
+            >
+              <AgentIcon agent={kind} size={15} />
+              {AGENTS[kind].label}
+            </button>
+          ))
+        ) : (
+          <small className="ws-menu-note">{localTools ? t('wsNoAgents') : t('wsDetectTools')}</small>
+        )}
+        <small className="ws-menu-label">{t('wsShell')}</small>
+        {installedShells.length ? (
+          installedShells.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="menuitem"
+              onClick={() => requestCreate({ kind: 'terminal', shell: key }, 'menu')}
+            >
+              <Icon name="shell" />
+              {label}
+            </button>
+          ))
+        ) : (
+          <small className="ws-menu-note">{localTools ? t('wsNoShells') : t('wsDetectTools')}</small>
+        )}
+        <hr />
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            closeMenu()
+            openPage('history')
+          }}
+        >
+          <Icon name="history" />
+          {t('wsHistory')}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          disabled={!isDesktop()}
+          onClick={() => {
+            closeMenu()
+            openPage('insights')
+          }}
+        >
+          <Icon name="chart" />
+          {t('insTitle')}
+        </button>
+        <button type="button" role="menuitem" disabled={!isDesktop()} onClick={() => void browse()}>
+          <Icon name="folder" />
+          {t('wsProject')}…
+        </button>
+      </div>
+    )
+  }
+  const launchActions = (place: CreateSurface) => (
     <>
       <button
         type="button"
         disabled={!isDesktop() || !installedAgents.length}
         title={!localTools ? t('wsDetectTools') : !installedAgents.length ? t('wsNoAgents') : undefined}
-        onClick={createDefaultAgent}
+        onClick={() => createDefaultAgent(place)}
       >
         <Icon name="agent" />
         {t('wsNewAgent')}
@@ -852,7 +963,7 @@ export default function Workspace({
         type="button"
         disabled={!isDesktop() || !installedShells.length}
         title={!localTools ? t('wsDetectTools') : !installedShells.length ? t('wsNoShells') : undefined}
-        onClick={createDefaultTerminal}
+        onClick={() => createDefaultTerminal(place)}
       >
         <Icon name="shell" />
         {t('wsNewTerminal')}
@@ -948,7 +1059,7 @@ export default function Workspace({
           title={t('wsNew')}
           aria-label={t('wsNew')}
           aria-expanded={menu === 'top'}
-          onClick={() => setMenu(menu === 'top' ? null : 'top')}
+          onClick={() => toggleMenu('top')}
         >
           <Icon name="add" />
         </button>
@@ -965,31 +1076,15 @@ export default function Workspace({
       <nav>
         <div className="ws-quick">
           <button
-            className="btn primary"
-            title={t('wsNewAgent')}
-            aria-label={t('wsNewAgent')}
-            disabled={!isDesktop() || !installedAgents.length}
-            onClick={createDefaultAgent}
-          >
-            <Icon name="agent" />
-            <span>{t('wsNewAgent')}</span>
-          </button>
-          <button
-            title={t('wsNewTerminal')}
-            aria-label={t('wsNewTerminal')}
-            disabled={!isDesktop() || !installedShells.length}
-            onClick={createDefaultTerminal}
-          >
-            <Icon name="shell" />
-            <span>{t('wsShell')}</span>
-          </button>
-          <button
-            title={t('wsMore')}
-            aria-label={t('wsMore')}
+            className="ws-new-button"
+            title={t('wsCreate')}
+            aria-label={t('wsCreate')}
+            aria-haspopup="menu"
             aria-expanded={menu === 'side'}
-            onClick={() => setMenu(menu === 'side' ? null : 'side')}
+            onClick={() => toggleMenu('side')}
           >
-            <Icon name="more" />
+            <Icon name="add" />
+            <span>{t('wsNew')}</span>
           </button>
           <button title={t('searchAria')} aria-label={t('searchAria')} onClick={onSearch}>
             <Icon name="search" />
@@ -1140,7 +1235,7 @@ export default function Workspace({
                 <img src="/logo.png" width={64} height={64} alt="" draggable={false} />
                 <h2>{t('wsEmpty')}</h2>
                 <p>{t(isDesktop() ? 'wsHint' : 'wsUnavailable')}</p>
-                <div>{launchActions}</div>
+                {choosing?.place === 'empty' ? renderDirectoryChooser(choosing) : <div>{launchActions('empty')}</div>}
                 <a className="ws-star" href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
                   <Icon name="star" />
                   {t('wsStar')}
@@ -1192,7 +1287,11 @@ export default function Workspace({
                           </button>
                         </div>
                         <p>{t('wsLauncherHint')}</p>
-                        <div className="ws-options">{launchActions}</div>
+                        {choosing?.place === 'launcher' ? (
+                          renderDirectoryChooser(choosing)
+                        ) : (
+                          <div className="ws-options">{launchActions('launcher')}</div>
+                        )}
                         {hidden.length > 0 && (
                           <>
                             <small>{t('wsExistingTabs')}</small>

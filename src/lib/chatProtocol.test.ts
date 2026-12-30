@@ -81,7 +81,7 @@ describe('Claude Code stream JSON', () => {
       model: 'claude-opus-5-5',
       slash_commands: ['compact', { name: 'review', description: 'Review changes' }],
     })
-    expect(events).toContainEqual({ kind: 'model', name: 'claude-opus-5-5' })
+    expect(events).toContainEqual({ kind: 'model', model: { id: 'claude-opus-5-5' } })
     expect(events).toContainEqual({
       kind: 'commands',
       commands: [
@@ -117,6 +117,80 @@ describe('Claude Code stream JSON', () => {
       session: { input: 150, output: 30, cacheRead: 30, cacheWrite: 10, total: 220 },
       turn: { total: 60 },
       costUsd: 0.02,
+    })
+  })
+  it('reads the real model catalog, command descriptions and resolved model from initialize', () => {
+    const { receive, events } = fixture('claude-code')
+    receive({
+      type: 'control_response',
+      response: {
+        request_id: 'init',
+        subtype: 'success',
+        response: {
+          models: [
+            {
+              value: 'default',
+              displayName: 'Default (recommended)',
+              description: 'Uses the CLI default model',
+              resolvedModel: 'claude-sonnet-5-5',
+            },
+            { value: 'opus', displayName: 'Opus 5.5', supportsEffort: true },
+          ],
+          commands: [
+            { name: 'compact', description: 'Compact the conversation' },
+            { name: 'review', description: 'Review local changes' },
+          ],
+        },
+      },
+    })
+    expect(events).toContainEqual({
+      kind: 'models',
+      models: [
+        {
+          value: 'default',
+          label: 'Default (recommended)',
+          description: 'Uses the CLI default model',
+          resolved: 'claude-sonnet-5-5',
+          supportsEffort: undefined,
+        },
+        {
+          value: 'opus',
+          label: 'Opus 5.5',
+          description: undefined,
+          resolved: undefined,
+          supportsEffort: true,
+        },
+      ],
+    })
+    expect(events).toContainEqual({
+      kind: 'commands',
+      commands: [
+        { name: 'compact', description: 'Compact the conversation' },
+        { name: 'review', description: 'Review local changes' },
+      ],
+    })
+  })
+  it('chooses the main model when result modelUsage has several entries', () => {
+    const { receive, events } = fixture('claude-code')
+    receive(init)
+    receive({
+      type: 'system',
+      subtype: 'init',
+      model: 'claude-opus-5-5',
+      slash_commands: [],
+    })
+    receive({
+      type: 'result',
+      subtype: 'success',
+      result: 'done',
+      modelUsage: {
+        'claude-haiku-5-5': { input_tokens: 5, output_tokens: 1 },
+        'claude-opus-5-5': { input_tokens: 100, output_tokens: 20 },
+      },
+    })
+    expect(events.findLast((event) => event.kind === 'model')).toEqual({
+      kind: 'model',
+      model: { id: 'claude-opus-5-5' },
     })
   })
   it('shows local command output and skips malformed protocol lines safely', () => {
@@ -171,7 +245,7 @@ describe('Codex app server', () => {
     const { receive, events } = fixture('codex')
     receive({ id: 1, result: {} })
     receive({ id: 2, result: { thread: { id: 'new' }, model: 'gpt-5-codex', modelProvider: 'openai' } })
-    expect(events).toContainEqual({ kind: 'model', name: 'gpt-5-codex' })
+    expect(events).toContainEqual({ kind: 'model', model: { id: 'gpt-5-codex', provider: 'openai' } })
     receive({
       method: 'thread/tokenUsage/updated',
       params: {

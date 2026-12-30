@@ -443,6 +443,10 @@ mark {
 }
 .session-item {
   width: 100%;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: start;
   text-align: left;
   border: 1px solid transparent;
   background: transparent;
@@ -452,6 +456,18 @@ mark {
   color: var(--text);
   content-visibility: auto;
   contain-intrinsic-size: auto 60px;
+}
+.session-agent {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 19px;
+  color: var(--muted);
+}
+.session-body {
+  display: block;
+  min-width: 0;
 }
 .session-item:hover {
   background: var(--surface-2);
