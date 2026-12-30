@@ -454,10 +454,10 @@ describe('App in browser demo mode', () => {
     fireEvent.click(tools)
     expect(tools.checked).toBe(true)
 
-    fireEvent.click(screen.getByRole('button', { name: '◐ Dark' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dark' }))
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(localStorage.getItem('aa.theme')).toBe('dark')
-    expect(screen.getByRole('button', { name: '☀ Light' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Light' })).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Switch language' }))
     expect(screen.getByText('导出全部 (.md)')).toBeTruthy()
@@ -1614,9 +1614,13 @@ describe('collapsible sidebar and dismissible scan notice', () => {
     const shell = () => container.querySelector('.window-shell')!
     expect(shell().classList.contains('rail-folded')).toBe(true)
     const expand = screen.getByRole('button', { name: 'Expand sidebar' })
+    const themeButton = screen.getByRole('button', { name: /^(Dark|Light)$/ })
+    expect(themeButton.textContent).toBe('')
+    expect(themeButton.querySelector('svg')).toBeTruthy()
     expect(expand.getAttribute('aria-expanded')).toBe('false')
 
     fireEvent.click(expand)
+    expect(themeButton.textContent).toBe(themeButton.title)
     expect(shell().classList.contains('rail-folded')).toBe(false)
     const collapse = screen.getByRole('button', { name: 'Collapse sidebar' })
     expect(collapse.getAttribute('aria-expanded')).toBe('true')

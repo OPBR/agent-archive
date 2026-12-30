@@ -127,6 +127,8 @@ const paths = {
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3',
   sidebar: 'M3 4h18v16H3zM9 4v16',
   shell: 'M4 6l6 6-6 6M12 18h8',
+  sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+  moon: 'M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z',
   x: 'M3 4h18v16H3zM12 4v16',
   y: 'M3 4h18v16H3zM3 12h18',
   grid: 'M3 4h18v16H3zM3 12h18M12 4v16',
@@ -194,6 +196,7 @@ export default function Workspace({
   const [zoom, setZoom] = useState(false)
   const tabStrip = useRef<HTMLDivElement>(null)
   const visible = navigation.page === 'workspace'
+  const themeLabel = t(theme === 'dark' ? 'themeLight' : 'themeDark')
   const preferences = useRef<HTMLDialogElement>(null)
   const [menu, setMenu] = useState(false)
   const [tab, setTab] = useState<Tab | null>(null)
@@ -832,8 +835,9 @@ export default function Workspace({
             <button aria-label={t('languageAria')} title={t('languageAria')} onClick={onLanguage}>
               {t('languageButton')}
             </button>
-            <button onClick={onTheme} title={t(theme === 'dark' ? 'themeLight' : 'themeDark')}>
-              {t(theme === 'dark' ? 'themeLight' : 'themeDark')}
+            <button onClick={onTheme} title={themeLabel} aria-label={themeLabel}>
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
+              {!collapsed && <span>{themeLabel}</span>}
             </button>
           </div>
         </footer>
@@ -868,7 +872,7 @@ export default function Workspace({
           >
             {!tree && (
               <div className="ws-empty">
-                <Icon name="shell" />
+                <img src="/logo.png" width={64} height={64} alt="" draggable={false} />
                 <h2>{t('wsEmpty')}</h2>
                 <p>{t(isDesktop() ? 'wsHint' : 'wsUnavailable')}</p>
                 <div>{actions}</div>
