@@ -47,9 +47,9 @@ jobs:
           if (!agent.startsWith('pnpm/9.15.1 ') || fs.readFileSync('linked/sample.txt','utf8').trim()!=='from junction') process.exit(1)
           fs.writeFileSync('verified.txt', agent)
           '@ | Set-Content dev.cjs
-          $policy = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          $policy = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
           New-Item -Path $policy -Force | Out-Null
-          foreach ($appId in 'dev.agentarchive.app','agent-archive.exe') {
+          foreach ($appId in '*') {
             New-ItemProperty -Path $policy -Name $appId -Value '--remote-debugging-port=9237' | Out-Null
           }
           [Environment]::SetEnvironmentVariable('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS','--remote-debugging-port=9237','User')
