@@ -23,6 +23,7 @@ const opts = {
   onState: vi.fn<() => void>(),
   onFinish: vi.fn<() => void>(),
 }
+const click = (name: RegExp) => fireEvent.click(screen.getByRole('button', { name }))
 function submit(text: string) {
   const field = screen.getByRole('textbox')
   fireEvent.change(field, { target: { value: text } })
@@ -77,6 +78,74 @@ it('shows missing CLI errors and lets the user recover input without resending',
   fireEvent.click(screen.getByText('Restore last prompt'))
   expect(screen.getByDisplayValue('do not resend')).toBeTruthy()
   expect(invoke).toHaveBeenCalledTimes(1)
+})
+
+it('applies Claude settings only on send and resumes after the previous process stops', async () => {
+  let stopped!: () => void
+  const stopping = new Promise<void>((resolve) => {
+    stopped = resolve
+  })
+  invoke.mockImplementation(async (cmd) => (cmd === 'chat_stop' ? stopping : 'p1'))
+  render(<ChatPane {...opts} agent="claude-code" />)
+  click(/^Permission mode/)
+  click(/^Plan/)
+  click(/^Model/)
+  const custom = screen.getByLabelText('Custom model ID')
+  fireEvent.change(custom, { target: { value: '--invalid' } })
+  expect(screen.getByText('Apply').hasAttribute('disabled')).toBe(true)
+  fireEvent.change(custom, { target: { value: 'vendor/model-v1' } })
+  click(/^Apply$/)
+  click(/^Model/)
+  click(/^High$/)
+  expect(invoke).not.toHaveBeenCalled()
+  submit('plan this')
+  expect(invoke).toHaveBeenCalledWith(
+    'chat_start',
+    expect.objectContaining({
+      tool: 'claude',
+      options: { mode: 'plan', model: 'vendor/model-v1', effort: 'high' },
+    }),
+  )
+  expect(screen.getByRole('button', { name: /^Permission mode/ }).hasAttribute('disabled')).toBe(true)
+  const receive = (msg: unknown) => act(() => invoke.mock.calls[0][1].events!.receive(JSON.stringify(msg)))
+  receive({ type: 'control_response', response: { request_id: 'init', subtype: 'success' } })
+  receive({ type: 'system', subtype: 'init', session_id: 'keep-me', model: 'actual-model' })
+  expect(screen.getByText('actual-model')).toBeTruthy()
+  receive({ type: 'result', subtype: 'success', result: 'Done' })
+  const field = screen.getByRole('textbox')
+  fireEvent.change(field, { target: { value: 'next turn' } })
+  click(/^Permission mode/)
+  click(/^Manual/)
+  expect(screen.getByDisplayValue('next turn')).toBe(field)
+  click(/^Send$/)
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('chat_stop', { id: 'p1' }))
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === 'chat_start')).toHaveLength(1)
+  stopped()
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith(
+      'chat_start',
+      expect.objectContaining({
+        resume: 'keep-me',
+        options: { mode: 'manual', model: 'vendor/model-v1', effort: 'high' },
+      }),
+    ),
+  )
+})
+
+it('keeps Claude settings local to the pane and does not add them to Codex', () => {
+  const zh = createT('zh')
+  render(
+    <>
+      <ChatPane {...opts} t={zh} agent="claude-code" />
+      <ChatPane {...opts} agent="claude-code" />
+      <ChatPane {...opts} agent="codex" />
+    </>,
+  )
+  fireEvent.click(screen.getByRole('button', { name: /权限模式/ }))
+  fireEvent.click(screen.getByText('自动接受编辑'))
+  expect(screen.getByRole('button', { name: /权限模式 · 自动接受编辑/ })).toBeTruthy()
+  expect(screen.getAllByRole('button', { name: /^Permission mode · CLI default/ })).toHaveLength(1)
+  expect(invoke).not.toHaveBeenCalled()
 })
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgQIAH8k5WQAAAABJRU5ErkJggg=='
