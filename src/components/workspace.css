@@ -144,10 +144,26 @@
 }
 .ws-page-tab button:first-child {
   height: 100%;
-  padding-left: 12px;
+  gap: 7px;
+  padding: 0 6px 0 12px;
+  border-radius: 0;
+}
+.ws-page-tab button:first-child:hover:not(:disabled) {
+  background: transparent;
+}
+.ws-page-tab.active button:first-child span {
+  font-weight: 600;
 }
 .ws-page-tab .ws-tab-close {
-  padding: 4px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.ws-page-tab .ws-tab-close:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--border);
 }
 .ws-page-tab:hover:not(.active) {
   background: var(--surface-2);

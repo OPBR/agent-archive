@@ -69,6 +69,7 @@ import { MCP_CLIENT_IDS, mcpClients } from './lib/mcpClients'
 import { inspectOpenCodeConfig, updateOpenCodeConfig, type OpenCodeVariant } from './lib/openCodeConfig'
 import { inspectMcpServersConfig, updateMcpServersConfig } from './lib/mcpJsonConfig'
 import { AboutDialog } from './components/AboutDialog'
+import { ContextMenu } from './components/ContextMenu'
 import { AgentIcon } from './components/AgentIcon'
 import { MessageImages } from './components/MessageImages'
 import { userTimes } from './lib/rewind'
@@ -2204,6 +2205,7 @@ export default function App() {
   }
   return (
     <div className={`window-shell page-${page}${folded ? ' rail-folded' : ''}`}>
+      <ContextMenu t={t} />
       <Workspace
         t={t}
         theme={theme}
