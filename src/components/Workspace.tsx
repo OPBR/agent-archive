@@ -13,6 +13,7 @@ import {
 import { open } from '@tauri-apps/plugin-dialog'
 import { terminalStart, terminalStop } from '../lib/backend'
 import type { TFunc } from '../lib/i18n'
+import { REPOSITORY_URL } from '../lib/links'
 import type { TerminalExitPayload, TerminalStatus } from '../lib/terminal'
 import { AGENTS, type AgentId } from '../lib/types'
 import { currentPlatform, type ResumeCommand } from '../lib/resume'
@@ -127,6 +128,7 @@ const paths = {
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3',
   sidebar: 'M3 4h18v16H3zM9 4v16',
   shell: 'M4 6l6 6-6 6M12 18h8',
+  star: 'M12 2.5l2.94 5.96 6.58.96-4.76 4.64 1.12 6.55L12 17.52 6.12 20.61l1.12-6.55L2.48 9.42l6.58-.96Z',
   sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
   moon: 'M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z',
   x: 'M3 4h18v16H3zM12 4v16',
@@ -876,6 +878,10 @@ export default function Workspace({
                 <h2>{t('wsEmpty')}</h2>
                 <p>{t(isDesktop() ? 'wsHint' : 'wsUnavailable')}</p>
                 <div>{actions}</div>
+                <a className="ws-star" href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
+                  <Icon name="star" />
+                  {t('wsStar')}
+                </a>
               </div>
             )}
             {tasks.map((task) => {

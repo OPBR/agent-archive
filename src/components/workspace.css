@@ -466,6 +466,25 @@
   color: var(--accent);
   background: var(--accent-soft);
 }
+.ws-star {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 16px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+.ws-star:hover,
+.ws-star:focus-visible {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.ws-star:focus-visible {
+  outline: 2px solid var(--accent);
+}
 .ws-row button {
   margin-left: auto;
 }

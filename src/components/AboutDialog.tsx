@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
 import type { TFunc } from '../lib/i18n'
+import { REPOSITORY_URL } from '../lib/links'
 import { APP_VERSION } from '../lib/version'
 
-const REPOSITORY_URL = 'https://github.com/OPBR/agent-archive'
 const DOCS_URL = 'https://archive.opbr.xyz/'
-const ISSUES_URL = 'https://github.com/OPBR/agent-archive/issues'
+const ISSUES_URL = `${REPOSITORY_URL}/issues`
 
 interface AboutDialogProps {
   t: TFunc

@@ -337,6 +337,7 @@ const EN = {
   wsReplace: 'Replace pane',
   wsAdd: 'Add pane',
   wsEmpty: 'Start in a project directory',
+  wsStar: 'Star on GitHub',
   wsHint: 'Open a terminal or an AI CLI. Split a pane to run both side by side.',
   wsSafety:
     'Runs locally with your permissions. AI tools may connect to their providers. Shell output stays in memory.',
@@ -809,6 +810,7 @@ const ZH: Record<DictKey, string> = {
   wsReplace: '替换窗格',
   wsAdd: '添加窗格',
   wsEmpty: '从项目目录开始',
+  wsStar: '在 GitHub 上点个 Star',
   wsHint: '打开普通终端或 AI 会话，再分屏让它们并排运行。',
   wsSafety: '程序以你的权限运行。AI 工具可能连接其服务商，普通终端输出仅保留在内存中。',
   wsCloseTab: '关闭标签页「{name}」',

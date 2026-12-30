@@ -1858,6 +1858,16 @@ function mockDialogs() {
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 
 describe('workspace', () => {
+  it('links to the GitHub repository from the empty workspace in both languages', async () => {
+    await renderApp()
+    click('Workspace')
+    const star = screen.getByRole('link', { name: 'Star on GitHub' })
+    fireEvent.click(star)
+    expect(mocks.openExternalHref).toHaveBeenCalledWith('https://github.com/OPBR/agent-archive')
+    click('Switch language')
+    expect(screen.getByRole('link', { name: '在 GitHub 上点个 Star' })).toBe(star)
+  })
+
   it('groups app actions in settings and opens session backups without leaving the workspace', async () => {
     await renderDesktopWithSessions([makeFixtureSessions()[0]!])
     const sidebar = within(document.querySelector<HTMLElement>('.sidebar')!)
@@ -1981,6 +1991,7 @@ describe('workspace', () => {
       expect(mocks.terminalStop).toHaveBeenCalledWith('term-1')
       expect(document.querySelector('.ws-pane:not([hidden]) textarea')).toBe(field)
       expect(screen.getByDisplayValue('keep this')).toBe(field)
+      expect(screen.queryByRole('link', { name: 'Star on GitHub' })).toBeNull()
       fireEvent.click(tabs()[0])
       expect(screen.queryByRole('button', { name: /^Close tab:/ })).toBeNull()
       expect(document.querySelector('.ws-empty')).toBeTruthy()
