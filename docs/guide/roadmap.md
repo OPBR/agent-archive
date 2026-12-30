@@ -13,7 +13,7 @@ already shipped.
 
 ## Current status
 
-As of v0.7.0:
+As of v0.7.1:
 
 - The workspace combines Claude Code and Codex chat, split terminals, session history and Insights.
 

@@ -12,7 +12,7 @@ description: Agent Archive 目前的状态与下一步计划。
 
 ## 当前状态
 
-截至 v0.7.0：
+截至 v0.7.1：
 
 - 工作空间整合了 Claude Code 和 Codex 图形对话、分屏终端、历史会话和数据洞察。
 
