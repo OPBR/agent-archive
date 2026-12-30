@@ -1,0 +1,75 @@
+name: MSI upgrade smoke
+on:
+  push:
+    branches: [test/msi-upgrade-v0.7.2]
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Get both official installers and check digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          foreach ($v in '0.7.1','0.7.2') {
+            $tag = "v$v"
+            $asset = (gh release view $tag --json assets | ConvertFrom-Json).assets | Where-Object name -like "*_$($v)_x64_en-US.msi"
+            if (!$asset -or !$asset.digest) { throw "MSI missing for $tag" }
+            gh release download $tag -p $asset.name -O "$env:RUNNER_TEMP\$tag.msi"
+            if ("sha256:"+(Get-FileHash "$env:RUNNER_TEMP\$tag.msi").Hash -ine $asset.digest) { throw 'MSI digest mismatch' }
+            "$tag $($asset.digest)"
+          }
+      - name: Prepare a disposable local project and WebView2 UI test
+        run: |
+          Set-Location $env:RUNNER_TEMP
+          npm install --no-audit --no-fund --prefix tools pnpm@12.5.1 playwright-core@1.57.0
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item "$env:GITHUB_WORKSPACE\tools\release\workspace-smoke.cjs" tools
+          $project = New-Item -ItemType Directory -Path 'Example Project'
+          New-Item -ItemType Directory -Path local-data | Out-Null
+          Set-Content local-data\sample.txt 'from junction'
+          New-Item -ItemType Junction -Path "$project\linked" -Target "$env:RUNNER_TEMP\local-data" | Out-Null
+          Set-Location $project
+          '{"name":"upgrade-test","private":true,"packageManager":"pnpm@9.15.1","scripts":{"dev":"node dev.cjs"}}' | Set-Content package.json
+          @'
+          const fs = require('node:fs')
+          const agent = process.env.npm_config_user_agent
+          if (!agent.startsWith('pnpm/9.15.1 ') || fs.readFileSync('linked/sample.txt','utf8').trim()!=='from junction') process.exit(1)
+          fs.writeFileSync('verified.txt', agent)
+          '@ | Set-Content dev.cjs
+          $policy = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $policy -Force | Out-Null
+          New-ItemProperty -Path $policy -Name 'agent-archive.exe' -Value '--remote-debugging-port=9237' | Out-Null
+      - name: Install 0.7.1 and upgrade via the updater's passive MSI command
+        run: |
+          function Install-Version($version, $flags) {
+            $msi = "$env:RUNNER_TEMP\v$version.msi"
+            $log = "$env:RUNNER_TEMP\$version.log"
+            $result = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /passive /norestart /L*v `"$log`" $flags" -PassThru -WindowStyle Hidden
+            if (!$result.WaitForExit(120000)) { throw "Installer timeout" }
+            if ($result.ExitCode -notin 0,3010) {throw "installer returned $($result.ExitCode)"}
+            $installed = (Get-Item "${env:ProgramFiles}\Agent Archive\agent-archive.exe").VersionInfo.ProductVersion
+            if ($installed -ne $version) { throw "Installed $installed, expected $version" }
+            "Installed $installed"
+            Select-String -Path $log -Pattern 'Action start .*LaunchApplication|Action ended .*LaunchApplication' | ForEach-Object Line
+          }
+          Install-Version '0.7.1' ''
+          if (Get-Process agent-archive -ErrorAction SilentlyContinue) {throw 'Unexpected first launch'}
+          Install-Version '0.7.2' 'AUTOLAUNCHAPP=True'
+          Start-Sleep -Seconds 8
+          Get-Process agent-archive,explorer,msedgewebview2 -ErrorAction SilentlyContinue | Select-Object Name,Id,SessionId
+          $app = Get-CimInstance Win32_Process -Filter "Name='agent-archive.exe'"
+          if (!$app) { throw 'No automatic launch' }
+          $parent = Get-Process -Id $app.ParentProcessId -ErrorAction SilentlyContinue
+          "First app PID $($app.ProcessId), parent $($parent.Name)"
+      - name: Run pnpm dev in the first automatically opened workspace
+        run: node "$env:RUNNER_TEMP\tools\workspace-smoke.cjs"
