@@ -3626,6 +3626,7 @@ fn main() {
             write_export,
             open_in_terminal,
             chat::chat_start,
+            chat::chat_branch,
             chat::chat_write,
             chat::chat_stop,
             terminal_start,

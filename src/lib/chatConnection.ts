@@ -2,6 +2,12 @@ import type { ChatImage } from './chatImages'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { ChatProtocol, type ChatAgent, type ChatEvent } from './chatProtocol'
 
+export interface ClaudeOptions {
+  mode?: 'manual' | 'plan' | 'acceptEdits'
+  model?: string
+  effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+}
+
 // Serialize stdin writes (initialize/initialized/thread/start must arrive in order).
 // Starting is lazy so opening an empty pane never contacts an agent.
 export function connectChat(
@@ -9,21 +15,28 @@ export function connectChat(
   cwd: string,
   session: string | undefined,
   emit: (event: ChatEvent) => void,
+  options?: ClaudeOptions,
+  closing?: Promise<void>,
 ) {
   const events = new Channel<string | null>(receive)
   let closed = false
   let busy = false
   let queue = Promise.resolve()
-  const processId = invoke<string>('chat_start', {
-    tool: agent === 'codex' ? 'codex' : 'claude',
-    cwd,
-    resume: agent === 'claude-code' ? session : null,
-    events,
-  })
-  function close() {
-    if (closed) return
+  const start = () =>
+    invoke<string>('chat_start', {
+      tool: agent === 'codex' ? 'codex' : 'claude',
+      cwd,
+      resume: agent === 'claude-code' ? session : null,
+      ...(agent === 'claude-code' && options ? { options } : {}),
+      events,
+    })
+  const processId = closing ? closing.then(() => (closed ? null : start())) : start()
+  let stopping: Promise<void> | undefined
+  function close(): Promise<void> {
+    if (stopping) return stopping
     closed = true
-    void processId.then((id) => invoke('chat_stop', { id })).catch(() => {})
+    stopping = processId.then((id) => (id ? invoke<void>('chat_stop', { id }) : undefined)).catch(() => {})
+    return stopping
   }
   function fail(error: unknown) {
     if (closed) return

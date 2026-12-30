@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { connectChat } from '../lib/chatConnection'
+import { connectChat, type ClaudeOptions } from '../lib/chatConnection'
+import { ClaudeContext, ClaudeControls, ComposerIcon } from './ClaudeControls'
 import type { Approval, ChatAgent, ChatEntry, ChatEvent } from '../lib/chatProtocol'
 import { renderMarkdown } from '../lib/markdown'
 import type { DictKey, TFunc } from '../lib/i18n'
@@ -105,6 +106,10 @@ export default function ChatPane({
   onSession,
 }: Props) {
   const connection = useRef<ReturnType<typeof connectChat> | null>(null)
+  const closing = useRef<Promise<void> | undefined>(undefined)
+  const [options, setOptions] = useState<ClaudeOptions>({})
+  const [reported, setReported] = useState('')
+  const claude = agent === 'claude-code'
   const session = useRef(resume)
   const last = useRef<{ text: string; images: ChatImage[] }>({ text: '', images: [] })
   const sequence = useRef(0)
@@ -206,9 +211,18 @@ export default function ChatPane({
     callbacks.current.onState(failed ? 'failed' : 'ready')
     if (session.current) callbacks.current.onFinish()
   }
-  function stop() {
-    connection.current?.close()
+  function disconnect() {
+    if (connection.current) closing.current = connection.current.close()
     connection.current = null
+  }
+  function changeOptions(next: ClaudeOptions) {
+    if (busy || (next.mode === options.mode && next.model === options.model && next.effort === options.effort)) return
+    disconnect()
+    if (next.model !== options.model) setReported('')
+    setOptions(next)
+  }
+  function stop() {
+    disconnect()
     setNotice('chatStopped')
     finish()
   }
@@ -230,6 +244,9 @@ export default function ChatPane({
       const approvals = new Set<string>()
       function handle(event: ChatEvent) {
         switch (event.kind) {
+          case 'model':
+            setReported(event.name)
+            break
           case 'session':
             session.current = event.id
             callbacks.current.onSession?.(event.id)
@@ -287,7 +304,14 @@ export default function ChatPane({
             break
         }
       }
-      connection.current = connectChat(agent, cwd, session.current, handle)
+      connection.current = connectChat(
+        agent,
+        cwd,
+        session.current,
+        handle,
+        claude ? options : undefined,
+        closing.current,
+      )
     }
     connection.current.send(text, images)
     input.current?.focus()
@@ -424,7 +448,7 @@ export default function ChatPane({
           {reading && <small>{t('chatReading')}</small>}
         </div>
       )}
-      <div className="chat-compose">
+      <div className={claude ? 'chat-compose cc-compose' : 'chat-compose'}>
         <input
           type="file"
           hidden
@@ -438,7 +462,7 @@ export default function ChatPane({
         />
         <textarea
           readOnly={reading}
-          title={t('chatAttach')}
+          title={claude ? t('chatKeys') : t('chatAttach')}
           aria-keyshortcuts="Control+O Meta+O"
           ref={input}
           rows={2}
@@ -478,19 +502,55 @@ export default function ChatPane({
             }
           }}
         />
-        <div>
-          <small role="status">{busy ? t(request ? 'chatWaiting' : 'chatBusy') : t('chatKeys')}</small>
-          {busy ? (
-            <button className="btn" onClick={stop}>
-              {t('chatStop')}
+        {claude ? (
+          <div className="cc-tools">
+            <button
+              aria-label={t('ccAdd')}
+              title={t('chatAttach')}
+              disabled={reading}
+              onClick={() => picker.current?.click()}
+            >
+              <ComposerIcon name="plus" />
             </button>
-          ) : (
-            <button disabled={!canSend} className="btn primary" onClick={send}>
-              {t('chatSend')} ↑
+            <ClaudeControls
+              t={t}
+              value={options}
+              reported={reported}
+              busy={busy}
+              active={active}
+              onChange={changeOptions}
+            />
+            <button
+              className="cc-send"
+              disabled={!busy && !canSend}
+              title={t(busy ? 'chatStop' : 'chatSend')}
+              onClick={busy ? stop : send}
+            >
+              <ComposerIcon name={busy ? 'stop' : 'send'} />
+              <span>{t(busy ? 'chatStop' : 'chatSend')}</span>
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div>
+            <small role="status">{busy ? t(request ? 'chatWaiting' : 'chatBusy') : t('chatKeys')}</small>
+            {busy ? (
+              <button className="btn" onClick={stop}>
+                {t('chatStop')}
+              </button>
+            ) : (
+              <button disabled={!canSend} className="btn primary" onClick={send}>
+                {t('chatSend')} ↑
+              </button>
+            )}
+          </div>
+        )}
       </div>
+      {claude && (
+        <div className="cc-meta">
+          <ClaudeContext cwd={cwd} t={t} active={active} busy={busy} />
+          <span role="status">{busy ? t(request ? 'chatWaiting' : 'chatBusy') : ''}</span>
+        </div>
+      )}
     </div>
   )
 }

@@ -49,6 +49,7 @@ export type ChatEvent =
   | { kind: 'approval'; request: Approval }
   | { kind: 'resolved'; key: string }
   | { kind: 'session'; id: string }
+  | { kind: 'model'; name: string }
   | { kind: 'done' }
   | { kind: 'error'; message: string; reason?: string }
   | { kind: 'unsupported' }
@@ -205,6 +206,9 @@ export class ChatProtocol {
     this.session(str(msg.session_id))
     const event = obj(msg.event)
     switch (msg.type) {
+      case 'system':
+        if (msg.subtype === 'init' && str(msg.model)) this.emit({ kind: 'model', name: str(msg.model) })
+        break
       case 'stream_event':
         if (event.type === 'content_block_delta' && obj(event.delta).type === 'text_delta')
           this.text(str(obj(event.delta).text), true)
