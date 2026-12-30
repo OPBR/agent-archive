@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-30
+
+### Added
+
+- Choose a Claude Code permission mode, model and reasoning effort for each chat pane. The composer shows the project and current Git branch when available.
+
+### Fixed
+
+- Open Agent Archive through Explorer after Windows MSI installation and updates so the workspace terminal can follow user-created directory junctions used by pnpm.
+
 ## [0.7.1] - 2026-12-30
 
 ### Fixed
@@ -501,7 +511,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.7.2...HEAD
+[0.7.2]: https://github.com/OPBR/agent-archive/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/OPBR/agent-archive/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/OPBR/agent-archive/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/OPBR/agent-archive/compare/v0.5.0...v0.6.0

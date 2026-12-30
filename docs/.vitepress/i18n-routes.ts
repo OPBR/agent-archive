@@ -34,6 +34,7 @@ export const ROUTE_PAIRS = [
   ['releases/v0.3.2', 'zh/releases/v0.3.2'],
   ['releases/v0.3.3', 'zh/releases/v0.3.3'],
   ['releases/v0.4.0', 'zh/releases/v0.4.0'],
+  ['releases/v0.7.2', 'zh/releases/v0.7.2'],
   ['releases/v0.7.1', 'zh/releases/v0.7.1'],
   ['releases/v0.7.0', 'zh/releases/v0.7.0'],
   ['releases/v0.6.0', 'zh/releases/v0.6.0'],
