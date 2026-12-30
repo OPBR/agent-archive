@@ -20,4 +20,19 @@ describe('Windows platform config', () => {
     expect(base.app.windows[0].decorations).toBeUndefined()
     expect(windows.app.windows[0].label ?? base.app.windows[0].label ?? 'main').toBe('main')
   })
+
+  it('uses the desktop to launch only the installed executable after MSI setup and updates', () => {
+    const template = new URL(`../src-tauri/${windows.bundle.windows.wix.template}`, import.meta.url)
+    const wix = readFileSync(template, 'utf8').replace(/<!--[\s\S]*?-->/g, '')
+    const actions = wix.match(/<CustomAction\s+Id="LaunchApplication"[^>]*>/g) ?? []
+    expect(actions).toHaveLength(1)
+    expect(actions[0]).toContain('Impersonate="yes"')
+    expect(actions[0]).toContain('Directory="INSTALLDIR"')
+    expect(actions[0]).toContain('ExeCommand="&quot;[WindowsFolder]explorer.exe&quot; &quot;[#Path]&quot;"')
+    expect(wix).toContain('<File Id="Path" Source="{{main_binary_path}}"')
+    expect(wix).toContain(
+      'Event="DoAction" Value="LaunchApplication">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed',
+    )
+    expect(wix).toContain('Action="LaunchApplication" After="InstallFinalize">AUTOLAUNCHAPP AND NOT Installed')
+  })
 })

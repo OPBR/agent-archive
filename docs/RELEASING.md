@@ -117,6 +117,21 @@ Desktop platform notes:
 - Windows builds use `src-tauri/tauri.windows.conf.json` to disable native
   decorations and render the custom title bar. That file must mirror the base
   window geometry; `scripts/platform-config.test.mjs` fails on drift.
+- The Windows MSI uses `src-tauri/wix/main.wxs`, adapted from Tauri CLI
+  2.13.1 under MIT. Review upstream template changes on CLI upgrades and
+  retire the override once [Tauri #16642](https://github.com/tauri-apps/tauri/issues/16642)
+  is fixed and verified. Both the Finish checkbox and updater use Explorer
+  to open the installed app in the interactive desktop session. Direct
+  launches from Windows Installer can propagate RedirectionGuard to the
+  terminal and block user-created junctions with Windows error 448. The
+  desktop app consumes no startup arguments, so the action deliberately
+  passes only the installed executable to Explorer.
+- On a Windows test machine, check a fresh MSI installation with Launch
+  selected and an in-app MSI upgrade from the previous version. In each
+  automatically opened window, start PowerShell in a test project with a
+  pinned pnpm version and a user-created junction. Verify `pnpm --version`
+  resolves the pinned version and `pnpm dev` reaches the test script before
+  any manual restart. Confirm unchecking Launch leaves the app closed.
 - The tray menu has English and Chinese labels from `set_tray_locale`; if tray
   creation fails (for example a Linux desktop without an AppIndicator host),
   closing the window exits normally instead of hiding.
