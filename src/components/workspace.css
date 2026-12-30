@@ -282,9 +282,11 @@
 }
 .ws-menu {
   position: absolute;
-  z-index: 3;
+  z-index: 30;
   top: calc(100% + 4px);
-  width: 210px;
+  width: 220px;
+  max-height: min(70vh, 520px);
+  overflow: auto;
   left: -80px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -297,8 +299,27 @@
   justify-content: flex-start;
   padding: 8px 10px;
 }
-.ws-menu button:nth-child(4) {
+.ws-menu hr {
+  width: 100%;
+  border: 0;
   border-top: 1px solid var(--border);
+  margin: 4px 0;
+}
+.ws-menu-label {
+  padding: 6px 10px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ws-quick .ws-menu {
+  left: 0;
+  top: calc(100% + 6px);
+}
+.ws-quick .ws-menu small {
+  margin: 4px 8px 8px;
+}
+.ws-quick {
+  position: relative;
 }
 .ws small {
   display: block;
@@ -734,14 +755,29 @@
 }
 .ws-quick {
   margin-bottom: 12px;
+  flex-wrap: wrap;
 }
 .ws nav .ws-quick button {
   justify-content: center;
   min-height: 36px;
 }
-.ws nav .ws-quick button:last-child {
-  width: 36px;
+.ws nav .ws-quick > button {
+  width: auto;
+  flex: 0 0 auto;
+}
+.ws nav .ws-quick > button:first-child {
+  flex: 1 0 100%;
+}
+.ws nav .ws-quick > button:not(.btn) {
   border: 1px solid var(--border);
+}
+.ws nav .ws-quick > button:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.ws nav .ws-quick > button:nth-child(3),
+.ws-quick > button:last-of-type {
+  width: 36px;
 }
 .ws nav .ws-destination {
   gap: 11px;
@@ -879,7 +915,7 @@
 .ws.folded .ws-footer-tools {
   flex-direction: column;
 }
-.ws.folded .ws-quick button:last-child {
+.ws.folded .ws-quick > button:last-of-type {
   border: none;
 }
 .ws.folded footer button {
@@ -940,4 +976,66 @@
   background: #39936b;
   border-radius: 50%;
   margin: 0 6px 2px 0;
+}
+
+.ws-error {
+  margin: 8px 12px 0;
+  align-self: flex-start;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.ws-launcher {
+  padding: 18px;
+  overflow: auto;
+  min-height: 0;
+}
+.ws-launcher .ws-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ws-launcher p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 8px 0 12px;
+}
+.ws-launcher .ws-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ws-launcher .ws-options button {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+}
+.ws-launcher > small {
+  margin: 18px 0 8px;
+}
+.ws-launch-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ws-launch-tabs button {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 8px 10px;
+}
+.ws-pane > .ws-dock {
+  border: 2px solid var(--accent);
+}
+.ws-pane > .ws-dock[data-zone='center'] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.ws.folded .ws-quick > button:first-child {
+  flex: none;
+}
+.ws.folded .ws-quick > button {
+  width: 100%;
+}
+.ws.folded .ws-quick > button span {
+  display: none;
 }

@@ -1,11 +1,19 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { connectChat, type ClaudeOptions } from '../lib/chatConnection'
 import { ClaudeContext, ClaudeControls, ComposerIcon } from './ClaudeControls'
-import type { Approval, ChatAgent, ChatEntry, ChatEvent } from '../lib/chatProtocol'
+import type { Approval, ChatAgent, ChatCommand, ChatEntry, ChatEvent, ChatUsage } from '../lib/chatProtocol'
 import { renderMarkdown } from '../lib/markdown'
 import type { DictKey, TFunc } from '../lib/i18n'
 import { AGENTS, type AgentMessage } from '../lib/types'
 import { IMAGE_TYPES, imageRange, promptParts, pastedImages, readImages, type ChatImage } from '../lib/chatImages'
+import {
+  applyCompletion,
+  completionTarget,
+  filterCompletions,
+  type CompletionItem,
+  type CompletionTarget,
+} from '../lib/composerCompletion'
+import { listProjectFiles } from '../lib/backend'
 import { MessageImages } from './MessageImages'
 import { AgentIcon } from './AgentIcon'
 import './chat.css'
@@ -30,6 +38,57 @@ function label(name: string | undefined, t: TFunc) {
   return name || t('tool')
 }
 
+const builtinCommands: [string, DictKey][] = [
+  ['compact', 'cmdCompact'],
+  ['clear', 'cmdClear'],
+  ['context', 'cmdContext'],
+  ['cost', 'cmdCost'],
+  ['help', 'cmdHelp'],
+  ['model', 'cmdModel'],
+  ['permissions', 'cmdPermissions'],
+  ['status', 'cmdStatus'],
+]
+
+function formatTokens(n: number) {
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1).replace(/\.0$/, '') + 'M'
+  if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k'
+  return String(n)
+}
+
+function UsageBadge({ usage, t }: { usage: ChatUsage | null; t: TFunc }) {
+  if (!usage) return null
+  const s = usage.session
+  const last = usage.turn
+  const contextUsed = last ? last.input + last.cacheRead + last.cacheWrite : s.input + s.cacheRead + s.cacheWrite
+  const hasTokens = s.total > 0 || s.input > 0 || s.output > 0 || s.cacheRead > 0 || s.cacheWrite > 0
+  if (!hasTokens && !usage.contextWindow && usage.costUsd === undefined) return null
+  const parts = [
+    hasTokens ? t('chatTokens', { n: formatTokens(s.total) }) : '',
+    usage.contextWindow && contextUsed
+      ? t('chatContextUsage', {
+          used: formatTokens(contextUsed),
+          total: formatTokens(usage.contextWindow),
+          percent: Math.min(100, Math.round((contextUsed / usage.contextWindow) * 100)),
+        })
+      : '',
+    usage.costUsd !== undefined ? `$${usage.costUsd.toFixed(4)}` : '',
+  ].filter(Boolean)
+  const detail = [
+    `${t('chatInputTokens')}: ${s.input.toLocaleString()}`,
+    `${t('chatOutputTokens')}: ${s.output.toLocaleString()}`,
+    `${t('chatCacheTokens')}: ${(s.cacheRead + s.cacheWrite).toLocaleString()}`,
+    last ? `${t('chatTurnTokens')}: ${last.total.toLocaleString()}` : '',
+    usage.costUsd !== undefined ? `${t('chatCost')}: $${usage.costUsd.toFixed(4)}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+  return (
+    <span className="chat-usage" title={detail} aria-label={t('chatUsage')}>
+      {parts.join(' · ')}
+    </span>
+  )
+}
+
 const Entry = memo(function Entry({
   item,
   agent,
@@ -41,6 +100,9 @@ const Entry = memo(function Entry({
   t: TFunc
   live: boolean
 }) {
+  if (item.role === 'system') {
+    return <p className="chat-system-note">{item.text}</p>
+  }
   if (item.role === 'tool') {
     const diff =
       (item.tool === 'fileChange' || item.tool === 'Edit') && item.text.includes('\n') && !item.text.startsWith('{')
@@ -109,6 +171,13 @@ export default function ChatPane({
   const closing = useRef<Promise<void> | undefined>(undefined)
   const [options, setOptions] = useState<ClaudeOptions>({})
   const [reported, setReported] = useState('')
+  const [usage, setUsage] = useState<ChatUsage | null>(null)
+  const [commands, setCommands] = useState<ChatCommand[]>([])
+  const [projectFiles, setProjectFiles] = useState<string[]>([])
+  const filesFor = useRef('')
+  const [caretPos, setCaretPos] = useState(0)
+  const [completionIndex, setCompletionIndex] = useState(0)
+  const [completionClosed, setCompletionClosed] = useState(false)
   const claude = agent === 'claude-code'
   const session = useRef(resume)
   const last = useRef<{ text: string; images: ChatImage[] }>({ text: '', images: [] })
@@ -134,6 +203,8 @@ export default function ChatPane({
   function edit(text: string, attachments = images) {
     setDraft(text)
     setImages(promptParts(text, attachments).filter((part) => typeof part !== 'string'))
+    setCompletionClosed(false)
+    setCompletionIndex(0)
   }
   function remove(start: number, end: number) {
     caret.current = start
@@ -219,12 +290,71 @@ export default function ChatPane({
     if (busy || (next.mode === options.mode && next.model === options.model && next.effort === options.effort)) return
     disconnect()
     if (next.model !== options.model) setReported('')
+    setUsage(null)
     setOptions(next)
   }
   function stop() {
     disconnect()
     setNotice('chatStopped')
     finish()
+  }
+  const commandItems = useMemo<CompletionItem[]>(() => {
+    const map = new Map<string, CompletionItem>()
+    if (claude) {
+      for (const [value, key] of builtinCommands) map.set(value, { value, label: '/' + value, detail: t(key) })
+    }
+    for (const command of commands) {
+      const existing = map.get(command.name)
+      map.set(command.name, {
+        value: command.name,
+        label: '/' + command.name,
+        detail: command.description || existing?.detail,
+      })
+    }
+    return [...map.values()]
+  }, [claude, commands, t])
+  const completion = useMemo<CompletionTarget | null>(() => {
+    if (completionClosed) return null
+    const target = completionTarget(draft, caretPos)
+    if (!target) return null
+    if (target.kind === 'slash' && !commandItems.length) return null
+    return target
+  }, [completionClosed, draft, caretPos, commandItems.length])
+  const completionItems = completion
+    ? completion.kind === 'slash'
+      ? filterCompletions(commandItems, completion.query)
+      : filterCompletions(
+          projectFiles.map((path) => ({ value: path, label: path })),
+          completion.query,
+        )
+    : []
+  const selectedCompletion = Math.min(completionIndex, Math.max(0, completionItems.length - 1))
+  const wantsFiles = completion?.kind === 'file'
+  useEffect(() => {
+    if (!wantsFiles || !cwd || filesFor.current === cwd) return
+    filesFor.current = cwd
+    let stale = false
+    setProjectFiles([])
+    void listProjectFiles(cwd)
+      .then((list) => {
+        if (!stale) setProjectFiles(Array.isArray(list) ? list : [])
+        return undefined
+      })
+      .catch(() => {
+        if (!stale) setProjectFiles([])
+        return undefined
+      })
+    return () => {
+      stale = true
+    }
+  }, [wantsFiles, cwd])
+  function applyCompletionItem(item: CompletionItem) {
+    if (!completion) return
+    const next = applyCompletion(draft, completion, item)
+    caret.current = next.caret
+    setCaretPos(next.caret)
+    edit(next.text)
+    input.current?.focus()
   }
   function send() {
     const text = draft.trim()
@@ -236,16 +366,25 @@ export default function ChatPane({
     setFailure(null)
     setNotice(null)
     setDraft('')
+    setCompletionClosed(true)
+    setCaretPos(0)
     setBusy(true)
     onState('busy')
     setItems((all) => [...all, { role: 'user', text, images, key: 'user-' + ++sequence.current }])
     if (!connection.current) {
+      setUsage(null)
       const prefix = sequence.current + '-'
       const approvals = new Set<string>()
       function handle(event: ChatEvent) {
         switch (event.kind) {
           case 'model':
             setReported(event.name)
+            break
+          case 'usage':
+            setUsage(event.usage)
+            break
+          case 'commands':
+            setCommands(event.commands)
             break
           case 'session':
             session.current = event.id
@@ -475,9 +614,37 @@ export default function ChatPane({
             e.preventDefault()
             void attach(files)
           }}
-          onChange={(e) => edit(e.target.value)}
+          onChange={(e) => {
+            edit(e.target.value)
+            setCaretPos(e.target.selectionStart ?? e.target.value.length)
+          }}
+          onClick={(e) => setCaretPos(e.currentTarget.selectionStart)}
+          onKeyUp={(e) => setCaretPos(e.currentTarget.selectionStart)}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.keyCode === 229 || reading) return
+            if (completion && completionItems.length) {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                setCompletionIndex((i) => (i + 1) % completionItems.length)
+                return
+              }
+              if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                setCompletionIndex((i) => (i - 1 + completionItems.length) % completionItems.length)
+                return
+              }
+              if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+                e.preventDefault()
+                if (!e.repeat) applyCompletionItem(completionItems[selectedCompletion]!)
+                return
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                setCompletionClosed(true)
+                return
+              }
+            }
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') {
               e.preventDefault()
               if (!e.repeat) picker.current?.click()
@@ -502,6 +669,28 @@ export default function ChatPane({
             }
           }}
         />
+        {completion && completionItems.length > 0 && (
+          <div
+            className="chat-completion"
+            role="listbox"
+            aria-label={t(completion.kind === 'slash' ? 'chatCommands' : 'chatFileMention')}
+          >
+            {completionItems.map((item, i) => (
+              <button
+                type="button"
+                key={item.value}
+                role="option"
+                aria-selected={i === selectedCompletion}
+                className={i === selectedCompletion ? 'chosen' : ''}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => applyCompletionItem(item)}
+              >
+                <b>{item.label}</b>
+                {item.detail && <span>{item.detail}</span>}
+              </button>
+            ))}
+          </div>
+        )}
         {claude ? (
           <div className="cc-tools">
             <button
@@ -548,6 +737,18 @@ export default function ChatPane({
       {claude && (
         <div className="cc-meta">
           <ClaudeContext cwd={cwd} t={t} active={active} busy={busy} />
+          <UsageBadge usage={usage} t={t} />
+          <span role="status">{busy ? t(request ? 'chatWaiting' : 'chatBusy') : ''}</span>
+        </div>
+      )}
+      {!claude && (
+        <div className="cc-meta">
+          {reported && (
+            <span className="chat-model" title={reported}>
+              {reported}
+            </span>
+          )}
+          <UsageBadge usage={usage} t={t} />
           <span role="status">{busy ? t(request ? 'chatWaiting' : 'chatBusy') : ''}</span>
         </div>
       )}

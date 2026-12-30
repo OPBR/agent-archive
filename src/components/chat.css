@@ -120,6 +120,7 @@
   margin-top: 8px;
 }
 .chat-compose {
+  position: relative;
   border: 1px solid var(--border);
   background: var(--surface);
   border-radius: 14px;
@@ -147,6 +148,73 @@
 }
 .chat-compose:focus-within {
   border-color: var(--accent);
+}
+.chat-system-note {
+  margin: 4px auto;
+  max-width: 85%;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.chat-usage,
+.chat-model {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.chat-model {
+  overflow: hidden;
+  max-width: 220px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-completion {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 20;
+  max-height: 236px;
+  overflow: auto;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 32px #0003;
+}
+.chat-completion button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-completion button:hover,
+.chat-completion button.chosen {
+  background: var(--surface-2);
+}
+.chat-completion button b {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.chat-completion button span {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .chat-compose small {
   max-width: 180px;

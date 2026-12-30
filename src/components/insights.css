@@ -1,4 +1,5 @@
-.app > .insights {
+.app > .insights,
+.ws-pane > div > .insights {
   flex: 1;
   min-width: 0;
   min-height: 0;

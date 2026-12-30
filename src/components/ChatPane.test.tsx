@@ -232,3 +232,106 @@ it('preserves interleaved Claude input and drops deleted attachments', async () 
     { type: 'text', text: 'after' },
   ])
 })
+
+it('completes slash commands, supports keyboard selection and sends the command text unchanged', async () => {
+  invoke.mockResolvedValue('p1')
+  render(<ChatPane {...opts} agent="claude-code" />)
+  const field = screen.getByRole('textbox') as HTMLTextAreaElement
+  fireEvent.change(field, { target: { value: '/co' } })
+  field.setSelectionRange(3, 3)
+  fireEvent.keyUp(field, { key: 'o' })
+  const options = await screen.findAllByRole('option')
+  expect(options.some((option) => option.textContent?.includes('Compact the conversation context'))).toBe(true)
+  expect(options.some((option) => option.textContent?.includes('/compact'))).toBe(true)
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  fireEvent.keyDown(field, { key: 'ArrowUp' })
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(field.value).toBe('/compact ')
+  expect(screen.queryByRole('listbox')).toBeNull()
+  fireEvent.keyDown(field, { key: 'Enter' })
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('chat_start', expect.anything()))
+  const receive = (message: unknown) => act(() => invoke.mock.calls[0]![1].events!.receive(JSON.stringify(message)))
+  receive({ type: 'control_response', response: { request_id: 'init', subtype: 'success' } })
+  await waitFor(() => {
+    const send = invoke.mock.calls.filter(([cmd]) => cmd === 'chat_write').at(-1)
+    expect(send).toBeTruthy()
+    expect(JSON.parse(send![1].line!).message.content).toBe('/compact')
+  })
+})
+
+it('completes @ file mentions from the project listing and inserts a safe path', async () => {
+  invoke.mockImplementation(async (cmd) => {
+    if (cmd === 'list_project_files') return ['src/app.ts', 'src/auth.ts', 'docs/my file.md', 'README.md']
+    return 'p1'
+  })
+  render(<ChatPane {...opts} agent="codex" />)
+  const field = screen.getByRole('textbox') as HTMLTextAreaElement
+  fireEvent.change(field, { target: { value: 'see @app' } })
+  field.setSelectionRange(8, 8)
+  fireEvent.keyUp(field, { key: 'p' })
+  const option = await screen.findByRole('option', { name: /src\/app\.ts/ })
+  fireEvent.keyDown(field, { key: 'Tab' })
+  expect(field.value).toBe('see @src/app.ts ')
+  expect(option).toBeTruthy()
+  expect(screen.queryByRole('listbox')).toBeNull()
+  fireEvent.change(field, { target: { value: '@my' } })
+  field.setSelectionRange(3, 3)
+  fireEvent.keyUp(field, { key: 'y' })
+  const spaced = await screen.findByRole('option', { name: /my file\.md/ })
+  fireEvent.click(spaced)
+  expect(field.value).toBe('@"docs/my file.md" ')
+})
+
+it('shows the real model and token usage reported by Claude and Codex', async () => {
+  invoke.mockResolvedValue('p1')
+  const view = render(<ChatPane {...opts} agent="claude-code" />)
+  submit('hi')
+  const receive = (message: unknown) => act(() => invoke.mock.calls[0][1].events!.receive(JSON.stringify(message)))
+  receive({ type: 'control_response', response: { request_id: 'init', subtype: 'success' } })
+  receive({ type: 'system', subtype: 'init', session_id: 's', model: 'claude-sonnet-5-5', slash_commands: ['compact'] })
+  receive({
+    type: 'assistant',
+    message: {
+      id: 'm1',
+      model: 'claude-sonnet-5-5',
+      content: [{ type: 'text', text: 'hello' }],
+      usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 30, cache_creation_input_tokens: 10 },
+    },
+  })
+  receive({
+    type: 'result',
+    subtype: 'success',
+    result: 'hello',
+    usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 30, cache_creation_input_tokens: 10 },
+    total_cost_usd: 0.012,
+  })
+  expect(screen.getByText('claude-sonnet-5-5')).toBeTruthy()
+  expect(screen.getByText(/160 tokens/)).toBeTruthy()
+  expect(screen.getByText(/\$0\.0120/)).toBeTruthy()
+  expect(screen.getByTitle(/Input tokens: 100/)).toBeTruthy()
+  view.unmount()
+
+  const second = render(<ChatPane {...opts} agent="codex" />)
+  invoke.mockClear()
+  fireEvent.change(second.getByRole('textbox'), { target: { value: 'hey' } })
+  fireEvent.keyDown(second.getByRole('textbox'), { key: 'Enter' })
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('chat_start', expect.anything()))
+  const receiveCodex = (message: unknown) => act(() => invoke.mock.calls[0][1].events!.receive(JSON.stringify(message)))
+  receiveCodex({ id: 1, result: {} })
+  receiveCodex({ id: 2, result: { thread: { id: 'new' }, model: 'gpt-5-codex' } })
+  receiveCodex({
+    method: 'thread/tokenUsage/updated',
+    params: {
+      threadId: 'new',
+      turnId: 'turn',
+      tokenUsage: {
+        total: { inputTokens: 300000, cachedInputTokens: 100000, outputTokens: 80000, totalTokens: 480000 },
+        last: { inputTokens: 120000, cachedInputTokens: 20000, outputTokens: 1000, totalTokens: 141000 },
+        modelContextWindow: 200000,
+      },
+    },
+  })
+  expect(second.getByText('gpt-5-codex')).toBeTruthy()
+  expect(second.getByText(/480k tokens/)).toBeTruthy()
+  expect(second.getByText(/Context 140k\/200k · 70%/)).toBeTruthy()
+})

@@ -8,6 +8,7 @@ import type { AgentMessage, AgentSession, ParseResult, SourceFile } from './lib/
 import type { InstallOutcome, UpdateProgress, UpdateSummary } from './lib/updater'
 import type { CacheSnapshot } from './lib/cache'
 import type {
+  LocalTools,
   MessageHit,
   SnapshotBatchResult,
   SnapshotSettings,
@@ -28,6 +29,8 @@ const mocks = vi.hoisted(() => ({
   writeExport: vi.fn<(dir: string, filename: string, content: string) => Promise<string>>(),
   openInTerminal: vi.fn<(cwd: string, command: string) => Promise<void>>(),
   detectMcpClients: vi.fn<() => Promise<string[]>>(),
+  detectLocalTools: vi.fn<() => Promise<LocalTools>>(),
+  listProjectFiles: vi.fn<(cwd: string) => Promise<string[]>>(),
   mcpPrepareCli: vi.fn<() => Promise<string>>(),
   mcpConnectClient: vi.fn<(clientId: string) => Promise<unknown>>(),
   mcpDisconnectClient: vi.fn<(clientId: string) => Promise<unknown>>(),
@@ -90,6 +93,8 @@ vi.mock('./lib/backend', () => ({
   writeExport: mocks.writeExport,
   openInTerminal: mocks.openInTerminal,
   detectMcpClients: mocks.detectMcpClients,
+  detectLocalTools: mocks.detectLocalTools,
+  listProjectFiles: mocks.listProjectFiles,
   mcpPrepareCli: mocks.mcpPrepareCli,
   mcpConnectClient: mocks.mcpConnectClient,
   mcpDisconnectClient: mocks.mcpDisconnectClient,
@@ -339,6 +344,12 @@ beforeEach(() => {
 
   mocks.isDesktop.mockReturnValue(false)
   mocks.isWindowsDesktop.mockReturnValue(false)
+  mocks.detectLocalTools.mockResolvedValue({
+    agents: ['claude-code', 'codex', 'gemini', 'opencode', 'kimi', 'copilot', 'grok-build'],
+    shells: ['bash', 'zsh', 'pwsh'],
+    home: '/home/test',
+  })
+  mocks.listProjectFiles.mockResolvedValue([])
   mocks.checkForUpdate.mockResolvedValue(null)
   mocks.installUpdate.mockResolvedValue({ kind: 'installing' } satisfies InstallOutcome)
   mocks.setTrayLocale.mockResolvedValue(undefined)
@@ -360,6 +371,7 @@ beforeEach(() => {
   mocks.terminalStop.mockResolvedValue(undefined)
   mocks.listen.mockResolvedValue(() => {})
   mocks.listSnapshotKeys.mockResolvedValue([])
+  mocks.rewindTimes.mockResolvedValue([])
   mocks.saveSnapshots.mockResolvedValue({
     savedKeys: [],
     skipped: 0,
@@ -1856,6 +1868,7 @@ function mockDialogs() {
   }
 }
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+const tabCloseButtons = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.ws-tabs .ws-tab-close'))
 
 describe('workspace', () => {
   it('links to the GitHub repository from the empty workspace in both languages', async () => {
@@ -1881,153 +1894,192 @@ describe('workspace', () => {
     expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Workspace' }).getAttribute('aria-current')).toBe('page')
   })
-  it('keeps drafts, read-only references and filters across insights and archive tabs', async () => {
+
+  it('opens history and insights as uniform workspace tabs that can be closed and reopened', async () => {
     const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
-    const records = makeFixtureSessions().slice(0, 2)
-    mocks.rewindTimes.mockResolvedValue([[records[0]!.filePath, 'f:1:2', JSON.stringify([Date.now() - 60000])]])
-    await renderDesktopWithSessions(records)
-    expect(document.querySelectorAll('.titlebar-brand')).toHaveLength(1)
-    expect(document.querySelector('.ws-running')).toBeNull()
-    click('Resume in workspace')
-    fireEvent.click(
-      within(screen.getByRole('dialog', { name: 'Resume in workspace' })).getByRole('button', {
-        name: 'Resume in workspace',
-      }),
-    )
-    const draft = await screen.findByPlaceholderText('Describe a task or paste an image…')
-    fireEvent.change(draft, { target: { value: 'keep me' } })
-    click('Session history')
-    fireEvent.click(document.querySelectorAll('.session-item')[1]!)
-    await screen.findByText('Message 1')
-    click('Compare in split')
-    const reference = document.querySelector('.ws-reference')
-    expect(reference?.textContent).toContain('Message 1')
-    expect(document.querySelectorAll('.ws-pane:not([hidden])')).toHaveLength(2)
-    click('Insights')
-    fireEvent.click(await screen.findByRole('button', { name: 'Last 7 days' }))
-    fireEvent.click(document.querySelector('.ins-bars button:enabled')!)
-    expect(document.querySelectorAll('.session-item')).toHaveLength(1)
-    expect(document.querySelector('.archive-scope')).toBeTruthy()
-    click('Insights tab')
-    expect(screen.getByRole('button', { name: 'Last 7 days' }).getAttribute('aria-pressed')).toBe('true')
-    click('Workspace')
-    expect(screen.getByDisplayValue('keep me')).toBe(draft)
-    expect(document.querySelector('.ws-reference')).toBe(reference)
-    canvas.mockRestore()
-    click('Continue here')
-    expect(document.querySelectorAll('.ws-pane:not([hidden]) textarea')).toHaveLength(2)
-    expect(screen.getByDisplayValue('keep me')).toBe(draft)
-    expect(mocks.terminalStart).not.toHaveBeenCalled()
-  })
-  it('filters recent resumable sessions, loads history and switches to an open draft from both entry points', async () => {
-    const sessions = makeFixtureSessions()
-    sessions.push(makeFixtureSession('other', 'codex', 'Other project', 'client', '2026-12-01T10:00:00.000Z'))
-    await renderDesktopWithSessions(sessions)
-    fireEvent.click(screen.getByRole('button', { name: 'Workspace' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Resume session' }))
-    const modal = await screen.findByRole('dialog', { name: 'Add pane' })
-    const dialog = within(modal)
-    const rows = () => Array.from(modal.querySelectorAll('.ws-results b'), (el) => el.textContent)
-    expect(rows()).toEqual([sessions[0]!.title, sessions[1]!.title])
-    fireEvent.change(dialog.getByLabelText('Project'), { target: { value: '' } })
-    expect(rows()).toHaveLength(3)
-    fireEvent.change(dialog.getByLabelText('All agents'), { target: { value: 'codex' } })
-    expect(rows()).toEqual([sessions[1]!.title, 'Other project'])
-    const field = dialog.getByRole('searchbox')
-    fireEvent.change(field, { target: { value: 'CLIENT' } })
-    expect(rows()).toEqual(['Other project'])
-    fireEvent.change(dialog.getByLabelText('All agents'), { target: { value: '' } })
-    mocks.searchMessages.mockResolvedValue([
-      {
-        sessionId: sessions[0]!.id,
-        messageId: 'm',
-        messageIndex: 0,
-        score: 1,
-        snippet: 'JWT',
-        title: 'auth',
-        agent: 'claude-code',
-      },
-    ])
-    fireEvent.change(field, { target: { value: 'JWT' } })
-    await waitFor(() => expect(rows()).toEqual([sessions[0]!.title]))
-    fireEvent.click(dialog.getByText(sessions[0]!.title))
-    const input = await screen.findByPlaceholderText('Describe a task or paste an image…')
-    expect(document.querySelector('.ws .chat-flow')?.textContent).toContain('Move the JWT')
-    fireEvent.change(input, { target: { value: 'retained' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Split right' }))
-    fireEvent.click(dialog.getByRole('button', { name: 'Resume session' }))
-    fireEvent.click(dialog.getByText('Open · Switch'))
-    expect(document.querySelectorAll('.ws-tab')).toHaveLength(1)
-    expect(screen.getByDisplayValue('retained')).toBe(input)
-    fireEvent.click(screen.getByRole('button', { name: 'Session history' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Resume in workspace' }))
-    expect(document.querySelector('.ws dialog[open]')).toBeNull()
-    expect(document.querySelectorAll('.ws-tab')).toHaveLength(1)
-    expect(screen.getByDisplayValue('retained')).toBe(input)
-    expect(mocks.terminalStart).not.toHaveBeenCalled()
-  })
-  it('closes a background tab without switching to it, protects drafts, and restores an adjacent tab', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     try {
       await renderDesktopWithSessions([makeFixtureSessions()[0]!])
-      fireEvent.click(screen.getByRole('button', { name: 'Resume in workspace' }))
-      const dialog = await screen.findByRole('dialog', { name: 'Resume in workspace' })
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Resume in workspace' }))
-      const field = await screen.findByPlaceholderText('Describe a task or paste an image…')
-      fireEvent.change(field, { target: { value: 'keep this' } })
-      fireEvent.click(screen.getByRole('button', { name: 'Split right' }))
-      fireEvent.click(within(dialog).getByRole('button', { name: /Open (PowerShell|Bash)/ }))
-      const strip = within(document.querySelector<HTMLElement>('.ws-tabs')!)
-      const tabs = () => strip.getAllByRole('button', { name: /^Close tab:/ })
-      await waitFor(() => expect((tabs()[1] as HTMLButtonElement).disabled).toBe(false))
-      fireEvent.click(screen.getByRole('button', { name: 'Single' }))
-      fireEvent.click(tabs()[0])
-      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('unsent draft'))
-      expect(tabs()).toHaveLength(2)
-      expect(document.querySelector('.ws-tab.active')?.textContent).toMatch(/PowerShell|Bash/)
-      confirm.mockReturnValue(true)
-      fireEvent.click(tabs()[1])
-      await waitFor(() => expect(tabs()).toHaveLength(1))
-      expect(mocks.terminalStop).toHaveBeenCalledWith('term-1')
-      expect(document.querySelector('.ws-pane:not([hidden]) textarea')).toBe(field)
-      expect(screen.getByDisplayValue('keep this')).toBe(field)
-      expect(screen.queryByRole('link', { name: 'Star on GitHub' })).toBeNull()
-      fireEvent.click(tabs()[0])
-      expect(screen.queryByRole('button', { name: /^Close tab:/ })).toBeNull()
-      expect(document.querySelector('.ws-empty')).toBeTruthy()
+      expect(document.querySelector('.ws-tab[data-key="page:history"]')).toBeTruthy()
+      expect(document.querySelector('.ws-tab')?.classList.contains('active')).toBe(true)
+      click('Insights')
+      await screen.findByRole('button', { name: 'Last 7 days' })
+      expect(document.querySelector('.ws-tab[data-key="page:insights"]')).toBeTruthy()
+      expect(document.querySelector('.ws-tab[data-key="page:history"]')).toBeTruthy()
+      click('Insights')
+      expect(document.querySelectorAll('.ws-tab[data-key="page:insights"]')).toHaveLength(1)
+      fireEvent.click(screen.getByRole('button', { name: 'Close Insights' }))
+      expect(document.querySelector('.ws-tab[data-key="page:insights"]')).toBeNull()
+      click('Insights')
+      await waitFor(() => expect(document.querySelector('.ws-tab[data-key="page:insights"]')).toBeTruthy())
+      fireEvent.click(screen.getByRole('button', { name: 'Close Session history' }))
+      expect(document.querySelector('.ws-tab[data-key="page:history"]')).toBeNull()
+      click('Session history')
+      await waitFor(() => expect(document.querySelector('.ws-tab[data-key="page:history"]')).toBeTruthy())
     } finally {
-      confirm.mockRestore()
+      canvas.mockRestore()
     }
   })
-  it('opens history in chat by default and preserves the draft beside a shell', async () => {
+
+  it('splits history and insights side by side through the inline pane launcher', async () => {
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    try {
+      await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+      click('Insights')
+      await screen.findByRole('button', { name: 'Last 7 days' })
+      fireEvent.click(screen.getByRole('button', { name: 'History tab' }))
+      expect(document.querySelector('.ws-tab.active')?.textContent).toContain('Session history')
+      fireEvent.click(screen.getByRole('button', { name: 'Split right' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(document.querySelectorAll('.ws-pane:not([hidden])')).toHaveLength(2)
+      const launcher = document.querySelector('.ws-launcher') as HTMLElement
+      expect(launcher.textContent).toContain('Open existing tab')
+      const existing = Array.from(launcher.querySelectorAll('.ws-launch-tabs button')).find((button) =>
+        button.textContent?.includes('Insights'),
+      )
+      expect(existing).toBeTruthy()
+      fireEvent.click(existing!)
+      expect(document.querySelector('.ws-launcher')).toBeNull()
+      expect(document.querySelectorAll('.ws-pane:not([hidden])')).toHaveLength(2)
+      expect(document.querySelectorAll('.ws-tab')).toHaveLength(2)
+      expect(screen.getByRole('button', { name: 'Last 7 days' })).toBeTruthy()
+      expect(document.querySelectorAll('.session-item').length).toBeGreaterThan(0)
+    } finally {
+      canvas.mockRestore()
+    }
+  })
+
+  it('creates AI sessions and terminals directly from the sidebar without dialogs', async () => {
     await renderDesktopWithSessions([makeFixtureSessions()[0]!])
-    fireEvent.click(screen.getByRole('button', { name: 'Resume in workspace' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Resume in workspace' })
-    expect(within(dialog).getByText('Chat').getAttribute('aria-pressed')).toBe('true')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Resume in workspace' }))
+    const before = document.querySelectorAll('.ws-tab').length
+    click('New AI session')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByPlaceholderText('Describe a task or paste an image…')).toBeTruthy()
+    expect(document.querySelectorAll('.ws-tab')).toHaveLength(before + 1)
+    click('New terminal')
+    await waitFor(() =>
+      expect(mocks.terminalStart).toHaveBeenCalledWith(
+        expect.objectContaining({ tool: 'shell', shell: 'bash', cwd: '/work/shop-api' }),
+      ),
+    )
+    expect(document.querySelectorAll('.ws-tab')).toHaveLength(before + 2)
+  })
+
+  it('only lists locally installed agents and shells in the new menu', async () => {
+    mocks.detectLocalTools.mockResolvedValue({ agents: ['claude-code'], shells: ['bash'], home: '/home/test' })
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+    click('More')
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getByRole('menuitem', { name: /Claude Code/ })).toBeTruthy()
+    expect(within(menu).queryByRole('menuitem', { name: /Codex/ })).toBeNull()
+    expect(within(menu).getByRole('menuitem', { name: 'Bash' })).toBeTruthy()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Claude Code/ }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByPlaceholderText('Describe a task or paste an image…')).toBeTruthy()
+  })
+
+  it('disables resume when the agent CLI is not installed locally', async () => {
+    mocks.detectLocalTools.mockResolvedValue({ agents: [], shells: ['bash'], home: '/home/test' })
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+    await waitFor(() => expect(mocks.detectLocalTools).toHaveBeenCalled())
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Resume in workspace' }) as HTMLButtonElement).disabled).toBe(true),
+    )
+    expect(screen.getByRole('button', { name: 'New AI session' }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('opens a resumed session in chat and splits with a shell from the pane launcher', async () => {
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+    click('Resume in workspace')
     const field = await screen.findByPlaceholderText('Describe a task or paste an image…')
     fireEvent.change(field, { target: { value: 'draft' } })
     expect(mocks.terminalStart).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Split right' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: /Open (PowerShell|Bash)/ }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.querySelectorAll('.ws-pane:not([hidden])')).toHaveLength(2)
+    const launcher = document.querySelector('.ws-launcher') as HTMLElement
+    expect(launcher.textContent).toContain('Choose what to open in this pane')
+    fireEvent.click(within(launcher).getByRole('button', { name: 'New terminal' }))
     await waitFor(() => expect(mocks.terminalStart).toHaveBeenCalledTimes(1))
+    expect(mocks.terminalStart).toHaveBeenCalledWith(
+      expect.objectContaining({ tool: 'shell', shell: 'bash', cwd: '/work/shop-api' }),
+    )
     expect(screen.getByDisplayValue('draft')).toBe(field)
-    fireEvent.click(screen.getByRole('button', { name: 'Single' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Side by side' }))
-    expect(screen.getByDisplayValue('draft')).toBe(field)
+    expect(document.querySelectorAll('.ws-pane:not([hidden])')).toHaveLength(2)
   })
-  it('resumes a real session spec, splits a shell and preserves both across navigation', async () => {
+
+  it('keeps drafts, read-only references and filters across insights and history tabs', async () => {
+    const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    try {
+      const records = makeFixtureSessions().slice(0, 2)
+      mocks.rewindTimes.mockResolvedValue([[records[0]!.filePath, 'f:1:2', JSON.stringify([Date.now() - 60000])]])
+      await renderDesktopWithSessions(records)
+      expect(document.querySelectorAll('.titlebar-brand')).toHaveLength(1)
+      expect(document.querySelector('.ws-running')).toBeNull()
+      click('Resume in workspace')
+      const draft = await screen.findByPlaceholderText('Describe a task or paste an image…')
+      fireEvent.change(draft, { target: { value: 'keep me' } })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      click('Session history')
+      fireEvent.click(document.querySelectorAll('.session-item')[1]!)
+      await screen.findByText('Message 1')
+      click('Compare in split')
+      const reference = document.querySelector('.ws-reference')
+      expect(reference?.textContent).toContain('Message 1')
+      expect(document.querySelectorAll('.ws-pane:not([hidden])')).toHaveLength(2)
+      click('Insights')
+      fireEvent.click(await screen.findByRole('button', { name: 'Last 7 days' }))
+      fireEvent.click(document.querySelector('.ins-bars button:enabled')!)
+      expect(document.querySelectorAll('.session-item')).toHaveLength(1)
+      expect(document.querySelector('.archive-scope')).toBeTruthy()
+      click('Insights tab')
+      expect(screen.getByRole('button', { name: 'Last 7 days' }).getAttribute('aria-pressed')).toBe('true')
+      click('Workspace')
+      expect(screen.getByDisplayValue('keep me')).toBe(draft)
+      expect(document.querySelector('.ws-reference')).toBe(reference)
+      expect(mocks.terminalStart).not.toHaveBeenCalled()
+    } finally {
+      canvas.mockRestore()
+    }
+  })
+
+  it('closes a background tab without switching to it, protects drafts, and restores an adjacent tab', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    try {
+      await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+      click('Resume in workspace')
+      const field = await screen.findByPlaceholderText('Describe a task or paste an image…')
+      fireEvent.change(field, { target: { value: 'keep this' } })
+      click('New terminal')
+      await waitFor(() => expect(mocks.terminalStart).toHaveBeenCalledTimes(1))
+      const closeButtons = tabCloseButtons
+      expect(closeButtons()).toHaveLength(3)
+      fireEvent.click(closeButtons()[1]!)
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('unsent draft'))
+      expect(closeButtons()).toHaveLength(3)
+      confirm.mockReturnValue(true)
+      fireEvent.click(closeButtons()[2]!)
+      await waitFor(() => expect(closeButtons()).toHaveLength(2))
+      expect(mocks.terminalStop).toHaveBeenCalledWith('term-1')
+      expect(document.querySelector('.ws-pane:not([hidden]) textarea')).toBe(field)
+      expect(screen.getByDisplayValue('keep this')).toBe(field)
+      fireEvent.click(closeButtons()[0]!)
+      expect(closeButtons()).toHaveLength(1)
+      fireEvent.click(closeButtons()[0]!)
+      await waitFor(() => expect(document.querySelector('.ws-empty')).toBeTruthy())
+      expect(document.querySelectorAll('.ws-tab')).toHaveLength(0)
+    } finally {
+      confirm.mockRestore()
+    }
+  })
+
+  it('resumes a CLI session in a terminal tab, splits, hides and preserves tasks across destinations', async () => {
     const session = makeFixtureSessions()[0]!
     await renderDesktopWithSessions([session])
     mocks.terminalStart.mockResolvedValueOnce({ id: 'agent' }).mockResolvedValueOnce({ id: 'shell' })
-    fireEvent.click(screen.getByRole('button', { name: 'Resume in workspace' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Resume in workspace' })
-    expect(mocks.terminalStart).not.toHaveBeenCalled()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'CLI terminal' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Resume in workspace' }))
+    click('Continue in app')
     await waitFor(() =>
       expect(mocks.terminalStart).toHaveBeenCalledWith(
-        expect.objectContaining({ tool: 'claude', args: ['--resume', 'claude-auth'] }),
+        expect.objectContaining({ tool: 'claude', args: ['--resume', 'claude-auth'], cwd: '/work/shop-api' }),
       ),
     )
     const collapse = screen.getAllByRole('button', { name: 'Collapse sidebar' })[0]!
@@ -2036,19 +2088,18 @@ describe('workspace', () => {
     fireEvent.click(collapse)
     expect(document.querySelector('.ws')?.classList.contains('folded')).toBe(false)
     fireEvent.click(await screen.findByRole('button', { name: 'Split right' }))
-    fireEvent.click(within(dialog).getByRole('button', { name: /Open (PowerShell|Bash)/ }))
-    await waitFor(() =>
-      expect(mocks.terminalStart).toHaveBeenLastCalledWith(
-        expect.objectContaining({ tool: 'shell', args: [], cwd: '/work/shop-api' }),
-      ),
+    const launcher = document.querySelector('.ws-launcher') as HTMLElement
+    fireEvent.click(within(launcher).getByRole('button', { name: 'New terminal' }))
+    await waitFor(() => expect(mocks.terminalStart).toHaveBeenCalledTimes(2))
+    expect(mocks.terminalStart).toHaveBeenLastCalledWith(
+      expect.objectContaining({ tool: 'shell', args: [], cwd: '/work/shop-api' }),
     )
-    expect(screen.getAllByRole('button', { name: 'Split down' })).toHaveLength(2)
+    expect(document.querySelectorAll('.ws-pane:not([hidden])')).toHaveLength(2)
     fireEvent.click(screen.getAllByTitle('Hide pane and keep task')[1]!)
-    expect(screen.getAllByRole('button', { name: 'Split down' })).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Side by side' }))
-    fireEvent.click(screen.getAllByRole('button', { name: 'Session history' })[0]!)
-    fireEvent.click(document.querySelector('.ws-entry')!)
-    expect(screen.getAllByRole('button', { name: 'Split down' })).toHaveLength(2)
+    expect(document.querySelectorAll('.ws-pane:not([hidden])')).toHaveLength(1)
+    click('Session history')
+    click('Workspace')
+    expect(document.querySelectorAll('.ws-pane:not([hidden])')).toHaveLength(1)
     expect(mocks.terminalStop).not.toHaveBeenCalled()
     expect(mocks.terminalStart).toHaveBeenCalledTimes(2)
     const onExit = mocks.listen.mock.calls.find(([event]) => event === 'terminal-exit')![1] as (event: {
@@ -2061,12 +2112,11 @@ describe('workspace', () => {
   })
 })
 
-describe('integrated terminal', () => {
-  it('opens the in-app terminal, refreshes after exit, and supports panel controls', async () => {
+describe('workspace terminals', () => {
+  it('runs Continue in app in a workspace terminal tab and refreshes after exit', async () => {
     const session = makeFixtureSessions()[0]!
     await renderDesktopWithSessions([session])
-
-    fireEvent.click(screen.getByRole('button', { name: 'Continue in app' }))
+    click('Continue in app')
     await waitFor(() =>
       expect(mocks.terminalStart).toHaveBeenCalledWith({
         tool: 'claude',
@@ -2076,40 +2126,25 @@ describe('integrated terminal', () => {
         rows: 24,
       }),
     )
-    const panel = await screen.findByRole('region', { name: 'Session terminal' })
-    await waitFor(() => expect(within(panel).getByText('Running')).toBeTruthy())
-    expect(within(panel).getByText(session.title)).toBeTruthy()
-
+    await waitFor(() => expect(document.querySelector('.ws-pane:not([hidden]) .terminal-body')).toBeTruthy())
+    expect(screen.getAllByText(session.title).length).toBeGreaterThan(0)
     const exitCall = mocks.listen.mock.calls.find(([event]) => event === 'terminal-exit')
     expect(exitCall).toBeTruthy()
     const onExit = exitCall![1] as (event: { payload: TerminalExitPayload }) => void
     await act(async () => {
       onExit({ payload: { id: 'term-1', code: 0, success: true } })
     })
-    await waitFor(() => expect(within(panel).getByText('Exited')).toBeTruthy())
     await waitFor(() => expect(mocks.listLogFiles).toHaveBeenCalledTimes(2))
-
-    fireEvent.click(within(panel).getByRole('button', { name: 'Minimize' }))
-    expect(panel.className).toContain('minimized')
-    fireEvent.click(within(panel).getByRole('button', { name: 'Restore' }))
-    fireEvent.click(within(panel).getByRole('button', { name: 'Maximize' }))
-    expect(panel.className).toContain('maximized')
-    fireEvent.click(within(panel).getByRole('button', { name: 'Restore' }))
-    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }))
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Session terminal' })).toBeNull())
+    expect(await screen.findByText('Exited (0)')).toBeTruthy()
   })
 
-  it('shows launch errors and falls back to the system terminal', async () => {
+  it('shows launch errors in a workspace terminal', async () => {
     mocks.terminalStart.mockRejectedValue(new Error('claude CLI was not found on PATH'))
     await renderDesktopWithSessions([makeFixtureSessions()[0]!])
-
-    fireEvent.click(screen.getByRole('button', { name: 'Continue in app' }))
-    const panel = await screen.findByRole('region', { name: 'Session terminal' })
-    expect(await within(panel).findByText(/Could not start the built-in terminal/)).toBeTruthy()
-    fireEvent.click(within(panel).getAllByRole('button', { name: 'System terminal' })[0]!)
-    await waitFor(() =>
-      expect(mocks.openInTerminal).toHaveBeenCalledWith('/work/shop-api', expect.stringContaining('claude')),
-    )
+    click('Continue in app')
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Could not start')
+    expect(alert.textContent).toContain('claude CLI was not found on PATH')
   })
 })
 

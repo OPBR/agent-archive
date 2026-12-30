@@ -18,6 +18,7 @@ import {
   cacheSessions,
   clearSnapshots,
   deleteSnapshot,
+  detectLocalTools,
   detectMcpClients,
   listLogFiles,
   listSnapshotKeys,
@@ -36,11 +37,10 @@ import {
   snapshotGetSettings,
   snapshotSetSettings,
   snapshotStats,
-  terminalStart,
-  terminalStop,
   writeExport,
   type CacheSessionInput,
   type CacheWriteInput,
+  type LocalTools,
   type MessageHit,
   type SnapshotSaveInput,
   type SnapshotSettings,
@@ -64,7 +64,7 @@ import { dismissGuide, firstVisit, initialSidebarCollapsed, persistSidebarCollap
 import { initialAboutStarDismissed, persistAboutStarDismissed } from './lib/aboutState'
 import { copyCommand, currentPlatform, resumeCommand } from './lib/resume'
 import { buildSourceDiagnostics, type SourceAttempt, type SourceDiagnostics } from './lib/sourceDiagnostics'
-import type { TerminalExitPayload, TerminalLaunchSpec, TerminalSessionState } from './lib/terminal'
+import type { TerminalExitPayload } from './lib/terminal'
 import { MCP_CLIENT_IDS, mcpClients } from './lib/mcpClients'
 import { inspectOpenCodeConfig, updateOpenCodeConfig, type OpenCodeVariant } from './lib/openCodeConfig'
 import { inspectMcpServersConfig, updateMcpServersConfig } from './lib/mcpJsonConfig'
@@ -75,8 +75,7 @@ import { MessageImages } from './components/MessageImages'
 import { userTimes } from './lib/rewind'
 import { SnapshotsDialog } from './components/SnapshotsDialog'
 import { SourcesDialog } from './components/SourcesDialog'
-import Workspace, { type ResumeTask, type WorkspaceHandle } from './components/Workspace'
-import { initialNavigation, navigate } from './lib/workspace'
+import Workspace, { type WorkspaceHandle } from './components/Workspace'
 import {
   DEFAULT_VIEWER_FILTERS,
   filterVisibleMessages,
@@ -133,30 +132,6 @@ const MAX_LOADED_SESSIONS = 8
 const AGENT_IDS = Object.keys(AGENTS) as AgentId[]
 const JSON_MCP_CLIENTS = new Set(['claude', 'grok-desktop', 'kimi', 'gemini', 'copilot'])
 const SNAPSHOT_PROMPT_KEY = 'aa.snapshotPromptDismissed'
-const TerminalPanel = lazy(() =>
-  import('./components/TerminalPanel').then((module) => ({ default: module.TerminalPanel })),
-)
-
-const TERMINAL_HEIGHT_KEY = 'aa.terminalHeight'
-
-function initialTerminalHeight(): number {
-  try {
-    const value = Number(localStorage.getItem(TERMINAL_HEIGHT_KEY))
-    if (Number.isFinite(value) && value > 0) return Math.min(Math.max(value, 180), 640)
-  } catch {
-    /* ignore */
-  }
-  return 320
-}
-
-function persistTerminalHeight(value: number): void {
-  try {
-    localStorage.setItem(TERMINAL_HEIGHT_KEY, String(Math.round(value)))
-  } catch {
-    /* ignore */
-  }
-}
-
 function initialSnapshotPromptDismissed(): boolean {
   try {
     return localStorage.getItem(SNAPSHOT_PROMPT_KEY) === 'true'
@@ -509,8 +484,11 @@ export default function App() {
   const [guide, setGuide] = useState<'first' | 'manual' | null>(() => (isDesktop() && firstVisit() ? 'first' : null))
   const [aboutOpen, setAboutOpen] = useState(false)
   const [aboutStarDismissed, setAboutStarDismissed] = useState(initialAboutStarDismissed)
-  const [navigation, go] = useReducer(navigate, initialNavigation)
-  const { page } = navigation
+  const [activePage, setActivePage] = useState<'history' | 'insights' | null>('history')
+  const page = activePage ?? 'workspace'
+  const [localTools, setLocalTools] = useState<LocalTools | null>(() =>
+    isDesktop() ? null : { agents: [], shells: [], home: null },
+  )
   const [listHidden, setListHidden] = useState(false)
   const [archiveProject, setArchiveProject] = useState('')
   const [scope, setScope] = useState<{ matches: Map<string, number>; range: string } | null>(null)
@@ -528,12 +506,45 @@ export default function App() {
   const [snapshotPromptDismissed, setSnapshotPromptDismissed] = useState(initialSnapshotPromptDismissed)
   const [snapshotNotice, setSnapshotNotice] = useState<string | null>(null)
   const [snapshotError, setSnapshotError] = useState<string | null>(null)
-  const [workspaceResume, setWorkspaceResume] = useState<ResumeTask | null>(null)
   const workspace = useRef<WorkspaceHandle>(null)
   const workspaceExit = useRef<((event: TerminalExitPayload) => void) | null>(null)
+  const go = useCallback((action: 'workspace' | 'history' | 'insights' | 'closeHistory' | 'closeInsights') => {
+    if (action === 'closeHistory') {
+      workspace.current?.closePage('history')
+      return
+    }
+    if (action === 'closeInsights') {
+      workspace.current?.closePage('insights')
+      return
+    }
+    if (action === 'workspace') {
+      workspace.current?.focusWorkspace()
+      return
+    }
+    workspace.current?.openPage(action)
+  }, [])
+  useEffect(() => {
+    if (!isDesktop()) return
+    let stale = false
+    void detectLocalTools()
+      .then((tools) => {
+        if (!stale)
+          setLocalTools({
+            agents: Array.isArray(tools.agents) ? tools.agents : [],
+            shells: Array.isArray(tools.shells) ? tools.shells : [],
+            home: tools.home ?? null,
+          })
+        return undefined
+      })
+      .catch(() => {
+        if (!stale) setLocalTools({ agents: [], shells: [], home: null })
+        return undefined
+      })
+    return () => {
+      stale = true
+    }
+  }, [])
 
-  const [terminal, setTerminal] = useState<TerminalSessionState | null>(null)
-  const [terminalHeight, setTerminalHeight] = useState(initialTerminalHeight)
   const [includeTools, setIncludeTools] = useState(false)
   const [viewerFilters, setViewerFilters] = useState(initialViewerFilters)
   const [scanStatus, setScanStatus] = useState<ScanStatus>(null)
@@ -563,7 +574,6 @@ export default function App() {
   const updateCheckStarted = useRef(false)
   const updateRequestId = useRef(0)
   const exportBusyRef = useRef(false)
-  const terminalLaunchToken = useRef(0)
   const poolRef = useRef<ParsePool | null>(null)
   const loadingRef = useRef<string | null>(null)
   const loadToken = useRef(0)
@@ -592,10 +602,6 @@ export default function App() {
     const timer = window.setTimeout(() => setSnapshotNotice(null), 8000)
     return () => window.clearTimeout(timer)
   }, [snapshotNotice])
-
-  useEffect(() => {
-    persistTerminalHeight(terminalHeight)
-  }, [terminalHeight])
 
   const refreshSnapshotState = useCallback(async () => {
     if (!isDesktop()) return
@@ -839,7 +845,11 @@ export default function App() {
     return agents
   }, [detectedAgents, summaries])
 
-  const chipIds = useMemo(() => chipAgents(detectedAgents, agentFilter, AGENT_IDS), [detectedAgents, agentFilter])
+  const chipIds = useMemo(() => {
+    const known = detectedAgents !== null || summaries.length > 0
+    if (!known) return agentFilter === 'all' ? [] : [agentFilter]
+    return chipAgents(availableAgents, agentFilter, AGENT_IDS)
+  }, [detectedAgents, summaries.length, availableAgents, agentFilter])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -1221,131 +1231,16 @@ export default function App() {
     [getPool, refreshSnapshotState, t],
   )
 
-  const launchTerminal = useCallback(
-    async (next: {
-      sessionKey: string
-      agent: AgentId
-      title: string
-      spec: TerminalLaunchSpec
-      minimized?: boolean
-    }) => {
-      if (!isDesktop()) return
-      const token = ++terminalLaunchToken.current
-      setTerminal({
-        id: null,
-        sessionKey: next.sessionKey,
-        agent: next.agent,
-        title: next.title,
-        spec: next.spec,
-        status: 'starting',
-        minimized: next.minimized ?? false,
-        maximized: false,
-      })
-      try {
-        const info = await terminalStart({
-          tool: next.spec.tool,
-          args: next.spec.args,
-          cwd: next.spec.cwd,
-          cols: 80,
-          rows: 24,
-        })
-        if (terminalLaunchToken.current !== token) {
-          void terminalStop(info.id).catch(() => {})
-          return
-        }
-        setTerminal((current) =>
-          current && current.sessionKey === next.sessionKey && current.spec.tool === next.spec.tool
-            ? { ...current, id: info.id, status: 'running' }
-            : current,
-        )
-      } catch (e) {
-        if (terminalLaunchToken.current !== token) return
-        setTerminal((current) =>
-          current ? { ...current, id: null, status: 'error', error: errorMessage(e) } : current,
-        )
-      }
-    },
-    [],
-  )
-
   const continueSelectedInApp = useCallback(async () => {
     if (!selectedSummary || !selectedResume) return
-    const sessionKey = selectedSummary.sourceKey ?? selectedSummary.filePath
-    if (terminal && terminal.status === 'running' && terminal.sessionKey !== sessionKey) {
-      if (!window.confirm(t('terminalReplaceConfirm'))) return
-      if (terminal.id) await terminalStop(terminal.id).catch(() => {})
-    }
-    if (terminal && terminal.sessionKey === sessionKey && terminal.status === 'running') {
-      setTerminal((current) => (current ? { ...current, minimized: false, maximized: false } : current))
-      return
-    }
-    await launchTerminal({
-      sessionKey,
+    workspace.current?.resume({
       agent: selectedSummary.agent,
       title: selectedSummary.title,
-      spec: {
-        tool: selectedResume.tool,
-        args: selectedResume.args,
-        cwd: selectedResume.cwd,
-        command: selectedResume.command,
-      },
+      spec: selectedResume,
+      history: selectedSession?.messages,
+      cli: true,
     })
-  }, [selectedSummary, selectedResume, terminal, launchTerminal, t])
-
-  const stopTerminal = useCallback(async () => {
-    if (!terminal?.id) return
-    const id = terminal.id
-    try {
-      await terminalStop(id)
-      setTerminal((current) => (current && current.id === id ? { ...current, status: 'exited' } : current))
-    } catch (e) {
-      setTerminal((current) =>
-        current && current.id === id ? { ...current, status: 'error', error: errorMessage(e) } : current,
-      )
-    }
-  }, [terminal])
-
-  const restartTerminal = useCallback(async () => {
-    if (!terminal) return
-    const { sessionKey, agent, title, spec, id } = terminal
-    if (id) await terminalStop(id).catch(() => {})
-    await launchTerminal({ sessionKey, agent, title, spec })
-  }, [terminal, launchTerminal])
-
-  const toggleTerminalMinimized = useCallback(() => {
-    setTerminal((current) => (current ? { ...current, minimized: !current.minimized, maximized: false } : current))
-  }, [])
-
-  const toggleTerminalMaximized = useCallback(() => {
-    setTerminal((current) => (current ? { ...current, maximized: !current.maximized, minimized: false } : current))
-  }, [])
-
-  const closeTerminal = useCallback(async () => {
-    if (!terminal) return
-    if (terminal.status === 'running' && terminal.id) {
-      if (!window.confirm(t('terminalCloseConfirm'))) return
-      await terminalStop(terminal.id).catch(() => {})
-    }
-    terminalLaunchToken.current += 1
-    setTerminal(null)
-  }, [terminal, t])
-
-  const copyTerminalCommand = useCallback(async () => {
-    if (!terminal) return
-    const copied = await copyCommand(terminal.spec.command)
-    setExportNotice(copied ? t('resumeCopied') : t('resumeFailed'))
-  }, [terminal, t])
-
-  const openTerminalExternal = useCallback(async () => {
-    if (!terminal) return
-    try {
-      await openInTerminal(terminal.spec.cwd, terminal.spec.command)
-      setExportNotice(t('resumeOpened', { cwd: terminal.spec.cwd }))
-    } catch {
-      const copied = await copyCommand(terminal.spec.command)
-      setExportNotice(copied ? t('resumeFailedCopied') : t('resumeFailed'))
-    }
-  }, [terminal, t])
+  }, [selectedSummary, selectedResume, selectedSession])
 
   useEffect(() => {
     if (!isDesktop()) return
@@ -1355,10 +1250,6 @@ export default function App() {
       if (disposed) return
       const payload = event.payload
       workspaceExit.current?.(payload)
-      setTerminal((current) => {
-        if (!current || current.id !== payload.id) return current
-        return { ...current, status: 'exited', exitCode: payload.code, error: payload.error ?? current.error }
-      })
       void scanReal(false)
     })
       .then((off) => {
@@ -1820,9 +1711,15 @@ export default function App() {
     go('history')
     setListHidden(false)
     if (window.matchMedia?.('(max-width: 760px)').matches) setSelectedId(null)
-    searchRef.current?.focus()
-    requestAnimationFrame(() => searchRef.current?.focus())
-  }, [])
+    const focus = (attempt = 0) => {
+      if (searchRef.current) {
+        searchRef.current.focus()
+        return
+      }
+      if (attempt < 6) requestAnimationFrame(() => focus(attempt + 1))
+    }
+    focus()
+  }, [go])
   useEffect(() => {
     const dismiss = (e: PointerEvent) => {
       const menu = document.querySelector<HTMLDetailsElement>('.archive-more[open]')
@@ -1859,7 +1756,7 @@ export default function App() {
           return
         }
       }
-      if (page !== 'history' || target.closest?.('.ws')) return
+      if (page !== 'history') return
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') {
         if (e.key === 'Escape') searchRef.current?.blur()
         return
@@ -1890,6 +1787,7 @@ export default function App() {
     selectedSummary,
     exportOne,
     selectSession,
+    go,
     updateFlow.open,
     aboutOpen,
     snapshotsOpen,
@@ -2203,23 +2101,506 @@ export default function App() {
     if (match) selectSession(match)
     go('history')
   }
+  const selectedCliReady = selectedSummary ? (localTools?.agents.includes(selectedSummary.agent) ?? false) : false
+  const renderHistory = () => (
+    <div className={`app history-view${selectedId ? ' has-selection' : ''}${listHidden ? ' sidebar-collapsed' : ''}`}>
+      <aside className="sidebar">
+        <div className="archive-heading">
+          <strong>{t('wsHistory')}</strong>
+          <select
+            aria-label={t('wsHistoryFilter')}
+            value={archiveProject}
+            title={archiveProject || t('wsAllProjects')}
+            onChange={(e) => {
+              const path = e.target.value
+              setArchiveProject(path)
+              const first = orderedSessions.find(
+                (s) =>
+                  (!path || path === s.cwd) &&
+                  (!scope || scope.matches.has(s.id)) &&
+                  (agentFilter === 'all' || s.agent === agentFilter),
+              )
+              if (first) selectSession(first.id)
+            }}
+          >
+            <option value="">{t('wsAllProjects')}</option>
+            {folders.map((folder) => (
+              <option key={folder} value={folder}>
+                {folder}
+              </option>
+            ))}
+          </select>
+        </div>
+        {scope && (
+          <div className="archive-scope">
+            <button onClick={() => go('insights')} title={t('insReturn')}>
+              ← {t('wsFromInsights', { range: scope.range })}
+            </button>
+            <button aria-label={t('insClear')} onClick={() => setScope(null)}>
+              ×
+            </button>
+          </div>
+        )}
+        <div className="search-box">
+          <input
+            ref={searchRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('searchPlaceholder')}
+            aria-label={t('searchAria')}
+          />
+        </div>
+        <div className="filters" role="group" aria-label={t('filterAria')}>
+          <button
+            className={`chip ${agentFilter === 'all' ? 'active' : ''}`}
+            onClick={() => setAgentFilter('all')}
+            aria-pressed={agentFilter === 'all'}
+          >
+            {t('allAgents')}
+          </button>
+          {chipIds.map((a) => {
+            const present = availableAgents.has(a)
+            return (
+              <button
+                key={a}
+                className={`chip ${agentFilter === a ? 'active' : ''} ${present ? '' : 'muted'}`}
+                onClick={() => setAgentFilter(a)}
+                aria-pressed={agentFilter === a}
+                title={present ? AGENTS[a].label : `${AGENTS[a].label} · ${t('notDetected')}`}
+              >
+                <AgentIcon agent={a} size={14} muted={!present} />
+                {AGENTS[a].short}
+              </button>
+            )
+          })}
+        </div>
+        <div className="session-list" ref={listRef}>
+          {query.trim() ? (
+            <>
+              <div className="project-label">{t('resultsFor', { n: results.length, q: query.trim() })}</div>
+              {scanning && <p className="list-note">{t('indexUpdating')}</p>}
+              {results.map((hit) => (
+                <button key={hit.key} className="session-item" onClick={() => openHit(hit)}>
+                  <span className="title" dangerouslySetInnerHTML={{ __html: hit.snippet }} />
+                  <span className="meta">
+                    {AGENTS[hit.agent].label} · {hit.title}
+                  </span>
+                </button>
+              ))}
+              {!searching && results.length === 0 && <p className="list-note">{t('noMatches')}</p>}
+            </>
+          ) : (
+            grouped.map(([project, list]) => (
+              <div key={project}>
+                <div className="project-label">
+                  {projectLabel(project)} · {list.length}
+                </div>
+                {list.map((s) => (
+                  <button
+                    key={s.id}
+                    className={`session-item ${s.id === selectedId ? 'active' : ''}`}
+                    onClick={() => {
+                      selectSession(s.id)
+                      const time = scope?.matches.get(s.id)
+                      if (time) setInsightTarget({ id: s.id, time })
+                    }}
+                  >
+                    <span className="title">{s.title}</span>
+                    <span className="meta">
+                      <span className="badge agent-badge">
+                        <AgentIcon agent={s.agent} size={13} />
+                        {AGENTS[s.agent].short}
+                      </span>
+                      {formatDate(s.updatedAt, locale)} · {t('msgs', { n: s.messageCount })}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ))
+          )}
+          {filtered.length === 0 && !query.trim() && <p className="list-note">{t('noSessions')}</p>}
+        </div>
+      </aside>
+
+      <main className="main">
+        <div className="toolbar">
+          <button
+            type="button"
+            className="btn sidebar-toggle"
+            aria-label={sidebarToggleLabel}
+            aria-expanded={!listHidden}
+            title={sidebarToggleLabel}
+            onClick={() => setListHidden((v) => !v)}
+          >
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.2" />
+              <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.2" />
+            </svg>
+          </button>
+          <button className="btn archive-back" onClick={() => setSelectedId(null)}>
+            ← {t('wsHistory')}
+          </button>
+          <h2 title={selectedSummary?.title}>{selectedSummary?.title || t('wsHistory')}</h2>
+          <div className="toolbar-actions">
+            <button
+              className="btn"
+              onClick={() => void scanReal(true)}
+              disabled={scanning || !isDesktop()}
+              title={isDesktop() ? undefined : t('webDemo')}
+            >
+              {detectedAgents === null ? t('scan') : t('rescan')}
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => selectedSummary && void exportOne(selectedSummary)}
+              disabled={!selectedSummary || exportBusy}
+            >
+              {t('exportOne')}
+            </button>
+            <details
+              className="archive-more"
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  e.currentTarget.open = false
+                  e.currentTarget.querySelector('summary')?.focus()
+                }
+              }}
+            >
+              <summary aria-label={t('wsOptions')} title={t('wsOptions')}>
+                •••
+              </summary>
+              <div
+                className="archive-options"
+                onClick={(e) => {
+                  if ((e.target as Element).closest('button:not(.viewer-toggle)'))
+                    e.currentTarget.closest('details')!.open = false
+                }}
+              >
+                <button
+                  type="button"
+                  className={`chip viewer-toggle ${viewerFilters.hideTools ? 'active' : ''}`}
+                  aria-pressed={viewerFilters.hideTools}
+                  title={t('conversationOnlyHint')}
+                  onClick={() => setViewerFilters((current) => ({ ...current, hideTools: !current.hideTools }))}
+                >
+                  {t('conversationOnly')}
+                </button>
+                <button
+                  type="button"
+                  className={`chip viewer-toggle ${viewerFilters.hideThinking ? 'active' : ''}`}
+                  aria-pressed={viewerFilters.hideThinking}
+                  title={t('hideThinkingHint')}
+                  onClick={() => setViewerFilters((current) => ({ ...current, hideThinking: !current.hideThinking }))}
+                >
+                  {t('hideThinking')}
+                </button>
+                <label className="tool-check">
+                  <input type="checkbox" checked={includeTools} onChange={(e) => setIncludeTools(e.target.checked)} />
+                  {t('includeTools')}
+                </label>
+                <button
+                  className="btn"
+                  onClick={() => void exportAll()}
+                  disabled={orderedSessions.length === 0 || exportBusy}
+                >
+                  {t('exportAll')}
+                </button>
+                {isDesktop() && selectedSourceKey && (
+                  <div className="snapshot-actions">
+                    {selectedSnapshotOnly ? (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={snapshotBusy}
+                        onClick={() => void deleteSelectedSnapshot()}
+                      >
+                        {t('snapshotDelete')}
+                      </button>
+                    ) : selectedHasSnapshot ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={snapshotBusy}
+                          onClick={() => void snapshotSelected()}
+                        >
+                          {t('snapshotUpdate')}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn"
+                          disabled={snapshotBusy}
+                          onClick={() => void deleteSelectedSnapshot()}
+                        >
+                          {t('snapshotDelete')}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={snapshotBusy}
+                        onClick={() => void snapshotSelected()}
+                      >
+                        {t('snapshotKeep')}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {selectedResume && (
+                  <>
+                    {' '}
+                    <button
+                      className="btn"
+                      disabled={!selectedCliReady}
+                      title={
+                        selectedCliReady ? undefined : t('wsCliMissing', { name: AGENTS[selectedSummary!.agent].label })
+                      }
+                      onClick={() => void continueSelectedInApp()}
+                    >
+                      {t('terminalResume')}
+                    </button>
+                    <button
+                      className="btn"
+                      disabled={!selectedCliReady}
+                      title={
+                        selectedCliReady ? undefined : t('wsCliMissing', { name: AGENTS[selectedSummary!.agent].label })
+                      }
+                      onClick={() => void resumeSelected()}
+                    >
+                      {t('resumeTerminal')}
+                    </button>
+                    <button className="btn" onClick={() => void copyResumeSelected()}>
+                      {t('resumeCopy')}
+                    </button>
+                  </>
+                )}
+              </div>
+            </details>
+          </div>
+        </div>
+
+        {!isDesktop() && <div className="notice">{t('webDemo')}</div>}
+        {isDesktop() && detectedAgents !== null && detectedAgents.size === 0 && summaries.length === 0 && (
+          <div className="notice real">{t('noRealFound')}</div>
+        )}
+        {statusNotice}
+        {showSnapshotPrompt && (
+          <div className="notice snapshot-prompt">
+            <span className="notice-text">{t('snapshotPrompt')}</span>
+            <div className="snapshot-prompt-actions">
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  dismissSnapshotPrompt()
+                  openSnapshots(true)
+                }}
+              >
+                {t('snapshotPromptKeepAll')}
+              </button>
+              <button type="button" className="btn" onClick={dismissSnapshotPrompt}>
+                {t('snapshotPromptLater')}
+              </button>
+            </div>
+          </div>
+        )}
+        {snapshotNotice && (
+          <div className="notice real closable">
+            <span className="notice-text" role="status">
+              {snapshotNotice}
+            </span>
+            <button
+              type="button"
+              className="notice-close"
+              aria-label={t('dismissNotice')}
+              title={t('close')}
+              onClick={() => setSnapshotNotice(null)}
+            >
+              ×
+            </button>
+          </div>
+        )}
+        {snapshotError && (
+          <div className="notice error closable">
+            <span className="notice-text" role="alert">
+              {snapshotError}
+            </span>
+            <button
+              type="button"
+              className="notice-close"
+              aria-label={t('dismissNotice')}
+              title={t('close')}
+              onClick={() => setSnapshotError(null)}
+            >
+              ×
+            </button>
+          </div>
+        )}
+        <ExportProgressNotice store={progressStore} t={t} />
+        {exportNotice && (
+          <div className="notice real closable">
+            <span className="notice-text" role="status">
+              {exportNotice}
+            </span>
+            <button
+              type="button"
+              className="notice-close"
+              aria-label={t('dismissNotice')}
+              title={t('close')}
+              onClick={() => setExportNotice(null)}
+            >
+              ×
+            </button>
+          </div>
+        )}
+        {exportError && (
+          <div className="notice error closable">
+            <span className="notice-text" role="alert">
+              {t('exportFailed', { error: exportError })}
+            </span>
+            <button
+              type="button"
+              className="notice-close"
+              aria-label={t('dismissNotice')}
+              title={t('close')}
+              onClick={() => setExportError(null)}
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        <div className="content">
+          {!selectedSummary ? (
+            <div className="empty">
+              <h2>{t('emptyTitle')}</h2>
+              <p>{t('emptyBody')}</p>
+              <div className="stats">
+                <div className="stat">
+                  <b>{summaries.length}</b>
+                  <span>{t('statsSessions')}</span>
+                </div>
+                <div className="stat">
+                  <b>{totalMessages}</b>
+                  <span>{t('statsMessages')}</span>
+                </div>
+                <div className="stat">
+                  <b>{codeBlocks}</b>
+                  <span>{t('statsCodeBlocks')}</span>
+                </div>
+                <div className="stat">
+                  <b>{new Set(summaries.map((s) => s.project)).size}</b>
+                  <span>{t('statsProjects')}</span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="conversation">
+              <div className="meta" style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 16 }}>
+                <span className="badge agent-badge">
+                  <AgentIcon agent={selectedSummary.agent} size={14} />
+                  {AGENTS[selectedSummary.agent].label}
+                </span>{' '}
+                · {projectLabel(selectedSummary.project)} · {formatDate(selectedSummary.updatedAt, locale)} ·{' '}
+                {t('messages', { n: selectedSummary.messageCount })} ·{' '}
+                {t('prompts', { n: selectedSummary.userMessageCount })}
+                <div style={{ marginTop: 6, wordBreak: 'break-all' }}>
+                  {t('source')}: <code>{selectedSummary.filePath}</code>
+                  {selectedSnapshotOnly && <span className="badge snapshot-badge">{t('snapshotOnly')}</span>}
+                  {!selectedSnapshotOnly && selectedHasSnapshot && (
+                    <span className="badge snapshot-badge">{t('snapshotKept')}</span>
+                  )}
+                </div>
+                {selectedSnapshotOnly && <p className="snapshot-only-hint">{t('snapshotOnlyHint')}</p>}
+              </div>
+              {loadError && loadingId !== selectedSummary.id && (
+                <div className="notice error">{t('loadFailed', { error: loadError })}</div>
+              )}
+              {!selectedSession && !loadError && <p className="list-note">{t('loadingSession')}</p>}
+              {selectedSession && (
+                <ConversationView
+                  key={selectedSession.id}
+                  session={selectedSession}
+                  jumpTo={scrollTarget}
+                  t={t}
+                  locale={locale}
+                  filters={viewerFilters}
+                  onShowAll={() => setViewerFilters({ ...DEFAULT_VIEWER_FILTERS })}
+                />
+              )}
+            </div>
+          )}
+        </div>
+        {selectedSummary && (selectedSession || selectedResume) && (
+          <div className="resume-actions">
+            <span>{t('wsReadOnly')}</span>
+            {selectedSession && (
+              <button
+                className="btn compare-action"
+                onClick={() => {
+                  workspace.current?.compare(selectedSession, selectedResume)
+                }}
+              >
+                {t('wsCompare')}
+              </button>
+            )}
+
+            {selectedResume && (
+              <button
+                className="btn primary"
+                disabled={!selectedCliReady}
+                title={selectedCliReady ? undefined : t('wsCliMissing', { name: AGENTS[selectedSummary.agent].label })}
+                onClick={() => {
+                  if (workspace.current?.switchSession(selectedResume)) return
+                  workspace.current?.resume({
+                    agent: selectedSummary.agent,
+                    title: selectedSummary.title,
+                    spec: selectedResume,
+                    history: selectedSession?.messages,
+                  })
+                }}
+              >
+                {t('wsResume')}
+              </button>
+            )}
+          </div>
+        )}
+      </main>
+    </div>
+  )
+  const renderInsights = () => (
+    <Suspense fallback={page === 'insights' ? <p className="list-note">{t('rwLoading')}</p> : null}>
+      <Insights
+        open={true}
+        onSessions={(matches, range, id) => {
+          const target = id ?? matches.keys().next().value
+          if (!target) return
+          openArchive('', target)
+          setScope({ matches, range })
+          setInsightTarget({ id: target, time: matches.get(target)! })
+        }}
+        summaries={summaries}
+        issues={sourceDiagnostics?.issues.length ?? 0}
+        t={t}
+        locale={locale}
+        onClose={() => go('closeInsights')}
+      />
+    </Suspense>
+  )
   return (
     <div className={`window-shell page-${page}${folded ? ' rail-folded' : ''}`}>
       <ContextMenu t={t} />
       <Workspace
         t={t}
         theme={theme}
-        navigation={navigation}
-        go={go}
         folders={folders}
         sessions={workspaceSessions}
-        loadSession={ensureSession}
         onChatFinish={() => void scanReal(false)}
         handle={workspace}
-        exit={workspaceExit}
+        exitRef={workspaceExit}
         framed={showTitleBar}
-        resume={workspaceResume}
-        onDismissResume={() => setWorkspaceResume(null)}
         onTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
         onLanguage={toggleLanguage}
         onSearch={showSearch}
@@ -2232,6 +2613,10 @@ export default function App() {
         onGuide={() => setGuide('manual')}
         settings={settings}
         updateHint={updateFlow.hint ? t('updateFound', { version: updateFlow.hint.version }) : undefined}
+        renderHistory={renderHistory}
+        renderInsights={renderInsights}
+        localTools={localTools}
+        onActivePage={setActivePage}
         renderReference={(session) => (
           <ConversationView
             prefix={`ref-${session.id}-`}
@@ -2244,727 +2629,218 @@ export default function App() {
           />
         )}
       />
-      <div className={`app${selectedId ? ' has-selection' : ''}${listHidden ? ' sidebar-collapsed' : ''}`}>
-        <aside className="sidebar" hidden={page !== 'history'}>
-          <div className="archive-heading">
-            <strong>{t('wsHistory')}</strong>
-            <select
-              aria-label={t('wsHistoryFilter')}
-              value={archiveProject}
-              title={archiveProject || t('wsAllProjects')}
-              onChange={(e) => {
-                const path = e.target.value
-                setArchiveProject(path)
-                const first = orderedSessions.find(
-                  (s) =>
-                    (!path || path === s.cwd) &&
-                    (!scope || scope.matches.has(s.id)) &&
-                    (agentFilter === 'all' || s.agent === agentFilter),
-                )
-                if (first) selectSession(first.id)
-              }}
-            >
-              <option value="">{t('wsAllProjects')}</option>
-              {folders.map((folder) => (
-                <option key={folder} value={folder}>
-                  {folder}
-                </option>
-              ))}
-            </select>
-          </div>
-          {scope && (
-            <div className="archive-scope">
-              <button onClick={() => go('insights')} title={t('insReturn')}>
-                ← {t('wsFromInsights', { range: scope.range })}
-              </button>
-              <button aria-label={t('insClear')} onClick={() => setScope(null)}>
-                ×
+
+      {mcpOpen && (
+        <div
+          className="update-overlay"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMcpOpen(false)
+          }}
+        >
+          <div className="update-dialog mcp-dialog" role="dialog" aria-modal="true" aria-labelledby="mcp-dialog-title">
+            <div className="update-header">
+              <div className="update-heading">
+                <h3 id="mcp-dialog-title">{t('mcpTitle')}</h3>
+              </div>
+              <button
+                type="button"
+                className="update-close"
+                onClick={() => setMcpOpen(false)}
+                aria-label={t('mcpClose')}
+                title={t('mcpClose')}
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" strokeWidth="1.3" />
+                </svg>
               </button>
             </div>
-          )}
-          <div className="search-box">
-            <input
-              ref={searchRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('searchPlaceholder')}
-              aria-label={t('searchAria')}
-            />
-          </div>
-          <div className="filters" role="group" aria-label={t('filterAria')}>
-            <button
-              className={`chip ${agentFilter === 'all' ? 'active' : ''}`}
-              onClick={() => setAgentFilter('all')}
-              aria-pressed={agentFilter === 'all'}
-            >
-              {t('allAgents')}
-            </button>
-            {chipIds.map((a) => {
-              const present = availableAgents.has(a)
-              return (
-                <button
-                  key={a}
-                  className={`chip ${agentFilter === a ? 'active' : ''} ${present ? '' : 'muted'}`}
-                  onClick={() => setAgentFilter(a)}
-                  aria-pressed={agentFilter === a}
-                  title={present ? AGENTS[a].label : `${AGENTS[a].label} · ${t('notDetected')}`}
-                >
-                  <AgentIcon agent={a} size={14} muted={!present} />
-                  {AGENTS[a].short}
-                </button>
-              )
-            })}
-          </div>
-          <div className="session-list" ref={listRef}>
-            {query.trim() ? (
-              <>
-                <div className="project-label">{t('resultsFor', { n: results.length, q: query.trim() })}</div>
-                {scanning && <p className="list-note">{t('indexUpdating')}</p>}
-                {results.map((hit) => (
-                  <button key={hit.key} className="session-item" onClick={() => openHit(hit)}>
-                    <span className="title" dangerouslySetInnerHTML={{ __html: hit.snippet }} />
-                    <span className="meta">
-                      {AGENTS[hit.agent].label} · {hit.title}
-                    </span>
-                  </button>
-                ))}
-                {!searching && results.length === 0 && <p className="list-note">{t('noMatches')}</p>}
-              </>
-            ) : (
-              grouped.map(([project, list]) => (
-                <div key={project}>
-                  <div className="project-label">
-                    {projectLabel(project)} · {list.length}
-                  </div>
-                  {list.map((s) => (
-                    <button
-                      key={s.id}
-                      className={`session-item ${s.id === selectedId ? 'active' : ''}`}
-                      onClick={() => {
-                        selectSession(s.id)
-                        const time = scope?.matches.get(s.id)
-                        if (time) setInsightTarget({ id: s.id, time })
-                      }}
-                    >
-                      <span className="title">{s.title}</span>
-                      <span className="meta">
-                        <span className="badge agent-badge">
-                          <AgentIcon agent={s.agent} size={13} />
-                          {AGENTS[s.agent].short}
-                        </span>
-                        {formatDate(s.updatedAt, locale)} · {t('msgs', { n: s.messageCount })}
+            <div className="update-body mcp-body">
+              <p>{t('mcpIntro')}</p>
+              <div className="mcp-cli-row">
+                <span className="update-version-label">{t('mcpCliPathLabel')}</span>
+                <code>{mcpCli ?? '…'}</code>
+              </div>
+              {mcpError && (
+                <p className="mcp-error" role="alert">
+                  {mcpError}
+                </p>
+              )}
+              {mcpNotice && (
+                <p className="mcp-notice" role="status">
+                  {mcpNotice}
+                </p>
+              )}
+              {mcpEntries.map((entry) => {
+                const connected = mcpConnected.has(entry.id)
+                const busy = mcpBusy === entry.id
+                const detected = mcpDetected.has(entry.id)
+                return (
+                  <div className="mcp-client" key={entry.id}>
+                    <div className="mcp-client-head">
+                      <strong>{entry.name}</strong>
+                      <span className="mcp-client-meta">
+                        {mcpDetected.has(entry.id) ? t('mcpDetected') : t('mcpManual')}
+                        {connected ? ` · ${t('mcpConnectedBadge')}` : ''} · <code>{entry.configPath}</code>
                       </span>
-                    </button>
-                  ))}
-                </div>
-              ))
-            )}
-            {filtered.length === 0 && !query.trim() && <p className="list-note">{t('noSessions')}</p>}
-          </div>
-        </aside>
-
-        <main
-          hidden={page !== 'history'}
-          className={`main${terminal ? ' has-terminal' : ''}${terminal?.maximized ? ' terminal-maximized' : ''}`}
-        >
-          <div className="toolbar">
-            <button
-              type="button"
-              className="btn sidebar-toggle"
-              aria-label={sidebarToggleLabel}
-              aria-expanded={!listHidden}
-              title={sidebarToggleLabel}
-              onClick={() => setListHidden((v) => !v)}
-            >
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.2" />
-                <path d="M6 2.5v11" stroke="currentColor" strokeWidth="1.2" />
-              </svg>
-            </button>
-            <button className="btn archive-back" onClick={() => setSelectedId(null)}>
-              ← {t('wsHistory')}
-            </button>
-            <h2 title={selectedSummary?.title}>{selectedSummary?.title || t('wsHistory')}</h2>
-            <div className="toolbar-actions">
-              <button
-                className="btn"
-                onClick={() => void scanReal(true)}
-                disabled={scanning || !isDesktop()}
-                title={isDesktop() ? undefined : t('webDemo')}
-              >
-                {detectedAgents === null ? t('scan') : t('rescan')}
-              </button>
-              <button
-                className="btn primary"
-                onClick={() => selectedSummary && void exportOne(selectedSummary)}
-                disabled={!selectedSummary || exportBusy}
-              >
-                {t('exportOne')}
-              </button>
-              <details
-                className="archive-more"
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    e.stopPropagation()
-                    e.currentTarget.open = false
-                    e.currentTarget.querySelector('summary')?.focus()
-                  }
-                }}
-              >
-                <summary aria-label={t('wsOptions')} title={t('wsOptions')}>
-                  •••
-                </summary>
-                <div
-                  className="archive-options"
-                  onClick={(e) => {
-                    if ((e.target as Element).closest('button:not(.viewer-toggle)'))
-                      e.currentTarget.closest('details')!.open = false
-                  }}
-                >
-                  <button
-                    type="button"
-                    className={`chip viewer-toggle ${viewerFilters.hideTools ? 'active' : ''}`}
-                    aria-pressed={viewerFilters.hideTools}
-                    title={t('conversationOnlyHint')}
-                    onClick={() => setViewerFilters((current) => ({ ...current, hideTools: !current.hideTools }))}
-                  >
-                    {t('conversationOnly')}
-                  </button>
-                  <button
-                    type="button"
-                    className={`chip viewer-toggle ${viewerFilters.hideThinking ? 'active' : ''}`}
-                    aria-pressed={viewerFilters.hideThinking}
-                    title={t('hideThinkingHint')}
-                    onClick={() => setViewerFilters((current) => ({ ...current, hideThinking: !current.hideThinking }))}
-                  >
-                    {t('hideThinking')}
-                  </button>
-                  <label className="tool-check">
-                    <input type="checkbox" checked={includeTools} onChange={(e) => setIncludeTools(e.target.checked)} />
-                    {t('includeTools')}
-                  </label>
-                  <button
-                    className="btn"
-                    onClick={() => void exportAll()}
-                    disabled={orderedSessions.length === 0 || exportBusy}
-                  >
-                    {t('exportAll')}
-                  </button>
-                  {isDesktop() && selectedSourceKey && (
-                    <div className="snapshot-actions">
-                      {selectedSnapshotOnly ? (
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={snapshotBusy}
-                          onClick={() => void deleteSelectedSnapshot()}
-                        >
-                          {t('snapshotDelete')}
-                        </button>
-                      ) : selectedHasSnapshot ? (
-                        <>
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={snapshotBusy}
-                            onClick={() => void snapshotSelected()}
-                          >
-                            {t('snapshotUpdate')}
+                    </div>
+                    <pre className="mcp-snippet">{entry.snippet}</pre>
+                    {entry.noteKey && (
+                      <p className="mcp-note">
+                        {t(
+                          entry.noteKey === 'openCodeV1'
+                            ? 'mcpNoteOpenCodeV1'
+                            : entry.noteKey === 'openCodeV2'
+                              ? 'mcpNoteOpenCodeV2'
+                              : 'mcpNoteGeneric',
+                        )}
+                      </p>
+                    )}
+                    {mcpConfirmId === entry.id && (
+                      <div className="mcp-confirm">
+                        <span>{t('mcpConfirmConnect', { path: entry.configPath })}</span>
+                        <div className="mcp-actions">
+                          <button className="btn primary" disabled={busy} onClick={() => void connectMcp(entry.id)}>
+                            {busy ? t('mcpBusy') : t('mcpConfirm')}
                           </button>
-                          <button
-                            type="button"
-                            className="btn"
-                            disabled={snapshotBusy}
-                            onClick={() => void deleteSelectedSnapshot()}
-                          >
-                            {t('snapshotDelete')}
+                          <button className="btn" onClick={() => setMcpConfirmId(null)}>
+                            {t('mcpCancel')}
                           </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={snapshotBusy}
-                          onClick={() => void snapshotSelected()}
-                        >
-                          {t('snapshotKeep')}
+                        </div>
+                      </div>
+                    )}
+                    <div className="mcp-actions">
+                      {entry.connectable &&
+                        (connected ? (
+                          <button className="btn" disabled={busy} onClick={() => void disconnectMcp(entry.id)}>
+                            {busy ? t('mcpBusy') : t('mcpDisconnect')}
+                          </button>
+                        ) : (
+                          <button
+                            className="btn primary"
+                            disabled={busy || !detected}
+                            title={!detected ? t('mcpNotDetectedHint') : undefined}
+                            onClick={() => setMcpConfirmId(entry.id)}
+                          >
+                            {t('mcpConnect')}
+                          </button>
+                        ))}
+                      {entry.command && (
+                        <button className="btn" onClick={() => void copyMcp(`${entry.id}:command`, entry.command!)}>
+                          {mcpCopied === `${entry.id}:command` ? t('mcpCopied') : t('mcpCopyCommand')}
                         </button>
                       )}
+                      <button className="btn" onClick={() => void copyMcp(`${entry.id}:config`, entry.snippet)}>
+                        {mcpCopied === `${entry.id}:config` ? t('mcpCopied') : t('mcpCopyConfig')}
+                      </button>
                     </div>
-                  )}
-                  {selectedResume && (
-                    <>
-                      {' '}
-                      <button className="btn" onClick={() => void continueSelectedInApp()}>
-                        {t('terminalResume')}
-                      </button>
-                      <button className="btn" onClick={() => void resumeSelected()}>
-                        {t('resumeTerminal')}
-                      </button>
-                      <button className="btn" onClick={() => void copyResumeSelected()}>
-                        {t('resumeCopy')}
-                      </button>
-                    </>
-                  )}
-                </div>
-              </details>
+                  </div>
+                )
+              })}
             </div>
           </div>
+        </div>
+      )}
 
-          {!isDesktop() && <div className="notice">{t('webDemo')}</div>}
-          {isDesktop() && detectedAgents !== null && detectedAgents.size === 0 && summaries.length === 0 && (
-            <div className="notice real">{t('noRealFound')}</div>
-          )}
-          {statusNotice}
-          {showSnapshotPrompt && (
-            <div className="notice snapshot-prompt">
-              <span className="notice-text">{t('snapshotPrompt')}</span>
-              <div className="snapshot-prompt-actions">
-                <button
-                  type="button"
-                  className="btn primary"
-                  onClick={() => {
-                    dismissSnapshotPrompt()
-                    openSnapshots(true)
-                  }}
-                >
-                  {t('snapshotPromptKeepAll')}
-                </button>
-                <button type="button" className="btn" onClick={dismissSnapshotPrompt}>
-                  {t('snapshotPromptLater')}
-                </button>
-              </div>
-            </div>
-          )}
-          {snapshotNotice && (
-            <div className="notice real closable">
-              <span className="notice-text" role="status">
-                {snapshotNotice}
-              </span>
-              <button
-                type="button"
-                className="notice-close"
-                aria-label={t('dismissNotice')}
-                title={t('close')}
-                onClick={() => setSnapshotNotice(null)}
-              >
-                ×
-              </button>
-            </div>
-          )}
-          {snapshotError && (
-            <div className="notice error closable">
-              <span className="notice-text" role="alert">
-                {snapshotError}
-              </span>
-              <button
-                type="button"
-                className="notice-close"
-                aria-label={t('dismissNotice')}
-                title={t('close')}
-                onClick={() => setSnapshotError(null)}
-              >
-                ×
-              </button>
-            </div>
-          )}
-          <ExportProgressNotice store={progressStore} t={t} />
-          {exportNotice && (
-            <div className="notice real closable">
-              <span className="notice-text" role="status">
-                {exportNotice}
-              </span>
-              <button
-                type="button"
-                className="notice-close"
-                aria-label={t('dismissNotice')}
-                title={t('close')}
-                onClick={() => setExportNotice(null)}
-              >
-                ×
-              </button>
-            </div>
-          )}
-          {exportError && (
-            <div className="notice error closable">
-              <span className="notice-text" role="alert">
-                {t('exportFailed', { error: exportError })}
-              </span>
-              <button
-                type="button"
-                className="notice-close"
-                aria-label={t('dismissNotice')}
-                title={t('close')}
-                onClick={() => setExportError(null)}
-              >
-                ×
-              </button>
-            </div>
-          )}
+      {guide && (
+        <Guide
+          t={t}
+          desktop={isDesktop()}
+          count={summaries.length}
+          status={scanStatus?.kind}
+          first={guide === 'first'}
+          onClose={closeGuide}
+          onLanguage={toggleLanguage}
+        />
+      )}
+      {aboutOpen && (
+        <AboutDialog t={t} starDismissed={aboutStarDismissed} onDismissStar={dismissAboutStar} onClose={closeAbout} />
+      )}
 
-          <div className="content">
-            {!selectedSummary ? (
-              <div className="empty">
-                <h2>{t('emptyTitle')}</h2>
-                <p>{t('emptyBody')}</p>
-                <div className="stats">
-                  <div className="stat">
-                    <b>{summaries.length}</b>
-                    <span>{t('statsSessions')}</span>
-                  </div>
-                  <div className="stat">
-                    <b>{totalMessages}</b>
-                    <span>{t('statsMessages')}</span>
-                  </div>
-                  <div className="stat">
-                    <b>{codeBlocks}</b>
-                    <span>{t('statsCodeBlocks')}</span>
-                  </div>
-                  <div className="stat">
-                    <b>{new Set(summaries.map((s) => s.project)).size}</b>
-                    <span>{t('statsProjects')}</span>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="conversation">
-                <div className="meta" style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 16 }}>
-                  <span className="badge agent-badge">
-                    <AgentIcon agent={selectedSummary.agent} size={14} />
-                    {AGENTS[selectedSummary.agent].label}
-                  </span>{' '}
-                  · {projectLabel(selectedSummary.project)} · {formatDate(selectedSummary.updatedAt, locale)} ·{' '}
-                  {t('messages', { n: selectedSummary.messageCount })} ·{' '}
-                  {t('prompts', { n: selectedSummary.userMessageCount })}
-                  <div style={{ marginTop: 6, wordBreak: 'break-all' }}>
-                    {t('source')}: <code>{selectedSummary.filePath}</code>
-                    {selectedSnapshotOnly && <span className="badge snapshot-badge">{t('snapshotOnly')}</span>}
-                    {!selectedSnapshotOnly && selectedHasSnapshot && (
-                      <span className="badge snapshot-badge">{t('snapshotKept')}</span>
-                    )}
-                  </div>
-                  {selectedSnapshotOnly && <p className="snapshot-only-hint">{t('snapshotOnlyHint')}</p>}
-                </div>
-                {loadError && loadingId !== selectedSummary.id && (
-                  <div className="notice error">{t('loadFailed', { error: loadError })}</div>
-                )}
-                {!selectedSession && !loadError && <p className="list-note">{t('loadingSession')}</p>}
-                {selectedSession && (
-                  <ConversationView
-                    key={selectedSession.id}
-                    session={selectedSession}
-                    jumpTo={scrollTarget}
-                    t={t}
-                    locale={locale}
-                    filters={viewerFilters}
-                    onShowAll={() => setViewerFilters({ ...DEFAULT_VIEWER_FILTERS })}
-                  />
-                )}
-              </div>
-            )}
-          </div>
-          {selectedSummary && (selectedSession || selectedResume) && (
-            <div className="resume-actions">
-              <span>{t('wsReadOnly')}</span>
-              {selectedSession && (
-                <button
-                  className="btn compare-action"
-                  onClick={() => {
-                    workspace.current?.compare(selectedSession, selectedResume)
-                  }}
-                >
-                  {t('wsCompare')}
-                </button>
-              )}
+      {sourcesOpen && sourceDiagnostics && (
+        <SourcesDialog
+          t={t}
+          diagnostics={sourceDiagnostics}
+          sessionCount={
+            summaries.filter((summary) => !snapshotOnlyKeys.has(summary.sourceKey ?? summary.filePath)).length
+          }
+          onClose={closeSources}
+        />
+      )}
 
-              {selectedResume && (
-                <button
-                  className="btn primary"
-                  onClick={() => {
-                    if (workspace.current?.switchSession(selectedResume)) {
-                      go('workspace')
-                      return
-                    }
-                    setWorkspaceResume({
-                      agent: selectedSummary.agent,
-                      title: selectedSummary.title,
-                      spec: selectedResume,
-                      history: selectedSession?.messages,
-                    })
-                    go('workspace')
-                  }}
-                >
-                  {t('wsResume')}
-                </button>
-              )}
-            </div>
-          )}
-          {terminal && (
-            <Suspense
-              fallback={
-                <div className="terminal-loading" role="status">
-                  {t('terminalLoading')}
-                </div>
-              }
-            >
-              <TerminalPanel
-                visible={page === 'history'}
-                t={t}
-                session={terminal}
-                theme={theme}
-                height={terminalHeight}
-                onHeightChange={setTerminalHeight}
-                onMinimize={toggleTerminalMinimized}
-                onMaximize={toggleTerminalMaximized}
-                onStop={() => void stopTerminal()}
-                onRestart={() => void restartTerminal()}
-                onClose={() => void closeTerminal()}
-                onCopyCommand={() => void copyTerminalCommand()}
-                onOpenExternal={() => void openTerminalExternal()}
-              />
-            </Suspense>
-          )}
-        </main>
+      {snapshotsOpen && (
+        <SnapshotsDialog
+          t={t}
+          stats={snapshotStatsState}
+          settings={snapshotSettings}
+          sessionCount={
+            summaries.filter((summary) => !snapshotOnlyKeys.has(summary.sourceKey ?? summary.filePath)).length
+          }
+          unincludedCount={sourceDiagnostics?.issues.length ?? 0}
+          busy={snapshotBusy}
+          startWithConfirm={snapshotDialogConfirm}
+          onClose={closeSnapshots}
+          onOpenSources={openSources}
+          onAutoChange={(enabled) => {
+            if (!snapshotSettings) return
+            void updateSnapshotSettings({ ...snapshotSettings, autoEnabled: enabled })
+          }}
+          onMaxChange={(maxBytes) => {
+            if (!snapshotSettings) return
+            void updateSnapshotSettings({ ...snapshotSettings, maxBytes })
+          }}
+          onSaveAll={() => void saveAllSnapshots()}
+          onClearAll={() => void clearAllSnapshots()}
+        />
+      )}
 
-        {mcpOpen && (
+      {updateFlow.open && (
+        <div className="update-overlay">
           <div
-            className="update-overlay"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setMcpOpen(false)
-            }}
+            ref={updateDialogRef}
+            className="update-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="update-dialog-title"
+            tabIndex={-1}
           >
-            <div
-              className="update-dialog mcp-dialog"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="mcp-dialog-title"
-            >
-              <div className="update-header">
-                <div className="update-heading">
-                  <h3 id="mcp-dialog-title">{t('mcpTitle')}</h3>
-                </div>
+            <div className="update-header">
+              <div className="update-heading">
+                <img className="update-logo" src="/logo.png" alt="" width={30} height={30} />
+                <h3 id="update-dialog-title">{t('updateDialogTitle')}</h3>
+              </div>
+              {dialogDismissable && (
                 <button
                   type="button"
                   className="update-close"
-                  onClick={() => setMcpOpen(false)}
-                  aria-label={t('mcpClose')}
-                  title={t('mcpClose')}
+                  onClick={dismissUpdate}
+                  aria-label={t('updateCloseAria')}
+                  title={t('updateCloseAria')}
                 >
                   <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
                     <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" strokeWidth="1.3" />
                   </svg>
                 </button>
-              </div>
-              <div className="update-body mcp-body">
-                <p>{t('mcpIntro')}</p>
-                <div className="mcp-cli-row">
-                  <span className="update-version-label">{t('mcpCliPathLabel')}</span>
-                  <code>{mcpCli ?? '…'}</code>
-                </div>
-                {mcpError && (
-                  <p className="mcp-error" role="alert">
-                    {mcpError}
-                  </p>
-                )}
-                {mcpNotice && (
-                  <p className="mcp-notice" role="status">
-                    {mcpNotice}
-                  </p>
-                )}
-                {mcpEntries.map((entry) => {
-                  const connected = mcpConnected.has(entry.id)
-                  const busy = mcpBusy === entry.id
-                  const detected = mcpDetected.has(entry.id)
-                  return (
-                    <div className="mcp-client" key={entry.id}>
-                      <div className="mcp-client-head">
-                        <strong>{entry.name}</strong>
-                        <span className="mcp-client-meta">
-                          {mcpDetected.has(entry.id) ? t('mcpDetected') : t('mcpManual')}
-                          {connected ? ` · ${t('mcpConnectedBadge')}` : ''} · <code>{entry.configPath}</code>
-                        </span>
-                      </div>
-                      <pre className="mcp-snippet">{entry.snippet}</pre>
-                      {entry.noteKey && (
-                        <p className="mcp-note">
-                          {t(
-                            entry.noteKey === 'openCodeV1'
-                              ? 'mcpNoteOpenCodeV1'
-                              : entry.noteKey === 'openCodeV2'
-                                ? 'mcpNoteOpenCodeV2'
-                                : 'mcpNoteGeneric',
-                          )}
-                        </p>
-                      )}
-                      {mcpConfirmId === entry.id && (
-                        <div className="mcp-confirm">
-                          <span>{t('mcpConfirmConnect', { path: entry.configPath })}</span>
-                          <div className="mcp-actions">
-                            <button className="btn primary" disabled={busy} onClick={() => void connectMcp(entry.id)}>
-                              {busy ? t('mcpBusy') : t('mcpConfirm')}
-                            </button>
-                            <button className="btn" onClick={() => setMcpConfirmId(null)}>
-                              {t('mcpCancel')}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                      <div className="mcp-actions">
-                        {entry.connectable &&
-                          (connected ? (
-                            <button className="btn" disabled={busy} onClick={() => void disconnectMcp(entry.id)}>
-                              {busy ? t('mcpBusy') : t('mcpDisconnect')}
-                            </button>
-                          ) : (
-                            <button
-                              className="btn primary"
-                              disabled={busy || !detected}
-                              title={!detected ? t('mcpNotDetectedHint') : undefined}
-                              onClick={() => setMcpConfirmId(entry.id)}
-                            >
-                              {t('mcpConnect')}
-                            </button>
-                          ))}
-                        {entry.command && (
-                          <button className="btn" onClick={() => void copyMcp(`${entry.id}:command`, entry.command!)}>
-                            {mcpCopied === `${entry.id}:command` ? t('mcpCopied') : t('mcpCopyCommand')}
-                          </button>
-                        )}
-                        <button className="btn" onClick={() => void copyMcp(`${entry.id}:config`, entry.snippet)}>
-                          {mcpCopied === `${entry.id}:config` ? t('mcpCopied') : t('mcpCopyConfig')}
-                        </button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {guide && (
-          <Guide
-            t={t}
-            desktop={isDesktop()}
-            count={summaries.length}
-            status={scanStatus?.kind}
-            first={guide === 'first'}
-            onClose={closeGuide}
-            onLanguage={toggleLanguage}
-          />
-        )}
-        {aboutOpen && (
-          <AboutDialog t={t} starDismissed={aboutStarDismissed} onDismissStar={dismissAboutStar} onClose={closeAbout} />
-        )}
-
-        {navigation.insights && (
-          <Suspense fallback={page === 'insights' ? <p className="list-note">{t('rwLoading')}</p> : null}>
-            <Insights
-              open={page === 'insights'}
-              onSessions={(matches, range, id) => {
-                const target = id ?? matches.keys().next().value
-                if (!target) return
-                openArchive('', target)
-                setScope({ matches, range })
-                setInsightTarget({ id: target, time: matches.get(target)! })
-                setTerminal((current) =>
-                  current?.maximized ? { ...current, maximized: false, minimized: true } : current,
-                )
-              }}
-              summaries={summaries}
-              issues={sourceDiagnostics?.issues.length ?? 0}
-              t={t}
-              locale={locale}
-              onClose={() => go('closeInsights')}
-            />
-          </Suspense>
-        )}
-        {sourcesOpen && sourceDiagnostics && (
-          <SourcesDialog
-            t={t}
-            diagnostics={sourceDiagnostics}
-            sessionCount={
-              summaries.filter((summary) => !snapshotOnlyKeys.has(summary.sourceKey ?? summary.filePath)).length
-            }
-            onClose={closeSources}
-          />
-        )}
-
-        {snapshotsOpen && (
-          <SnapshotsDialog
-            t={t}
-            stats={snapshotStatsState}
-            settings={snapshotSettings}
-            sessionCount={
-              summaries.filter((summary) => !snapshotOnlyKeys.has(summary.sourceKey ?? summary.filePath)).length
-            }
-            unincludedCount={sourceDiagnostics?.issues.length ?? 0}
-            busy={snapshotBusy}
-            startWithConfirm={snapshotDialogConfirm}
-            onClose={closeSnapshots}
-            onOpenSources={openSources}
-            onAutoChange={(enabled) => {
-              if (!snapshotSettings) return
-              void updateSnapshotSettings({ ...snapshotSettings, autoEnabled: enabled })
-            }}
-            onMaxChange={(maxBytes) => {
-              if (!snapshotSettings) return
-              void updateSnapshotSettings({ ...snapshotSettings, maxBytes })
-            }}
-            onSaveAll={() => void saveAllSnapshots()}
-            onClearAll={() => void clearAllSnapshots()}
-          />
-        )}
-
-        {updateFlow.open && (
-          <div className="update-overlay">
-            <div
-              ref={updateDialogRef}
-              className="update-dialog"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="update-dialog-title"
-              tabIndex={-1}
-            >
-              <div className="update-header">
-                <div className="update-heading">
-                  <img className="update-logo" src="/logo.png" alt="" width={30} height={30} />
-                  <h3 id="update-dialog-title">{t('updateDialogTitle')}</h3>
-                </div>
-                {dialogDismissable && (
-                  <button
-                    type="button"
-                    className="update-close"
-                    onClick={dismissUpdate}
-                    aria-label={t('updateCloseAria')}
-                    title={t('updateCloseAria')}
-                  >
-                    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                      <path d="M1 1l10 10M11 1L1 11" stroke="currentColor" strokeWidth="1.3" />
-                    </svg>
-                  </button>
-                )}
-              </div>
-              {latestVersion && (
-                <div className="update-versions">
-                  <div className="update-version-box">
-                    <span className="update-version-label">{t('currentVersion')}</span>
-                    <strong className="update-version-value">v{APP_VERSION}</strong>
-                  </div>
-                  <span className="update-version-arrow" aria-hidden="true">
-                    →
-                  </span>
-                  <div className="update-version-box latest">
-                    <span className="update-version-label">{t('latestVersion')}</span>
-                    <strong className="update-version-value">v{latestVersion}</strong>
-                  </div>
-                </div>
               )}
-              <div className="update-body">{renderUpdateBody()}</div>
             </div>
+            {latestVersion && (
+              <div className="update-versions">
+                <div className="update-version-box">
+                  <span className="update-version-label">{t('currentVersion')}</span>
+                  <strong className="update-version-value">v{APP_VERSION}</strong>
+                </div>
+                <span className="update-version-arrow" aria-hidden="true">
+                  →
+                </span>
+                <div className="update-version-box latest">
+                  <span className="update-version-label">{t('latestVersion')}</span>
+                  <strong className="update-version-value">v{latestVersion}</strong>
+                </div>
+              </div>
+            )}
+            <div className="update-body">{renderUpdateBody()}</div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }

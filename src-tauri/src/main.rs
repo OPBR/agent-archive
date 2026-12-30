@@ -2973,6 +2973,114 @@ fn detect_mcp_clients() -> Vec<String> {
     detect_mcp_clients_blocking()
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LocalTools {
+    agents: Vec<String>,
+    shells: Vec<String>,
+    home: Option<String>,
+}
+
+const LOCAL_AGENT_COMMANDS: &[(&str, &str)] = &[
+    ("claude-code", "claude"),
+    ("codex", "codex"),
+    ("gemini", "gemini"),
+    ("opencode", "opencode"),
+    ("kimi", "kimi"),
+    ("copilot", "copilot"),
+    ("grok-build", "grok"),
+];
+
+fn detect_local_agents_with<F: Fn(&str) -> bool>(has: F) -> Vec<String> {
+    LOCAL_AGENT_COMMANDS
+        .iter()
+        .filter(|(_, command)| has(command))
+        .map(|(agent, _)| (*agent).to_string())
+        .collect()
+}
+
+fn detect_local_shells() -> Vec<String> {
+    #[cfg(windows)]
+    let profiles = ["powershell", "cmd", "pwsh", "git-bash", "wsl"];
+    #[cfg(not(windows))]
+    let profiles = ["bash", "zsh", "fish", "sh", "pwsh"];
+    profiles
+        .iter()
+        .filter(|profile| shell_program(profile).is_some())
+        .map(|profile| (*profile).to_string())
+        .collect()
+}
+
+#[tauri::command]
+fn detect_local_tools() -> LocalTools {
+    LocalTools {
+        agents: detect_local_agents_with(command_on_path),
+        shells: detect_local_shells(),
+        home: Some(home_dir().to_string_lossy().into_owned()),
+    }
+}
+
+const MAX_PROJECT_FILES: usize = 4000;
+
+fn ignored_project_dir(name: &str) -> bool {
+    matches!(
+        name,
+        ".git"
+            | "node_modules"
+            | "target"
+            | "dist"
+            | "build"
+            | ".next"
+            | ".nuxt"
+            | ".turbo"
+            | ".cache"
+            | "__pycache__"
+            | ".venv"
+            | "venv"
+    )
+}
+
+fn list_project_files_blocking(cwd: &str) -> Vec<String> {
+    let root = Path::new(cwd);
+    if !root.is_absolute() || !root.is_dir() {
+        return Vec::new();
+    }
+    let mut files = Vec::new();
+    let walker = WalkDir::new(root)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|entry| {
+            entry.depth() == 0
+                || !(entry.file_type().is_dir()
+                    && entry.file_name().to_str().is_some_and(ignored_project_dir))
+        });
+    for entry in walker.flatten() {
+        if !entry.file_type().is_file() {
+            continue;
+        }
+        let Ok(relative) = entry.path().strip_prefix(root) else {
+            continue;
+        };
+        let Some(path) = relative.to_str() else {
+            continue;
+        };
+        let normalized = path.replace('\\', "/");
+        if normalized.is_empty() || normalized.len() > 512 {
+            continue;
+        }
+        files.push(normalized);
+        if files.len() >= MAX_PROJECT_FILES {
+            break;
+        }
+    }
+    files
+}
+
+#[tauri::command]
+fn list_project_files(cwd: String) -> Vec<String> {
+    list_project_files_blocking(&cwd)
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct McpConnectResult {
@@ -3635,6 +3743,8 @@ fn main() {
             terminal_resize,
             terminal_stop,
             detect_mcp_clients,
+            detect_local_tools,
+            list_project_files,
             mcp_prepare_cli,
             mcp_connect_client,
             mcp_disconnect_client,
@@ -4439,6 +4549,30 @@ mod tests {
         let joined = std::env::join_paths([dir.as_os_str()]).unwrap();
         assert!(find_on_path("demo-tool", Some(joined.as_os_str())));
         assert!(!find_on_path("missing-tool", Some(joined.as_os_str())));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn local_agent_detection_only_reports_installed_commands() {
+        let found = detect_local_agents_with(|name| matches!(name, "claude" | "opencode"));
+        assert_eq!(found, vec!["claude-code", "opencode"]);
+        assert!(detect_local_agents_with(|_| false).is_empty());
+    }
+
+    #[test]
+    fn project_file_listing_is_relative_filtered_and_bounded() {
+        let dir = std::env::temp_dir().join(format!("aa-project-files-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::create_dir_all(dir.join("node_modules/pkg")).unwrap();
+        fs::write(dir.join("src").join("app.ts"), "x").unwrap();
+        fs::write(dir.join("README.md"), "x").unwrap();
+        fs::write(dir.join("node_modules").join("pkg").join("index.js"), "x").unwrap();
+        let mut files = list_project_files_blocking(&dir.to_string_lossy());
+        files.sort();
+        assert_eq!(files, vec!["README.md", "src/app.ts"]);
+        assert!(list_project_files_blocking("relative/path").is_empty());
+        assert!(list_project_files_blocking(&dir.join("missing").to_string_lossy()).is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
 

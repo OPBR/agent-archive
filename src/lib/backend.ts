@@ -183,6 +183,20 @@ export function detectMcpClients(): Promise<string[]> {
   return invoke<string[]>('detect_mcp_clients')
 }
 
+export interface LocalTools {
+  agents: string[]
+  shells: string[]
+  home: string | null
+}
+
+export function detectLocalTools(): Promise<LocalTools> {
+  return invoke<LocalTools>('detect_local_tools')
+}
+
+export function listProjectFiles(cwd: string): Promise<string[]> {
+  return invoke<string[]>('list_project_files', { cwd })
+}
+
 export function mcpPrepareCli(): Promise<string> {
   return invoke<string>('mcp_prepare_cli')
 }

@@ -86,7 +86,7 @@ export type DropZone = 'left' | 'right' | 'top' | 'bottom' | 'center'
 
 export function dropZone(x: number, y: number): DropZone {
   const nearest = Math.min(x, y, 1 - x, 1 - y)
-  if (nearest > 0.28) return 'center'
+  if (nearest > 0.25) return 'center'
   if (nearest === x) return 'left'
   if (nearest === y) return 'top'
   return 1 - x === nearest ? 'right' : 'bottom'

@@ -2161,3 +2161,23 @@ code {
     padding: 18px 15px;
   }
 }
+
+.app.history-view {
+  container-type: inline-size;
+  min-width: 0;
+}
+@container (max-width: 720px) {
+  .history-view .sidebar {
+    width: 100%;
+    min-width: 0;
+  }
+  .history-view .main {
+    display: none;
+  }
+  .history-view.has-selection .sidebar {
+    display: none;
+  }
+  .history-view.has-selection .main {
+    display: flex;
+  }
+}

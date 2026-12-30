@@ -11,7 +11,7 @@ import {
   type RefObject,
 } from 'react'
 import { open } from '@tauri-apps/plugin-dialog'
-import { terminalStart, terminalStop } from '../lib/backend'
+import { terminalStart, terminalStop, type LocalTools } from '../lib/backend'
 import type { TFunc } from '../lib/i18n'
 import { REPOSITORY_URL } from '../lib/links'
 import type { TerminalExitPayload, TerminalStatus } from '../lib/terminal'
@@ -19,8 +19,6 @@ import { AGENTS, type AgentId } from '../lib/types'
 import { currentPlatform, type ResumeCommand } from '../lib/resume'
 import { isDesktop } from '../lib/updater'
 import {
-  type Navigation,
-  type navigate,
   geometry,
   sessionKey,
   chatAgent,
@@ -38,7 +36,6 @@ import {
 } from '../lib/workspace'
 import ChatPane, { type ChatState } from './ChatPane'
 import type { ChatAgent } from '../lib/chatProtocol'
-import { SessionPicker } from './SessionPicker'
 import type { AgentMessage, AgentSession, SessionSummary } from '../lib/types'
 import { AgentIcon } from './AgentIcon'
 import { useTabDrag } from './useTabDrag'
@@ -61,12 +58,12 @@ const shells: Record<string, string> =
     ? { powershell: 'PowerShell', 'git-bash': 'Git Bash', cmd: 'CMD', wsl: 'WSL', pwsh: 'PowerShell 7' }
     : { bash: 'Bash', zsh: 'Zsh', fish: 'Fish', sh: 'sh', pwsh: 'PowerShell' }
 type Place = 'single' | 'replace' | Axis
-type Tab = 'agent' | 'shell' | 'history'
 export type ResumeTask = {
   agent: AgentId
   title: string
   spec: ResumeCommand
   history?: AgentMessage[]
+  cli?: boolean
 }
 type Task = {
   key: string
@@ -87,17 +84,21 @@ type Task = {
   history?: AgentMessage[]
   reference?: { session: AgentSession; spec: ResumeCommand | null }
   sessionKey?: string
+  page?: PageTab
+  launcher?: boolean
 }
 export interface WorkspaceHandle {
   switchSession: (spec: ResumeCommand) => boolean
   compare: (session: AgentSession, spec: ResumeCommand | null) => void
+  openPage: (page: PageTab) => void
+  resume: (task: ResumeTask) => void
+  closePage: (page: PageTab) => void
+  focusWorkspace: () => void
 }
 type Props = {
   t: TFunc
   theme: 'dark' | 'light'
   framed: boolean
-  navigation: Navigation
-  go: (action: Parameters<typeof navigate>[1]) => void
   collapsed: boolean
   onCollapse: () => void
   onLanguage: () => void
@@ -105,21 +106,39 @@ type Props = {
   onSearch: () => void
   onArchive: (path: string, id?: string) => void
   renderReference: (session: AgentSession) => ReactNode
+  renderHistory: () => ReactNode
+  renderInsights: () => ReactNode
   settings: ReactNode
   updateHint?: string
   folders: string[]
   sessions: SessionSummary[]
-  loadSession: (summary: SessionSummary) => Promise<AgentSession | null>
-  resume: ResumeTask | null
+  localTools: LocalTools | null
   onChatFinish: () => void
   onTheme: () => void
-  onDismissResume: () => void
+  onActivePage?: (page: PageTab | null) => void
   handle: RefObject<WorkspaceHandle | null>
-  exit: RefObject<((event: TerminalExitPayload) => void) | null>
+  exitRef: RefObject<((event: TerminalExitPayload) => void) | null>
 }
 const nameOf = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
+const PAGE_KEYS = { history: 'page:history', insights: 'page:insights' } as const
+type PageTab = keyof typeof PAGE_KEYS
 const positions = { single: 'wsOnly', x: 'wsRight', y: 'wsDown', replace: 'wsReplace' } as const
-const tabs = { agent: 'wsAgent', shell: 'wsShell', history: 'wsContinue' } as const
+const LAST_AGENT_KEY = 'aa.lastAgent'
+const LAST_SHELL_KEY = 'aa.lastShell'
+function savedChoice(key: string) {
+  try {
+    return localStorage.getItem(key) ?? ''
+  } catch {
+    return ''
+  }
+}
+function saveChoice(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* ignore */
+  }
+}
 const boxStyle = (r: Rect) => ({ left: r.left + '%', top: r.top + '%', width: r.width + '%', height: r.height + '%' })
 const paths = {
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
@@ -135,6 +154,7 @@ const paths = {
   y: 'M3 4h18v16H3zM3 12h18',
   grid: 'M3 4h18v16H3zM3 12h18M12 4v16',
   single: 'M3 4h18v16H3z',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
   zoom: 'M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6',
   hide: 'M5 12h14',
   close: 'M5 5l14 14M19 5L5 19',
@@ -163,16 +183,30 @@ function Icon({ name }: { name: keyof typeof paths }) {
   )
 }
 function Mark({ task }: { task: Task }) {
+  if (task.page === 'history') return <Icon name="history" />
+  if (task.page === 'insights') return <Icon name="chart" />
+  if (task.launcher) return <Icon name="add" />
   if (task.reference) return <Icon name="lock" />
   return task.agent ? <AgentIcon agent={task.agent} /> : <Icon name="shell" />
+}
+function pageTask(page: PageTab): Task {
+  return {
+    key: PAGE_KEYS[page],
+    id: null,
+    agent: null,
+    title: '',
+    cwd: '',
+    tool: '',
+    args: [],
+    status: 'running',
+    page,
+  }
 }
 
 export default function Workspace({
   t,
   theme,
   framed,
-  navigation,
-  go,
   collapsed,
   onCollapse,
   onLanguage,
@@ -180,41 +214,31 @@ export default function Workspace({
   onSearch,
   onArchive,
   renderReference,
+  renderHistory,
+  renderInsights,
   settings,
   updateHint,
   folders,
   sessions,
-  loadSession,
-  resume,
+  localTools,
   onChatFinish,
   onTheme,
-  onDismissResume,
-  exit,
+  onActivePage,
+  exitRef,
   handle,
 }: Props) {
-  const [tasks, setTasks] = useState<Task[]>([])
-  const [tree, setTree] = useState<Layout | null>(null)
-  const [focus, setFocus] = useState('')
+  const [tasks, setTasks] = useState<Task[]>(() => [pageTask('history')])
+  const [tree, setTree] = useState<Layout | null>(PAGE_KEYS.history)
+  const [focus, setFocus] = useState<string>(PAGE_KEYS.history)
   const [zoom, setZoom] = useState(false)
   const tabStrip = useRef<HTMLDivElement>(null)
-  const visible = navigation.page === 'workspace'
   const themeLabel = t(theme === 'dark' ? 'themeLight' : 'themeDark')
   const preferences = useRef<HTMLDialogElement>(null)
-  const [menu, setMenu] = useState(false)
-  const [tab, setTab] = useState<Tab | null>(null)
-  const [placement, setPlace] = useState<Place | null>(null)
-  const [cli, setCli] = useState(false)
-  const [agent, setAgent] = useState<keyof typeof agents>('claude-code')
-  const [profile, setProfile] = useState(Object.keys(shells)[0])
-  const [custom, setCustom] = useState('')
-  const [directory, setDirectory] = useState('')
+  const [menu, setMenu] = useState<'top' | 'side' | null>(null)
   const [projects, setProjects] = useState<string[]>([])
   const [project, setProject] = useState('')
-  const [title, setTitle] = useState('')
   const [filter, setFilter] = useState('')
   const [error, setError] = useState('')
-  const [solo, setSolo] = useState(false)
-  const dialog = useRef<HTMLDialogElement>(null)
   const board = useRef<HTMLDivElement>(null)
   const next = useRef(0)
   const early = useRef(new Map<string, TerminalExitPayload>())
@@ -225,7 +249,7 @@ export default function Workspace({
       opened.set(task.sessionKey, task.key)
   }
   const active = tasks.find((task) => task.key === focus)
-  const cwd = project || active?.cwd || folders[0] || ''
+  const activePage = active?.page ?? null
   const ids = leaves(tree)
   const [boardSize, setBounds] = useState({ width: 0, height: 0 })
   useEffect(() => {
@@ -262,72 +286,68 @@ export default function Workspace({
   const dest = preview?.to
   const dragged = tasks.find((task) => task.key === preview?.source)
   const full = ids.length >= 4 && !ids.includes(preview?.source ?? '')
-  const hidden = tasks.filter((task) => !ids.includes(task.key))
-  const place: Place = placement ?? (tree ? (ids.length < 4 ? 'x' : 'replace') : 'single')
-  const mode = resume ? 'agent' : tab
-  const selectedAgent = resume?.agent ?? agent
-  const supportsChat = mode === 'agent' && chatAgent(selectedAgent, false)
-  const previewChat = supportsChat && !cli ? supportsChat : undefined
-  const choose = (kind: Tab, at: Place = tree ? 'replace' : 'single', independent = false, dir = cwd) => {
-    setMenu(false)
-    setTab(kind)
-    setTitle('')
-    setDirectory(dir)
-    setPlace(at)
-    setSolo(independent)
-    setError('')
+  const hidden = tasks.filter((task) => !ids.includes(task.key) && !task.launcher)
+  const installedAgents = useMemo(() => {
+    if (!localTools) return []
+    return (Object.keys(agents) as (keyof typeof agents)[]).filter((key) => localTools.agents.includes(key))
+  }, [localTools])
+  const installedShells = useMemo(() => {
+    if (!localTools) return []
+    return Object.entries(shells).filter(([key]) => localTools.shells.includes(key))
+  }, [localTools])
+  const titleOf = (task: Task) =>
+    task.page ? t(task.page === 'history' ? 'wsHistory' : 'insTitle') : task.launcher ? t('wsNew') : task.title
+  const defaultCwd = () =>
+    active?.cwd || project || tasks.findLast((task) => task.cwd)?.cwd || folders[0] || localTools?.home || ''
+  const pickAgent = () => {
+    const saved = savedChoice(LAST_AGENT_KEY)
+    return installedAgents.find((key) => key === saved) ?? installedAgents[0]
   }
-  const dismiss = () => {
-    setTab(null)
-    setCli(false)
-    setPlace(null)
-    setSolo(false)
-    onDismissResume()
-    setError('')
+  const pickShell = () => {
+    const saved = savedChoice(LAST_SHELL_KEY)
+    return (installedShells.find(([key]) => key === saved) ?? installedShells[0])?.[0]
   }
   useEffect(() => {
     if (!menu) return
     const outside = (event: PointerEvent) => {
-      if (!(event.target as Element).closest('.ws-create')) setMenu(false)
+      if (!(event.target as Element).closest('.ws-create, .ws-quick')) setMenu(null)
     }
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
   }, [menu])
   useEffect(() => {
-    const el = dialog.current
-    if (mode && !el?.open) el?.showModal()
-    if (!mode && el?.open) el.close()
-  }, [mode])
+    onActivePage?.(activePage)
+  }, [activePage, onActivePage])
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (document.querySelector('dialog[open], [aria-modal="true"]')) return
-      if (e.altKey && e.code === 'KeyT' && !mode) {
+      if (e.altKey && e.code === 'KeyT' && !active?.page) {
         e.preventDefault()
-        choose('shell')
+        createDefaultTerminal()
       }
-      if (e.key === 'Escape' && !mode) {
+      if (e.key === 'Escape') {
         if (preview) {
           drag.cancel()
           return
         }
-        setMenu(false)
-        if (visible) setZoom(false)
+        setMenu(null)
+        setZoom(false)
       }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
   useEffect(() => {
-    exit.current = (event) => {
+    exitRef.current = (event) => {
       if (starting.current) early.current.set(event.id, event)
       setTasks((all) =>
         all.map((task) => (task.id === event.id ? { ...task, status: 'exited', code: event.code } : task)),
       )
     }
     return () => {
-      exit.current = null
+      exitRef.current = null
     }
-  }, [exit])
+  }, [exitRef])
   const update = (key: string, change: Partial<Task>) =>
     setTasks((all) => all.map((task) => (task.key === key ? { ...task, ...change } : task)))
   async function run(task: Task) {
@@ -351,10 +371,6 @@ export default function Workspace({
     }
   }
   function display(key: string, at: Place) {
-    go('workspace')
-    // Native dialogs restore focus to the opener, which can be in another pane.
-    // Let that happen before selecting the requested tab.
-    if (dialog.current?.open) dialog.current.close()
     setZoom(false)
     setFocus(key)
     setProject('')
@@ -363,27 +379,206 @@ export default function Workspace({
       if (at === 'single') setTree(key)
       return
     }
-    if (!tree || at === 'single') setTree(key)
-    else if (at === 'replace') setTree(replace(tree, focus, key))
-    else setTree(split(tree, focus, key, at))
+    if (!tree || at === 'single') {
+      setTree(key)
+      return
+    }
+    const target = ids.includes(focus) ? focus : ids[0]
+    if (!target) setTree(key)
+    else setTree(at === 'replace' ? replace(tree, target, key) : split(tree, target, key, at))
   }
-  function switchTo(key: string) {
-    display(key, 'replace')
-    dismiss()
+  function showInFocusedPane(key: string) {
+    const launcher = tasks.find((task) => task.key === focus && task.launcher)
+    const target = launcher?.key ?? (ids.includes(focus) ? focus : ids[0])
+    if (!tree || !target) {
+      setTree(key)
+    } else {
+      setTree(replace(tree, target, key))
+    }
+    if (launcher) setTasks((all) => all.filter((task) => task.key !== launcher.key))
+    setFocus(key)
+    setZoom(false)
+    setProject('')
+    setFilter('')
+  }
+  function addTask(task: Task) {
+    setTasks((all) => [...all, task])
+    showInFocusedPane(task.key)
+  }
+  function openPage(page: PageTab) {
+    const key = PAGE_KEYS[page]
+    if (tasks.some((task) => task.key === key)) {
+      if (ids.includes(key)) {
+        setFocus(key)
+        setZoom(false)
+        setProject('')
+        setFilter('')
+      } else showInFocusedPane(key)
+      return
+    }
+    addTask(pageTask(page))
+  }
+  function focusWorkspace() {
+    const dynamic = tasks.find((task) => !task.page && !task.launcher)
+    if (!dynamic) {
+      setTree(null)
+      setFocus('')
+      setZoom(false)
+      setProject('')
+      return
+    }
+    if (ids.includes(dynamic.key)) {
+      setFocus(dynamic.key)
+      setZoom(false)
+    } else display(dynamic.key, 'replace')
+    setProject('')
+  }
+  function createAgent(kind: keyof typeof agents) {
+    if (!isDesktop()) {
+      setError(t('wsUnavailable'))
+      return
+    }
+    saveChoice(LAST_AGENT_KEY, kind)
+    const chat = chatAgent(kind, false)
+    const task: Task = {
+      key: String(++next.current),
+      id: null,
+      status: chat ? 'running' : 'starting',
+      chat,
+      phase: chat ? 'ready' : undefined,
+      agent: kind,
+      title: AGENTS[kind].label,
+      cwd: defaultCwd(),
+      args: [],
+      tool: agents[kind],
+    }
+    setError('')
+    addTask(task)
+    if (!chat) void run(task)
+  }
+  function createDefaultAgent() {
+    const kind = pickAgent()
+    if (!kind) {
+      setError(localTools ? t('wsNoAgents') : t('wsDetectTools'))
+      return
+    }
+    createAgent(kind)
+  }
+  function createTerminal(profileKey?: string) {
+    if (!isDesktop()) {
+      setError(t('wsUnavailable'))
+      return
+    }
+    const profile = profileKey ?? pickShell()
+    if (!profile) {
+      setError(localTools ? t('wsNoShells') : t('wsDetectTools'))
+      return
+    }
+    saveChoice(LAST_SHELL_KEY, profile)
+    const task: Task = {
+      key: String(++next.current),
+      id: null,
+      status: 'starting',
+      agent: null,
+      title: shells[profile] ?? profile,
+      cwd: defaultCwd(),
+      tool: 'shell',
+      shell: profile,
+      args: [],
+    }
+    setError('')
+    addTask(task)
+    void run(task)
+  }
+  function createDefaultTerminal() {
+    createTerminal()
+  }
+  function splitPane(task: Task, axis: Axis) {
+    if (ids.length >= 4) {
+      setError(t('wsLimit'))
+      return
+    }
+    const key = String(++next.current)
+    const launcher: Task = {
+      key,
+      id: null,
+      agent: null,
+      title: '',
+      cwd: task.cwd || defaultCwd(),
+      tool: '',
+      args: [],
+      status: 'running',
+      launcher: true,
+    }
+    setTasks((all) => [...all, launcher])
+    setTree((current) => (current && ids.includes(task.key) ? split(current, task.key, key, axis) : key))
+    setFocus(key)
+    setZoom(false)
+    setProject('')
+    setError('')
+  }
+  function openResume(target: ResumeTask, cliMode = false) {
+    if (!isDesktop()) {
+      setError(t('wsUnavailable'))
+      return
+    }
+    if (localTools && !localTools.agents.includes(target.agent)) {
+      setError(t('wsCliMissing', { name: AGENTS[target.agent].label }))
+      return
+    }
+    const running = opened.get(sessionKey(target.spec))
+    if (running) {
+      if (ids.includes(running)) {
+        setFocus(running)
+        setZoom(false)
+      } else showInFocusedPane(running)
+      return
+    }
+    const chat = chatAgent(target.agent, cliMode)
+    const existing = tasks.find(
+      (task) => task.reference?.spec && sessionKey(task.reference.spec) === sessionKey(target.spec),
+    )
+    const task: Task = {
+      key: existing?.key ?? String(++next.current),
+      id: null,
+      status: chat ? 'running' : 'starting',
+      chat,
+      phase: chat ? 'ready' : undefined,
+      history: chat ? target.history : undefined,
+      agent: target.agent,
+      title: target.title,
+      cwd: target.spec.cwd,
+      args: target.spec.args,
+      tool: target.spec.tool,
+      sessionKey: sessionKey(target.spec),
+    }
+    if (existing) {
+      setTasks((all) => all.map((item) => (item.key === existing.key ? task : item)))
+      if (ids.includes(existing.key)) {
+        setFocus(existing.key)
+        setZoom(false)
+        setProject('')
+      } else showInFocusedPane(task.key)
+    } else addTask(task)
+    if (!chat) void run(task)
   }
   useImperativeHandle(handle, () => ({
     switchSession(spec) {
       const key = opened.get(sessionKey(spec))
       if (!key) return false
-      switchTo(key)
+      display(key, 'replace')
       return true
     },
     compare(session, spec) {
       const existing =
         (spec && opened.get(sessionKey(spec))) || tasks.find((task) => task.reference?.session.id === session.id)?.key
-      if (existing && ids.includes(existing)) return display(existing, 'replace')
+      if (existing && ids.includes(existing)) {
+        setFocus(existing)
+        setZoom(false)
+        return
+      }
       if (ids.length >= 4) {
-        window.alert(t('wsLimit'))
+        setError(t('wsLimit'))
         return
       }
       const key = existing || String(++next.current)
@@ -403,47 +598,39 @@ export default function Workspace({
           },
         ])
       }
-      display(key, tree ? 'x' : 'single')
+      if (!tree) {
+        setTree(key)
+        setFocus(key)
+      } else if (ids.includes(focus)) {
+        setTree(split(tree, focus, key, 'x'))
+        setFocus(key)
+      } else {
+        setTree(key)
+        setFocus(key)
+      }
+      setZoom(false)
+      setProject('')
     },
+    openPage,
+    resume(task) {
+      openResume(task, !!task.cli)
+    },
+    closePage(page) {
+      const key = PAGE_KEYS[page]
+      if (tasks.some((task) => task.key === key)) removeTabRef.current(key)
+    },
+    focusWorkspace,
   }))
-  function launch(target = resume) {
-    if (!isDesktop()) return
-    const running = target && opened.get(sessionKey(target.spec))
-    if (running) return switchTo(running)
-    const ai = !!target || mode === 'agent'
-    const chat = target ? chatAgent(target.agent, cli) : ai ? chatAgent(agent, cli) : undefined
-    const reference =
-      target &&
-      tasks.find((task) => task.reference?.spec && sessionKey(task.reference.spec) === sessionKey(target.spec))
-    const task: Task = {
-      key: reference?.key ?? String(++next.current),
-      id: null,
-      status: chat ? 'running' : 'starting',
-      chat,
-      phase: chat ? 'ready' : undefined,
-      history: chat ? target?.history : undefined,
-      agent: target?.agent ?? (ai ? agent : null),
-      title: target?.title || title.trim() || (ai ? AGENTS[agent].label : shells[profile] || nameOf(custom)),
-      cwd: target?.spec.cwd ?? directory.trim(),
-      args: target?.spec.args ?? [],
-      tool: target?.spec.tool ?? (ai ? agents[agent] : 'shell'),
-      shell: ai ? undefined : profile === 'custom' ? custom.trim() : profile,
-      sessionKey: target ? sessionKey(target.spec) : undefined,
-    }
-    setTasks((all) => (reference ? all.map((x) => (x.key === reference.key ? task : x)) : [...all, task]))
-    display(task.key, reference && ids.includes(reference.key) ? 'replace' : place)
-    dismiss()
-    if (!chat) void run(task)
-  }
   function hide(key: string) {
     setTree((current) => removePane(current, key))
     setZoom(false)
     setFocus((current) => (current === key ? (leaves(removePane(tree, key))[0] ?? '') : current))
   }
   // A terminal stop may finish after the user has switched tabs or changed the split.
-  const removeTab = useRef<(key: string) => void>(() => {})
+  const removeTabRef = useRef<(key: string) => void>(() => {})
   useLayoutEffect(() => {
-    removeTab.current = (key) => {
+    // oxlint-disable-next-line react/immutability -- latest remove handler is needed after async terminal stops
+    removeTabRef.current = (key) => {
       if (ids.includes(key)) {
         const rest = removePane(tree, key)
         const inView = leaves(rest)
@@ -459,15 +646,20 @@ export default function Workspace({
     }
   })
   async function close(task: Task) {
+    if (task.page || task.launcher) {
+      removeTabRef.current(task.key)
+      return
+    }
     if (task.status === 'starting' || task.closing) return
+    const name = titleOf(task)
     const prompt = task.dirty
       ? 'wsDiscardDraft'
       : task.phase === 'busy' || task.phase === 'waiting'
         ? 'chatClose'
         : null
-    if (prompt && !window.confirm(t(prompt, { name: task.title }))) return
+    if (prompt && !window.confirm(t(prompt, { name }))) return
     if (task.status === 'running' && task.id) {
-      if (!window.confirm(t('wsStop', { name: task.title }))) return
+      if (!window.confirm(t('wsStop', { name }))) return
       update(task.key, { closing: true })
       try {
         await terminalStop(task.id)
@@ -477,57 +669,37 @@ export default function Workspace({
         return
       }
     }
-    removeTab.current(task.key)
+    removeTabRef.current(task.key)
   }
-  async function browse(kind: 'project' | 'directory' | 'file') {
-    setMenu(false)
+  async function browse() {
+    setMenu(null)
     try {
-      const path = await open({ directory: kind !== 'file', multiple: false })
+      const path = await open({ directory: true, multiple: false })
       if (typeof path !== 'string') return
-      if (kind === 'file') setCustom(path)
-      else if (kind === 'directory') setDirectory(path)
-      else {
-        setProjects((all) => [path, ...all])
-        selectProject(path)
-      }
+      setProjects((all) => [path, ...all])
+      selectProject(path)
     } catch {
       setError(t('wsPickFailed'))
     }
   }
   function selectProject(path: string) {
-    go('workspace')
     const keys = tasks
-      .filter((x) => x.cwd === path)
+      .filter((task) => !task.page && !task.launcher && task.cwd === path)
       .slice(0, 4)
-      .map((x) => x.key)
+      .map((task) => task.key)
     setTree(preset(keys, 'y'))
     setFocus(keys[0] ?? '')
     setProject(path)
     setZoom(false)
   }
-  function layout(n: number) {
-    const keys = [...ids, ...hidden.map((x) => x.key)].slice(0, n)
-    if (n === 1 && focus) keys[0] = focus
-    setTree(preset(keys, n === 4 ? 'y' : 'x'))
-    setFocus(keys.includes(focus) ? focus : (keys[0] ?? ''))
-    setZoom(false)
-    setProject('')
-    if (!keys.length) choose('agent', 'single')
-    else if (keys.length === 1 && n > 1) choose('shell', 'x', false, tasks.find((x) => x.key === keys[0])?.cwd)
-  }
-  const actions = (['agent', 'shell', 'history'] as const).map((k) => (
-    <button key={k} onClick={() => choose(k)}>
-      <Icon name={k} />
-      {t(tabs[k])}
-    </button>
-  ))
   const matches = (v: string) => v.toLowerCase().includes(filter.toLowerCase())
-  const shown = groups.filter((path) => matches(path) || tasks.some((x) => x.cwd === path && matches(x.title)))
-  const splitAt = (task: Task, axis: Axis) => {
-    setFocus(task.key)
-    choose(task.agent ? 'shell' : 'agent', axis, false, task.cwd)
-  }
+  const shown = groups.filter(
+    (path) =>
+      matches(path) ||
+      tasks.some((task) => !task.page && !task.launcher && task.cwd === path && matches(titleOf(task))),
+  )
   const statusText = (task: Task) => {
+    if (task.page || task.launcher) return ''
     if (task.reference) return t('wsReadOnly')
     if (task.phase === 'busy') return t('chatBusy')
     if (task.phase === 'waiting') return t('chatWaiting')
@@ -546,18 +718,19 @@ export default function Workspace({
   }
   const paneActions = (task: Task) => (
     <>
-      {(['x', 'y'] as const).map((axis) => (
-        <button
-          key={axis}
-          title={t(ids.length >= 4 ? 'wsLimit' : positions[axis])}
-          aria-label={t(positions[axis])}
-          disabled={ids.length >= 4}
-          onClick={() => splitAt(task, axis)}
-        >
-          <Icon name={axis} />
-        </button>
-      ))}
-      {ids.length > 1 && (
+      {!task.launcher &&
+        (['x', 'y'] as const).map((axis) => (
+          <button
+            key={axis}
+            title={t(ids.length >= 4 ? 'wsLimit' : positions[axis])}
+            aria-label={t(positions[axis])}
+            disabled={ids.length >= 4}
+            onClick={() => splitPane(task, axis)}
+          >
+            <Icon name={axis} />
+          </button>
+        ))}
+      {!task.launcher && ids.length > 1 && (
         <button
           title={t(zoom ? 'terminalRestore' : 'terminalMaximize')}
           onClick={() => {
@@ -568,9 +741,11 @@ export default function Workspace({
           <Icon name={zoom ? 'grid' : 'zoom'} />
         </button>
       )}
-      <button title={t('wsHide')} onClick={() => hide(task.key)}>
-        <Icon name="hide" />
-      </button>
+      {!task.launcher && (
+        <button title={t('wsHide')} onClick={() => hide(task.key)}>
+          <Icon name="hide" />
+        </button>
+      )}
       <button
         title={t('terminalClose')}
         disabled={task.status === 'starting' || task.closing}
@@ -581,15 +756,117 @@ export default function Workspace({
     </>
   )
   useEffect(() => {
-    tabStrip.current
-      ?.querySelector('.ws-tab.active,.ws-page-tab.active')
-      ?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
-  }, [focus, navigation.page, collapsed, tasks.length, panes.size])
+    const selector = focus ? `.ws-tab[data-key="${focus.replace(/["\\]/g, '\\$&')}"]` : '.ws-tab.active'
+    tabStrip.current?.querySelector(selector)?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+  }, [focus])
   const runningCount = tasks.filter(
     (task) =>
-      !task.reference && (task.chat ? task.phase === 'busy' || task.phase === 'waiting' : task.status === 'running'),
+      !task.reference &&
+      !task.page &&
+      !task.launcher &&
+      (task.chat ? task.phase === 'busy' || task.phase === 'waiting' : task.status === 'running'),
   ).length
   const recent = filter ? sessions.filter((s) => matches(s.title) || matches(s.cwd)).slice(0, 4) : sessions.slice(0, 4)
+  const renderMenu = () => (
+    <div className="ws-menu" role="menu">
+      <small className="ws-menu-label">{t('wsAgents')}</small>
+      {installedAgents.length ? (
+        installedAgents.map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenu(null)
+              createAgent(kind)
+            }}
+          >
+            <AgentIcon agent={kind} size={15} />
+            {AGENTS[kind].label}
+          </button>
+        ))
+      ) : (
+        <small>{localTools ? t('wsNoAgents') : t('wsDetectTools')}</small>
+      )}
+      <small className="ws-menu-label">{t('wsShell')}</small>
+      {installedShells.length ? (
+        installedShells.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenu(null)
+              createTerminal(key)
+            }}
+          >
+            <Icon name="shell" />
+            {label}
+          </button>
+        ))
+      ) : (
+        <small>{localTools ? t('wsNoShells') : t('wsDetectTools')}</small>
+      )}
+      <hr />
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          setMenu(null)
+          openPage('history')
+        }}
+      >
+        <Icon name="history" />
+        {t('wsHistory')}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        disabled={!isDesktop()}
+        onClick={() => {
+          setMenu(null)
+          openPage('insights')
+        }}
+      >
+        <Icon name="chart" />
+        {t('insTitle')}
+      </button>
+      <button type="button" role="menuitem" disabled={!isDesktop()} onClick={() => void browse()}>
+        <Icon name="folder" />
+        {t('wsProject')}…
+      </button>
+    </div>
+  )
+  const launchActions = (
+    <>
+      <button
+        type="button"
+        disabled={!isDesktop() || !installedAgents.length}
+        title={!localTools ? t('wsDetectTools') : !installedAgents.length ? t('wsNoAgents') : undefined}
+        onClick={createDefaultAgent}
+      >
+        <Icon name="agent" />
+        {t('wsNewAgent')}
+      </button>
+      <button
+        type="button"
+        disabled={!isDesktop() || !installedShells.length}
+        title={!localTools ? t('wsDetectTools') : !installedShells.length ? t('wsNoShells') : undefined}
+        onClick={createDefaultTerminal}
+      >
+        <Icon name="shell" />
+        {t('wsNewTerminal')}
+      </button>
+      <button type="button" onClick={() => openPage('history')}>
+        <Icon name="history" />
+        {t('wsHistory')}
+      </button>
+      <button type="button" disabled={!isDesktop()} onClick={() => openPage('insights')}>
+        <Icon name="chart" />
+        {t('insTitle')}
+      </button>
+    </>
+  )
   const toggleLabel = t(collapsed ? 'expandSidebar' : 'collapseSidebar')
   const top = (
     <div className="ws-top">
@@ -609,110 +886,77 @@ export default function Workspace({
           e.currentTarget.scrollLeft += e.deltaY
         }}
       >
-        {tasks.map((task) => (
-          <div
-            key={task.key}
-            data-key={task.key}
-            data-insert={
-              dest?.kind === 'tab' && dest.key === task.key && task.key !== preview?.source
-                ? dest.after
-                  ? 'after'
-                  : 'before'
-                : undefined
-            }
-            className={visible && focus === task.key ? 'ws-tab active' : 'ws-tab'}
-            onMouseDown={(e) => {
-              if (e.button === 1) e.preventDefault()
-            }}
-            onAuxClick={(e) => {
-              if (e.button === 1) {
-                e.preventDefault()
-                void close(task)
-              }
-            }}
-          >
-            <button
-              className="ws-tab-select"
-              title={task.title + ' · ' + task.cwd}
-              aria-pressed={visible && focus === task.key}
-              {...drag.bind(task.key, () => display(task.key, 'replace'))}
-            >
-              <Mark task={task} />
-              <span>{task.title}</span>
-              <i className={task.reference ? 'reference' : (task.phase ?? task.status)} title={statusText(task)} />
-            </button>
-            <button
-              className="ws-tab-close"
-              title={t('wsCloseTab', { name: task.title })}
-              aria-label={t('wsCloseTab', { name: task.title })}
-              disabled={task.status === 'starting' || task.closing}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void close(task)}
-            >
-              <Icon name="close" />
-            </button>
-          </div>
-        ))}
-        {(['history', 'insights'] as const).map((page) => {
-          if (!navigation[page]) return null
-          const name = t(page === 'history' ? 'wsHistory' : 'insTitle')
-          const selected = navigation.page === page
-          return (
-            <div key={page} className={selected ? 'ws-page-tab active' : 'ws-page-tab'}>
-              <button
-                aria-label={t(page === 'history' ? 'wsArchiveTab' : 'wsStatsTab')}
-                aria-pressed={selected}
-                onClick={() => go(page)}
+        {tasks
+          .filter((task) => !task.launcher)
+          .map((task) => {
+            const name = titleOf(task)
+            const selected = focus === task.key
+            return (
+              <div
+                key={task.key}
+                data-key={task.key}
+                data-insert={
+                  dest?.kind === 'tab' && dest.key === task.key && task.key !== preview?.source
+                    ? dest.after
+                      ? 'after'
+                      : 'before'
+                    : undefined
+                }
+                className={selected ? 'ws-tab active' : 'ws-tab'}
+                onMouseDown={(e) => {
+                  if (e.button === 1) e.preventDefault()
+                }}
+                onAuxClick={(e) => {
+                  if (e.button === 1) {
+                    e.preventDefault()
+                    void close(task)
+                  }
+                }}
               >
-                <Icon name={page === 'history' ? 'history' : 'chart'} />
-                <span>{name}</span>
-              </button>
-              <button
-                className="ws-tab-close"
-                aria-label={t('wsClosePage', { name })}
-                title={t('wsClosePage', { name })}
-                onClick={() => go(page === 'history' ? 'closeHistory' : 'closeInsights')}
-              >
-                <Icon name="close" />
-              </button>
-            </div>
-          )
-        })}
+                <button
+                  className="ws-tab-select"
+                  title={task.cwd ? name + ' · ' + task.cwd : name}
+                  aria-label={task.page ? t(task.page === 'history' ? 'wsArchiveTab' : 'wsStatsTab') : undefined}
+                  aria-pressed={selected}
+                  {...drag.bind(task.key, () => display(task.key, 'replace'))}
+                >
+                  <Mark task={task} />
+                  <span>{name}</span>
+                  {!task.page && (
+                    <i
+                      className={task.reference ? 'reference' : (task.phase ?? task.status)}
+                      title={statusText(task)}
+                    />
+                  )}
+                </button>
+                <button
+                  className="ws-tab-close"
+                  title={task.page ? t('wsClosePage', { name }) : t('wsCloseTab', { name })}
+                  aria-label={task.page ? t('wsClosePage', { name }) : t('wsCloseTab', { name })}
+                  disabled={task.status === 'starting' || task.closing}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void close(task)}
+                >
+                  <Icon name="close" />
+                </button>
+              </div>
+            )
+          })}
       </div>
       <div className="ws-create">
-        <button title={t('wsNew')} aria-label={t('wsNew')} aria-expanded={menu} onClick={() => setMenu(!menu)}>
+        <button
+          title={t('wsNew')}
+          aria-label={t('wsNew')}
+          aria-expanded={menu === 'top'}
+          onClick={() => setMenu(menu === 'top' ? null : 'top')}
+        >
           <Icon name="add" />
         </button>
-        {menu && (
-          <div className="ws-menu">
-            {actions}
-            <button disabled={!isDesktop()} onClick={() => void browse('project')}>
-              <Icon name="folder" />
-              {t('wsProject')}
-            </button>
-            <button onClick={() => choose('agent', 'single', true)}>
-              <Icon name="single" />
-              {t('wsIndependent')}
-            </button>
-          </div>
-        )}
+        {menu === 'top' && renderMenu()}
       </div>
 
       <div className="ws-drag" />
-      {visible && panes.size === 1 && active && <div className="ws-single-actions">{paneActions(active)}</div>}
-      <div hidden={!visible} className="ws-tools" title={t('wsCount', { n: panes.size })}>
-        {(['single', 'x', 'grid'] as const).map((k, i) => (
-          <button
-            title={t((['wsOnly', 'wsPair', 'wsGrid'] as const)[i])}
-            aria-label={t((['wsOnly', 'wsPair', 'wsGrid'] as const)[i])}
-            key={k}
-            className={panes.size === [1, 2, 4][i] ? 'chosen' : ''}
-            onClick={() => layout([1, 2, 4][i])}
-          >
-            <Icon name={k} />
-          </button>
-        ))}
-      </div>
+      {panes.size === 1 && active && <div className="ws-single-actions">{paneActions(active)}</div>}
     </div>
   )
   return (
@@ -722,33 +966,49 @@ export default function Workspace({
         <div className="ws-quick">
           <button
             className="btn primary"
-            title={t('wsCreate')}
-            aria-label={t('wsCreate')}
-            onClick={() => choose('agent')}
+            title={t('wsNewAgent')}
+            aria-label={t('wsNewAgent')}
+            disabled={!isDesktop() || !installedAgents.length}
+            onClick={createDefaultAgent}
           >
-            <Icon name="add" />
-            <span>{t('wsCreate')}</span>
+            <Icon name="agent" />
+            <span>{t('wsNewAgent')}</span>
+          </button>
+          <button
+            title={t('wsNewTerminal')}
+            aria-label={t('wsNewTerminal')}
+            disabled={!isDesktop() || !installedShells.length}
+            onClick={createDefaultTerminal}
+          >
+            <Icon name="shell" />
+            <span>{t('wsShell')}</span>
+          </button>
+          <button
+            title={t('wsMore')}
+            aria-label={t('wsMore')}
+            aria-expanded={menu === 'side'}
+            onClick={() => setMenu(menu === 'side' ? null : 'side')}
+          >
+            <Icon name="more" />
           </button>
           <button title={t('searchAria')} aria-label={t('searchAria')} onClick={onSearch}>
             <Icon name="search" />
           </button>
+          {menu === 'side' && renderMenu()}
         </div>
         {(['workspace', 'history', 'insights'] as const).map((page) => {
           const label = t(page === 'workspace' ? 'wsTitle' : page === 'history' ? 'wsHistory' : 'insTitle')
+          const current = page === 'workspace' ? activePage === null : activePage === page
           return (
             <button
               key={page}
-              aria-current={navigation.page === page ? 'page' : undefined}
-              className={[
-                'ws-destination',
-                page === 'workspace' ? 'ws-entry' : '',
-                navigation.page === page ? 'chosen' : '',
-              ].join(' ')}
+              aria-current={current ? 'page' : undefined}
+              className={['ws-destination', page === 'workspace' ? 'ws-entry' : '', current ? 'chosen' : ''].join(' ')}
               title={page === 'workspace' && runningCount ? label + ' · ' + t('wsLive', { n: runningCount }) : label}
               aria-description={page === 'workspace' && runningCount ? t('wsLive', { n: runningCount }) : undefined}
               aria-label={label}
               disabled={page === 'insights' && !isDesktop()}
-              onClick={() => go(page)}
+              onClick={() => (page === 'workspace' ? focusWorkspace() : openPage(page))}
             >
               <Icon name={page === 'workspace' ? 'grid' : page === 'history' ? 'history' : 'chart'} />
               <span>{label}</span>
@@ -787,16 +1047,19 @@ export default function Workspace({
                   </button>
                 </div>
                 {tasks
-                  .filter((x) => x.cwd === path && (matches(path) || matches(x.title)))
+                  .filter(
+                    (task) =>
+                      !task.page && !task.launcher && task.cwd === path && (matches(path) || matches(titleOf(task))),
+                  )
                   .map((task) => (
                     <button
-                      className={visible && focus === task.key ? 'chosen' : ''}
+                      className={focus === task.key ? 'chosen' : ''}
                       key={task.key}
-                      title={task.title}
+                      title={titleOf(task)}
                       onClick={() => display(task.key, 'replace')}
                     >
                       <Mark task={task} />
-                      <span>{task.title}</span>
+                      <span>{titleOf(task)}</span>
                       <i
                         className={task.reference ? 'reference' : (task.phase ?? task.status)}
                         title={statusText(task)}
@@ -860,9 +1123,9 @@ export default function Workspace({
           {settings}
         </div>
       </dialog>
-      <main hidden={!visible}>
-        {error && !mode && (
-          <button role="alert" onClick={() => setError('')}>
+      <main>
+        {error && (
+          <button role="alert" className="ws-error" onClick={() => setError('')}>
             {error} ×
           </button>
         )}
@@ -877,7 +1140,7 @@ export default function Workspace({
                 <img src="/logo.png" width={64} height={64} alt="" draggable={false} />
                 <h2>{t('wsEmpty')}</h2>
                 <p>{t(isDesktop() ? 'wsHint' : 'wsUnavailable')}</p>
-                <div>{actions}</div>
+                <div>{launchActions}</div>
                 <a className="ws-star" href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
                   <Icon name="star" />
                   {t('wsStar')}
@@ -887,6 +1150,7 @@ export default function Workspace({
             {tasks.map((task) => {
               const box = panes.get(task.key)
               const selected = focus === task.key
+              const name = titleOf(task)
               return (
                 <section
                   key={task.key}
@@ -901,18 +1165,59 @@ export default function Workspace({
                   onFocus={() => setFocus(task.key)}
                 >
                   <div>
-                    {panes.size > 1 && (
+                    {panes.size > 1 && !task.launcher && (
                       <div className="ws-bar">
                         <Mark task={task} />
-                        <b title={task.title + ' · ' + task.cwd}>{task.title}</b>
-                        <i
-                          className={task.reference ? 'reference' : (task.phase ?? task.status)}
-                          title={statusText(task)}
-                        />
+                        <b title={task.cwd ? name + ' · ' + task.cwd : name}>{name}</b>
+                        {!task.page && (
+                          <i
+                            className={task.reference ? 'reference' : (task.phase ?? task.status)}
+                            title={statusText(task)}
+                          />
+                        )}
                         {paneActions(task)}
                       </div>
                     )}
-                    {task.reference ? (
+                    {task.launcher ? (
+                      <div className="ws-launcher">
+                        <div className="ws-row">
+                          <strong>{t('wsNew')}</strong>
+                          <button
+                            type="button"
+                            aria-label={t('terminalClose')}
+                            title={t('terminalClose')}
+                            onClick={() => void close(task)}
+                          >
+                            <Icon name="close" />
+                          </button>
+                        </div>
+                        <p>{t('wsLauncherHint')}</p>
+                        <div className="ws-options">{launchActions}</div>
+                        {hidden.length > 0 && (
+                          <>
+                            <small>{t('wsExistingTabs')}</small>
+                            <div className="ws-launch-tabs">
+                              {hidden.map((item) => (
+                                <button
+                                  type="button"
+                                  key={item.key}
+                                  onClick={() => {
+                                    showInFocusedPane(item.key)
+                                  }}
+                                >
+                                  <Mark task={item} />
+                                  <span>{titleOf(item)}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    ) : task.page === 'history' ? (
+                      renderHistory()
+                    ) : task.page === 'insights' ? (
+                      renderInsights()
+                    ) : task.reference ? (
                       <>
                         <div className="ws-reference">{renderReference(task.reference.session)}</div>
                         <div className="ws-reference-footer">
@@ -921,12 +1226,18 @@ export default function Workspace({
                           {task.reference.spec && (
                             <button
                               className="btn primary"
+                              disabled={!localTools?.agents.includes(task.reference.session.agent)}
+                              title={
+                                localTools?.agents.includes(task.reference.session.agent)
+                                  ? undefined
+                                  : t('wsCliMissing', { name: AGENTS[task.reference.session.agent].label })
+                              }
                               onClick={() => {
                                 const ref = task.reference
                                 if (ref?.spec)
-                                  launch({
+                                  openResume({
                                     agent: ref.session.agent,
-                                    title: task.title,
+                                    title: name,
                                     spec: ref.spec,
                                     history: ref.session.messages,
                                   })
@@ -944,7 +1255,7 @@ export default function Workspace({
                         resume={task.args[1]}
                         history={task.history}
                         t={t}
-                        active={visible && selected && !!box && !mode}
+                        active={selected && !!box}
                         onSession={(id) =>
                           update(task.key, {
                             sessionKey: sessionKey({
@@ -964,16 +1275,10 @@ export default function Workspace({
                       </div>
                     ) : (
                       <Suspense fallback={<small>{t('terminalLoading')}</small>}>
-                        <TerminalPanel
-                          embedded
-                          session={task}
-                          active={visible && selected && !!box && !mode}
-                          theme={theme}
-                          t={t}
-                        />
+                        <TerminalPanel embedded session={task} active={selected && !!box} theme={theme} t={t} />
                       </Suspense>
                     )}
-                    {(task.status === 'exited' || task.status === 'error') && (
+                    {!task.page && !task.launcher && (task.status === 'exited' || task.status === 'error') && (
                       <div className="ws-retry">
                         {task.status === 'exited' && t('wsExit', { code: task.code ?? 0 })}
                         <button onClick={() => void run(task)}>{t('terminalRestart')}</button>
@@ -981,7 +1286,7 @@ export default function Workspace({
                     )}
                   </div>
                   {dest?.kind === 'pane' && dest.key === task.key && task.key !== preview?.source && (
-                    <div className={'ws-dock ' + dest.zone}>
+                    <div className={'ws-dock ' + dest.zone} data-zone={dest.zone}>
                       <span>
                         {full && dest.zone !== 'center'
                           ? t('wsLimit')
@@ -1010,8 +1315,11 @@ export default function Workspace({
                   style={{
                     ...boxStyle(box),
                     ...(x
-                      ? { left: box.left + box.width * ratio + '%', width: 8 }
-                      : { top: box.top + box.height * ratio + '%', height: 8 }),
+                      ? { left: box.left + box.width * ratio + '%', width: 10 }
+                      : { top: box.top + box.height * ratio + '%', height: 10 }),
+                  }}
+                  onDoubleClick={() => {
+                    if (tree) setTree(resize(tree, path, 0.5))
                   }}
                   onPointerDown={(e) => {
                     e.preventDefault()
@@ -1034,173 +1342,9 @@ export default function Workspace({
       {preview && dragged && (
         <div aria-hidden className="ws-ghost" style={{ left: preview.x, top: preview.y }}>
           <Mark task={dragged} />
-          <b>{dragged.title}</b>
+          <b>{titleOf(dragged)}</b>
         </div>
       )}
-      <dialog ref={dialog} onCancel={dismiss} aria-label={t(resume ? 'wsResume' : 'wsAdd')}>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (mode !== 'history') launch()
-          }}
-        >
-          <div className="ws-row">
-            <strong>{t(resume ? 'wsResume' : solo ? 'wsIndependent' : 'wsAdd')}</strong>
-            <button type="button" aria-label={t('close')} onClick={dismiss}>
-              ×
-            </button>
-          </div>
-          {!resume && (
-            <div className="ws-options">
-              {(Object.keys(tabs) as Tab[]).map((k) => (
-                <button type="button" key={k} className={mode === k ? 'chosen' : ''} onClick={() => setTab(k)}>
-                  {t(tabs[k])}
-                </button>
-              ))}
-            </div>
-          )}
-          {solo && !resume && <small>{t('wsSolo')}</small>}
-          {tree && !solo && (
-            <>
-              <small>{t('wsPlace')}</small>
-              <div className="ws-options">
-                {(Object.keys(positions) as Place[]).map((k) => (
-                  <button
-                    type="button"
-                    key={k}
-                    className={place === k ? 'chosen' : ''}
-                    disabled={ids.length >= 4 && (k === 'x' || k === 'y')}
-                    onClick={() => setPlace(k)}
-                  >
-                    {t(positions[k])}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-          {mode === 'history' ? (
-            <SessionPicker
-              t={t}
-              directory={directory.trim() || cwd}
-              sessions={sessions}
-              loadSession={loadSession}
-              opened={opened}
-              onSwitch={switchTo}
-              onResume={launch}
-              cli={cli}
-              setCli={setCli}
-            />
-          ) : (
-            <>
-              {resume ? (
-                <p>
-                  <AgentIcon agent={resume.agent} /> {resume.title}
-                  <br />
-                  {resume.spec.cwd}
-                </p>
-              ) : (
-                <>
-                  <div className="ws-options">
-                    {mode === 'agent'
-                      ? (Object.keys(agents) as (keyof typeof agents)[]).map((k) => (
-                          <button
-                            key={k}
-                            type="button"
-                            className={agent === k ? 'chosen' : ''}
-                            onClick={() => setAgent(k)}
-                          >
-                            <AgentIcon agent={k} />
-                            {AGENTS[k].label}
-                          </button>
-                        ))
-                      : Object.entries({ ...shells, custom: t('wsCustom') }).map(([k, label]) => (
-                          <button
-                            key={k}
-                            type="button"
-                            className={profile === k ? 'chosen' : ''}
-                            onClick={() => setProfile(k)}
-                          >
-                            <Icon name="shell" />
-                            {label}
-                          </button>
-                        ))}
-                  </div>
-                  {mode === 'shell' && profile === 'custom' && (
-                    <>
-                      <small>{t('wsProfiles')}</small>
-                      <div className="ws-row">
-                        <input
-                          required
-                          aria-label={t('wsPath')}
-                          placeholder={t('wsPath')}
-                          value={custom}
-                          onChange={(e) => setCustom(e.target.value)}
-                        />
-                        <button type="button" disabled={!isDesktop()} onClick={() => void browse('file')}>
-                          {t('wsBrowse')}
-                        </button>
-                      </div>
-                    </>
-                  )}
-                  <label>
-                    {t('wsName')}
-                    <input value={title} onChange={(e) => setTitle(e.target.value)} />
-                  </label>
-                  <label>
-                    {t('wsDirectory')}
-                    <div className="ws-row">
-                      <input
-                        required
-                        list="ws-folders"
-                        value={directory}
-                        onChange={(e) => setDirectory(e.target.value)}
-                      />
-                      <button type="button" disabled={!isDesktop()} onClick={() => void browse('directory')}>
-                        {t('wsBrowse')}
-                      </button>
-                    </div>
-                  </label>
-                  <datalist id="ws-folders">
-                    {[...new Set([...groups, ...folders])].map((dir) => (
-                      <option key={dir} value={dir} />
-                    ))}
-                  </datalist>
-                </>
-              )}
-              {supportsChat && (
-                <div className="ws-mode">
-                  <button type="button" aria-pressed={!cli} onClick={() => setCli(false)}>
-                    {t('chatMode')}
-                  </button>
-                  <button type="button" aria-pressed={cli} onClick={() => setCli(true)}>
-                    {t('chatCLI')}
-                  </button>
-                </div>
-              )}
-              <small>
-                {!isDesktop()
-                  ? t('wsUnavailable')
-                  : previewChat
-                    ? t('chatNotice', { name: AGENTS[previewChat].label })
-                    : t('wsSafety')}
-              </small>
-              {error && <p role="alert">{error}</p>}
-              <button
-                className="btn primary"
-                type="submit"
-                disabled={
-                  !isDesktop() ||
-                  (!resume && (!directory.trim() || (mode === 'shell' && profile === 'custom' && !custom.trim())))
-                }
-              >
-                {resume
-                  ? t('wsResume')
-                  : t('wsLaunch', { name: mode === 'agent' ? AGENTS[agent].label : shells[profile] || t('wsCustom') })}
-              </button>
-            </>
-          )}
-        </form>
-      </dialog>
     </div>
   )
 }

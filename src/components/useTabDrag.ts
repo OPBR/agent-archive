@@ -48,7 +48,7 @@ export function useTabDrag(drop: (source: string, to: Destination) => void) {
         if (!origin || origin.id !== e.pointerId) return
         const x = e.clientX,
           y = e.clientY
-        if (!origin.dragging && Math.hypot(x - origin.x, y - origin.y) < 5) return
+        if (!origin.dragging && Math.hypot(x - origin.x, y - origin.y) < 6) return
         origin.dragging = true
         suppressClick.current = true
         const strip = e.currentTarget.closest('.ws-tabs')

@@ -71,6 +71,61 @@ describe('Claude Code stream JSON', () => {
     approve(true)
     expect(out).toHaveLength(4)
   })
+  it('reports the real model, slash commands and token usage', () => {
+    const { chat, receive, events } = fixture('claude-code')
+    receive(init)
+    receive({
+      type: 'system',
+      subtype: 'init',
+      session_id: 's1',
+      model: 'claude-opus-5-5',
+      slash_commands: ['compact', { name: 'review', description: 'Review changes' }],
+    })
+    expect(events).toContainEqual({ kind: 'model', name: 'claude-opus-5-5' })
+    expect(events).toContainEqual({
+      kind: 'commands',
+      commands: [
+        { name: 'compact', description: undefined },
+        { name: 'review', description: 'Review changes' },
+      ],
+    })
+    const usage = { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 30, cache_creation_input_tokens: 10 }
+    receive({
+      type: 'assistant',
+      message: { id: 'm1', model: 'claude-opus-5-5', content: [{ type: 'text', text: 'hi' }], usage },
+    })
+    receive({ type: 'result', subtype: 'success', result: 'hi', usage, total_cost_usd: 0.012 })
+    const usages = () => events.filter((e) => e.kind === 'usage').map((e) => e.usage)
+    expect(usages().at(-1)).toMatchObject({
+      session: { input: 100, output: 20, cacheRead: 30, cacheWrite: 10, total: 160 },
+      turn: { total: 160 },
+      costUsd: 0.012,
+    })
+    chat.send('again')
+    receive({
+      type: 'assistant',
+      message: { id: 'm2', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 50, output_tokens: 10 } },
+    })
+    receive({
+      type: 'result',
+      subtype: 'success',
+      result: 'ok',
+      usage: { input_tokens: 50, output_tokens: 10 },
+      total_cost_usd: 0.02,
+    })
+    expect(usages().at(-1)).toMatchObject({
+      session: { input: 150, output: 30, cacheRead: 30, cacheWrite: 10, total: 220 },
+      turn: { total: 60 },
+      costUsd: 0.02,
+    })
+  })
+  it('shows local command output and skips malformed protocol lines safely', () => {
+    const { receive, entries } = fixture('claude-code')
+    receive(init)
+    receive({ type: 'system', subtype: 'local_command', content: 'Compacted 12 messages' })
+    receive({ type: 'result', subtype: 'success', result: 'Done' })
+    expect(entries().some((entry) => entry.role === 'system' && entry.text === 'Compacted 12 messages')).toBe(true)
+  })
 })
 describe('Codex app server', () => {
   it('resumes once, orders requests and isolates unrelated threads', () => {
@@ -111,5 +166,31 @@ describe('Codex app server', () => {
     expect(out.at(-1)).toEqual({ id: 13, result: { permissions: {}, scope: 'turn' } })
     receive({ method: 'turn/completed', params: { turn: { status: 'failed', error: { message: 'offline' } } } })
     expect(events.at(-1)).toMatchObject({ kind: 'error', message: 'offline' })
+  })
+  it('reports the resolved model and token usage from the app server', () => {
+    const { receive, events } = fixture('codex')
+    receive({ id: 1, result: {} })
+    receive({ id: 2, result: { thread: { id: 'new' }, model: 'gpt-5-codex', modelProvider: 'openai' } })
+    expect(events).toContainEqual({ kind: 'model', name: 'gpt-5-codex' })
+    receive({
+      method: 'thread/tokenUsage/updated',
+      params: {
+        threadId: 'new',
+        turnId: 'turn',
+        tokenUsage: {
+          total: { inputTokens: 300, cachedInputTokens: 100, outputTokens: 80, totalTokens: 480 },
+          last: { inputTokens: 120, cachedInputTokens: 20, outputTokens: 30, totalTokens: 170 },
+          modelContextWindow: 200000,
+        },
+      },
+    })
+    expect(events.findLast((e) => e.kind === 'usage')).toEqual({
+      kind: 'usage',
+      usage: {
+        session: { input: 300, output: 80, cacheRead: 100, cacheWrite: 0, total: 480 },
+        turn: { input: 120, output: 30, cacheRead: 20, cacheWrite: 0, total: 170 },
+        contextWindow: 200000,
+      },
+    })
   })
 })

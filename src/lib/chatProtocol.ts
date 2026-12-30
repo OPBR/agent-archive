@@ -31,12 +31,29 @@ function approvalDetail(input: unknown) {
 }
 export interface ChatEntry {
   key: string
-  role: 'assistant' | 'user' | 'tool'
+  role: 'assistant' | 'user' | 'tool' | 'system'
   images?: ChatImage[]
   text: string
   tool?: string
   output?: string
   failed?: boolean
+}
+export interface ChatTokenCounts {
+  input: number
+  output: number
+  cacheRead: number
+  cacheWrite: number
+  total: number
+}
+export interface ChatUsage {
+  session: ChatTokenCounts
+  turn?: ChatTokenCounts
+  contextWindow?: number
+  costUsd?: number
+}
+export interface ChatCommand {
+  name: string
+  description?: string
 }
 export interface Approval {
   key: string
@@ -50,10 +67,61 @@ export type ChatEvent =
   | { kind: 'resolved'; key: string }
   | { kind: 'session'; id: string }
   | { kind: 'model'; name: string }
+  | { kind: 'usage'; usage: ChatUsage }
+  | { kind: 'commands'; commands: ChatCommand[] }
   | { kind: 'done' }
   | { kind: 'error'; message: string; reason?: string }
   | { kind: 'unsupported' }
   | { kind: 'disconnect' }
+
+function emptyCounts(): ChatTokenCounts {
+  return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }
+}
+function count(value: unknown) {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0
+}
+function tokenCounts(value: unknown): ChatTokenCounts | null {
+  const u = obj(value)
+  const input = count(u.input_tokens ?? u.inputTokens)
+  const output = count(u.output_tokens ?? u.outputTokens)
+  const cacheRead = count(
+    u.cache_read_input_tokens ?? u.cached_input_tokens ?? u.cachedInputTokens ?? u.cacheReadInputTokens,
+  )
+  const cacheWrite = count(
+    u.cache_creation_input_tokens ??
+      u.cache_write_input_tokens ??
+      u.cacheWriteInputTokens ??
+      u.cacheCreationInputTokens,
+  )
+  const explicit = count(u.total_tokens ?? u.totalTokens)
+  const total = explicit || input + output + cacheRead + cacheWrite
+  if (!input && !output && !cacheRead && !cacheWrite && !explicit) return null
+  return { input, output, cacheRead, cacheWrite, total }
+}
+function addCounts(a: ChatTokenCounts, b: ChatTokenCounts | null | undefined): ChatTokenCounts {
+  if (!b) return a
+  const input = a.input + b.input
+  const output = a.output + b.output
+  const cacheRead = a.cacheRead + b.cacheRead
+  const cacheWrite = a.cacheWrite + b.cacheWrite
+  return { input, output, cacheRead, cacheWrite, total: a.total + b.total }
+}
+function parseCommands(value: unknown): ChatCommand[] {
+  const out: ChatCommand[] = []
+  const seen = new Set<string>()
+  for (const item of list(value)) {
+    const name = typeof item === 'string' ? item : typeof obj(item).name === 'string' ? str(obj(item).name) : undefined
+    if (!name) continue
+    const clean = name.replace(/^\/+/, '').trim()
+    if (!clean || seen.has(clean)) continue
+    seen.add(clean)
+    out.push({
+      name: clean,
+      description: typeof obj(item).description === 'string' ? str(obj(item).description) : undefined,
+    })
+  }
+  return out
+}
 
 // One state machine per stdio connection. IDs from the CLI are scoped to that connection.
 export class ChatProtocol {
@@ -71,6 +139,13 @@ export class ChatProtocol {
   private request = 0
   private requests = new Map<number, string>()
   private fresh = true
+  private usage: ChatUsage = { session: emptyCounts() }
+  private modelName = ''
+  private turnStartSession = emptyCounts()
+  private claudeTurnUsage: ChatTokenCounts | null = null
+  private claudeSeen = new Set<string>()
+  private lastReportedCost = 0
+  private sessionCost = 0
   constructor(
     private agent: ChatAgent,
     private cwd: string,
@@ -89,6 +164,9 @@ export class ChatProtocol {
     this.turn = ''
     this.tools.clear()
     this.changes.clear()
+    this.turnStartSession = this.usage.session
+    this.claudeTurnUsage = null
+    this.claudeSeen.clear()
     if (this.agent === 'claude-code') {
       if (this.fresh) this.write({ type: 'control_request', request_id: 'init', request: { subtype: 'initialize' } })
       else this.sendClaude()
@@ -96,6 +174,23 @@ export class ChatProtocol {
       this.rpc('initialize', { clientInfo: { name: 'agent_archive', title: 'Agent Archive', version: APP_VERSION } })
     } else this.startTurn()
     this.fresh = false
+  }
+  private emitUsage() {
+    this.emit({ kind: 'usage', usage: { ...this.usage, session: { ...this.usage.session } } })
+  }
+  private emitModel(name: string) {
+    if (!name || name === this.modelName) return
+    this.modelName = name
+    this.emit({ kind: 'model', name })
+  }
+  private emitCommands(value: unknown) {
+    const commands = parseCommands(value)
+    if (commands.length) this.emit({ kind: 'commands', commands })
+  }
+  private systemEntry(text: string) {
+    if (!text.trim()) return
+    this.textKey = ''
+    this.emit({ kind: 'entry', entry: { role: 'system', key: String(++this.sequence), text } })
   }
   private sendClaude() {
     this.write({
@@ -207,14 +302,35 @@ export class ChatProtocol {
     const event = obj(msg.event)
     switch (msg.type) {
       case 'system':
-        if (msg.subtype === 'init' && str(msg.model)) this.emit({ kind: 'model', name: str(msg.model) })
+        if (msg.subtype === 'init') {
+          this.emitModel(str(msg.model))
+          this.emitCommands(msg.slash_commands ?? msg.slashCommands)
+        } else if (msg.subtype === 'local_command' || msg.subtype === 'compact_boundary') {
+          this.systemEntry(str(msg.content) || str(msg.message))
+        }
         break
       case 'stream_event':
         if (event.type === 'content_block_delta' && obj(event.delta).type === 'text_delta')
           this.text(str(obj(event.delta).text), true)
         break
       case 'assistant': {
-        const blocks = list(obj(msg.message).content).map(obj)
+        const message = obj(msg.message)
+        this.emitModel(str(message.model))
+        const responseUsage = tokenCounts(message.usage)
+        if (responseUsage) {
+          const id = str(message.id)
+          if (!id || !this.claudeSeen.has(id)) {
+            if (id) this.claudeSeen.add(id)
+            this.claudeTurnUsage = addCounts(this.claudeTurnUsage ?? emptyCounts(), responseUsage)
+            this.usage = {
+              ...this.usage,
+              session: addCounts(this.turnStartSession, this.claudeTurnUsage),
+              turn: this.claudeTurnUsage,
+            }
+            this.emitUsage()
+          }
+        }
+        const blocks = list(message.content).map(obj)
         this.text(
           blocks
             .filter((b) => b.type === 'text')
@@ -264,13 +380,45 @@ export class ChatProtocol {
         }
         break
       }
-      case 'result':
+      case 'result': {
+        const resultUsage = tokenCounts(msg.usage)
+        const turnUsage = resultUsage ?? this.claudeTurnUsage
+        if (turnUsage) {
+          this.claudeTurnUsage = turnUsage
+          this.usage = {
+            ...this.usage,
+            session: addCounts(this.turnStartSession, turnUsage),
+            turn: turnUsage,
+          }
+        }
+        const modelUsage = obj(msg.modelUsage)
+        const models = Object.keys(modelUsage)
+        if (models.length === 1) this.emitModel(models[0]!)
+        else this.emitModel(str(msg.model))
+        let modelCost = 0
+        for (const entry of Object.values(modelUsage)) {
+          const info = obj(entry)
+          const value = info.costUSD ?? info.costUsd
+          if (typeof value === 'number' && Number.isFinite(value)) modelCost += value
+        }
+        const reportedCost =
+          typeof msg.total_cost_usd === 'number' && Number.isFinite(msg.total_cost_usd)
+            ? msg.total_cost_usd
+            : modelCost || null
+        if (reportedCost !== null) {
+          if (reportedCost >= this.lastReportedCost) this.sessionCost = reportedCost
+          else this.sessionCost += reportedCost
+          this.lastReportedCost = reportedCost
+          this.usage = { ...this.usage, costUsd: this.sessionCost }
+        }
+        if (turnUsage || reportedCost !== null) this.emitUsage()
         if (msg.is_error || msg.subtype !== 'success') this.finish(str(msg.result) || list(msg.errors).join('\n'))
         else {
           if (!this.hadText) this.text(str(msg.result))
           this.finish()
         }
         break
+      }
     }
   }
   private codex(msg: Obj) {
@@ -297,6 +445,7 @@ export class ChatProtocol {
           this.finish('')
           return
         }
+        this.emitModel(str(result.model))
         this.session(id)
         this.startTurn()
       } else if (request === 'turn/start') this.turn = str(obj(result.turn).id)
@@ -327,6 +476,20 @@ export class ChatProtocol {
         else this.write({ id: msg.id, error: { code: -32601, message: 'Unsupported request' } })
         this.emit({ kind: 'unsupported' })
       }
+      return
+    }
+    if (method === 'thread/tokenUsage/updated') {
+      const tokenUsage = obj(p.tokenUsage)
+      const total = tokenCounts(tokenUsage.total)
+      const last = tokenCounts(tokenUsage.last)
+      const contextWindow = count(tokenUsage.modelContextWindow)
+      this.usage = {
+        session: total ?? this.usage.session,
+        turn: last ?? this.usage.turn,
+        contextWindow: contextWindow || this.usage.contextWindow,
+        costUsd: this.usage.costUsd,
+      }
+      this.emitUsage()
       return
     }
     if (!this.pending) return
