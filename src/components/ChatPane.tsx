@@ -1,4 +1,5 @@
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { PreviewContext, usePreviewState } from '../lib/preview'
+import { useContext, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { connectChat, type ClaudeOptions } from '../lib/chatConnection'
 import { ChatRepository, useChatRepository } from './ChatRepository'
 import { ClaudeControls, ComposerIcon } from './ClaudeControls'
@@ -33,6 +34,7 @@ import './chat.css'
 
 export type ChatState = 'ready' | 'busy' | 'waiting' | 'failed'
 interface Props {
+  paneKey?: string
   agent: ChatAgent
   active: boolean
   cwd: string
@@ -200,6 +202,7 @@ const Message = memo(function Message({
 })
 
 export default function ChatPane({
+  paneKey,
   agent,
   active,
   cwd,
@@ -211,6 +214,7 @@ export default function ChatPane({
   onDraft,
   onSession,
 }: Props) {
+  const preview = useContext(PreviewContext)
   const connection = useRef<ReturnType<typeof connectChat> | null>(null)
   const closing = useRef<Promise<void> | undefined>(undefined)
   const [options, setOptions] = useState<ClaudeOptions>({})
@@ -226,7 +230,8 @@ export default function ChatPane({
   const claude = agent === 'claude-code'
   const session = useRef(resume)
   const last = useRef<{ text: string; images: ChatImage[] }>({ text: '', images: [] })
-  const sequence = useRef(0)
+  const [initialSequence] = useState(() => (preview ? Date.now() : 0))
+  const sequence = useRef(initialSequence)
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
@@ -241,7 +246,7 @@ export default function ChatPane({
     if (visible) anchor.current = { element: visible, top: visible.getBoundingClientRect().top - edge }
   }
   const [away, setAway] = useState(false)
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = usePreviewState('draft:' + paneKey, '')
   const [images, setImages] = useState<ChatImage[]>([])
   const [reading, setReading] = useState(false)
   const [imageError, setImageError] = useState(false)
@@ -267,7 +272,7 @@ export default function ChatPane({
     input.current?.focus()
   }
   async function attach(files: File[]) {
-    if (!files.length) return
+    if (preview || !files.length) return
     if (reading) {
       setImageError(true)
       return
@@ -297,7 +302,7 @@ export default function ChatPane({
       setReading(false)
     }
   }
-  const [items, setItems] = useState<ChatEntry[]>([])
+  const [items, setItems] = usePreviewState<ChatEntry[]>('messages:' + paneKey, [])
   const [workOpen, setWorkOpen] = useState<Record<string, boolean>>({})
   const [pending, setPending] = useState<Approval[]>([])
   const [busy, setBusy] = useState(false)
@@ -659,7 +664,7 @@ export default function ChatPane({
               <AgentIcon agent={agent} size={36} />
               <h2>{t('chatReady', { name })}</h2>
               <span>{cwd}</span>
-              <p>{t('chatNotice', { name })}</p>
+              <p>{preview ? t('simulationNotice') : t('chatNotice', { name })}</p>
             </div>
           )}
           {history && history.length > count && (
@@ -802,7 +807,7 @@ export default function ChatPane({
           value={draft}
           onPaste={(e) => {
             const files = pastedImages(e.clipboardData)
-            if (!files.length) return
+            if (preview || !files.length) return
             e.preventDefault()
             void attach(files)
           }}
@@ -839,7 +844,7 @@ export default function ChatPane({
             }
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'o') {
               e.preventDefault()
-              if (!e.repeat) picker.current?.click()
+              if (!preview && !e.repeat) picker.current?.click()
               return
             }
             if (images.length && (e.key === 'Backspace' || e.key === 'Delete')) {
@@ -921,7 +926,7 @@ export default function ChatPane({
           <button
             aria-label={t('ccAdd')}
             title={t('chatAttach')}
-            disabled={reading}
+            disabled={!!preview || reading}
             onClick={() => picker.current?.click()}
           >
             <ComposerIcon name="plus" />

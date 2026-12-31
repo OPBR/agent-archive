@@ -1,0 +1,22 @@
+/* In a narrow embed the active pane uses the available width. */
+@media (max-width: 760px) {
+  .ws-frame .ws-top .ws-tools {
+    display: flex;
+  }
+  .ws-frame .ws-tools button:nth-child(n + 3) {
+    display: none;
+  }
+  .ws-frame .ws-tab.active {
+    max-width: 100px;
+  }
+  .ws-pane .chat-pane {
+    min-width: 0;
+  }
+}
+html,
+body {
+  overscroll-behavior-x: contain;
+}
+.toolbar-actions > button.btn:not(.primary):disabled {
+  display: none;
+}

@@ -1,4 +1,6 @@
+import { PreviewContext, usePreviewState } from '../lib/preview'
 import {
+  useContext,
   lazy,
   Suspense,
   type ReactNode,
@@ -223,9 +225,11 @@ export default function Workspace({
   exitRef,
   handle,
 }: Props) {
-  const [tasks, setTasks] = useState<Task[]>(() => [pageTask('history')])
-  const [tree, setTree] = useState<Layout | null>(PAGE_KEYS.history)
-  const [focus, setFocus] = useState<string>(PAGE_KEYS.history)
+  const demo = useContext(PreviewContext)
+  const interactive = !!demo || isDesktop()
+  const [tasks, setTasks] = usePreviewState<Task[]>('tasks', [pageTask('history')])
+  const [tree, setTree] = usePreviewState<Layout | null>('layout', PAGE_KEYS.history)
+  const [focus, setFocus] = usePreviewState<string>('focus', PAGE_KEYS.history)
   const [zoom, setZoom] = useState(false)
   const tabStrip = useRef<HTMLDivElement>(null)
   const themeLabel = t(theme === 'dark' ? 'themeLight' : 'themeDark')
@@ -234,12 +238,15 @@ export default function Workspace({
   const [menu, setMenu] = useState<'top' | 'side' | null>(null)
   const [choosing, setChoosing] = useState<{ request: CreateRequest | null; place: CreateSurface } | null>(null)
   const [chosenDir, setChosenDir] = useState('')
-  const [projects, setProjects] = useState<string[]>([])
+  const [projects, setProjects] = usePreviewState<string[]>('projects', [])
   const [project, setProject] = useState('')
   const [filter, setFilter] = useState('')
   const [error, setError] = useState('')
   const board = useRef<HTMLDivElement>(null)
-  const next = useRef(0)
+  const next = useRef(demo?.read('next', 0) ?? 0)
+  useEffect(() => {
+    if (demo && tasks.length) demo.write('next', next.current)
+  }, [tasks, demo])
   const early = useRef(new Map<string, TerminalExitPayload>())
   const starting = useRef(0)
   const opened = new Map<string, string>()
@@ -259,9 +266,12 @@ export default function Workspace({
     observer.observe(board.current)
     return () => observer.disconnect()
   }, [])
-  const { panes, dividers } = geometry(zoom ? focus : tree, boardSize)
+  const { panes, dividers } = geometry(
+    zoom || (demo && boardSize.width > 0 && boardSize.width < 670 && ids.includes(focus)) ? focus : tree,
+    boardSize,
+  )
   const groups = useMemo(
-    () => [...new Set([...projects, ...tasks.map((task) => task.cwd), ...folders.slice(0, 6)])],
+    () => [...new Set([...projects, ...tasks.map((task) => task.cwd).filter(Boolean), ...folders.slice(0, 6)])],
     [projects, tasks, folders],
   )
   const drag = useTabDrag((source, to) => {
@@ -379,7 +389,7 @@ export default function Workspace({
     return () => {
       exitRef.current = null
     }
-  }, [exitRef])
+  }, [exitRef, setTasks])
   const update = (key: string, change: Partial<Task>) =>
     setTasks((all) => all.map((task) => (task.key === key ? { ...task, ...change } : task)))
   async function run(task: Task) {
@@ -512,7 +522,7 @@ export default function Workspace({
     setMenu(null)
   }
   function requestCreate(request: CreateRequest, place: CreateSurface) {
-    if (!isDesktop()) {
+    if (!interactive) {
       setError(t('wsUnavailable'))
       return
     }
@@ -585,7 +595,7 @@ export default function Workspace({
     setError('')
   }
   function openResume(target: ResumeTask, cliMode = false) {
-    if (!isDesktop()) {
+    if (!interactive) {
       setError(t('wsUnavailable'))
       return
     }
@@ -824,8 +834,13 @@ export default function Workspace({
   )
   useEffect(() => {
     const selector = focus ? `.ws-tab[data-key="${focus.replace(/["\\]/g, '\\$&')}"]` : '.ws-tab.active'
-    tabStrip.current?.querySelector(selector)?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
-  }, [focus])
+    const tab = tabStrip.current?.querySelector<HTMLElement>(selector)
+    if (demo && tab && tabStrip.current) {
+      const strip = tabStrip.current
+      if (tab.offsetLeft < strip.scrollLeft || tab.offsetLeft + tab.offsetWidth > strip.scrollLeft + strip.clientWidth)
+        strip.scrollLeft = tab.offsetLeft
+    } else tab?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+  }, [focus, demo])
   const runningCount = tasks.filter(
     (task) =>
       !task.reference &&
@@ -844,7 +859,7 @@ export default function Workspace({
           <span>{nameOf(path)}</span>
         </button>
       ))}
-      <button type="button" role="menuitem" onClick={() => void pickDirectory(pending)}>
+      <button type="button" role="menuitem" disabled={!!demo} onClick={() => void pickDirectory(pending)}>
         <Icon name="folder" />
         {t('wsOtherDir')}…
       </button>
@@ -938,7 +953,7 @@ export default function Workspace({
         <button
           type="button"
           role="menuitem"
-          disabled={!isDesktop()}
+          disabled={!interactive}
           onClick={() => {
             closeMenu()
             openPage('insights')
@@ -958,7 +973,7 @@ export default function Workspace({
     <>
       <button
         type="button"
-        disabled={!isDesktop() || !installedAgents.length}
+        disabled={!interactive || !installedAgents.length}
         title={!localTools ? t('wsDetectTools') : !installedAgents.length ? t('wsNoAgents') : undefined}
         onClick={() => createDefaultAgent(place)}
       >
@@ -967,7 +982,7 @@ export default function Workspace({
       </button>
       <button
         type="button"
-        disabled={!isDesktop() || !installedShells.length}
+        disabled={!interactive || !installedShells.length}
         title={!localTools ? t('wsDetectTools') : !installedShells.length ? t('wsNoShells') : undefined}
         onClick={() => createDefaultTerminal(place)}
       >
@@ -978,7 +993,7 @@ export default function Workspace({
         <Icon name="history" />
         {t('wsHistory')}
       </button>
-      <button type="button" disabled={!isDesktop()} onClick={() => openPage('insights')}>
+      <button type="button" disabled={!interactive} onClick={() => openPage('insights')}>
         <Icon name="chart" />
         {t('insTitle')}
       </button>
@@ -1108,7 +1123,7 @@ export default function Workspace({
               title={page === 'workspace' && runningCount ? label + ' · ' + t('wsLive', { n: runningCount }) : label}
               aria-description={page === 'workspace' && runningCount ? t('wsLive', { n: runningCount }) : undefined}
               aria-label={label}
-              disabled={page === 'insights' && !isDesktop()}
+              disabled={page === 'insights' && !interactive}
               onClick={() => (page === 'workspace' ? focusWorkspace() : openPage(page))}
             >
               <Icon name={page === 'workspace' ? 'grid' : page === 'history' ? 'history' : 'chart'} />
@@ -1240,7 +1255,7 @@ export default function Workspace({
               <div className="ws-empty">
                 <img src="/logo.png" width={64} height={64} alt="" draggable={false} />
                 <h2>{t('wsEmpty')}</h2>
-                <p>{t(isDesktop() ? 'wsHint' : 'wsUnavailable')}</p>
+                <p>{t(interactive ? 'wsHint' : 'wsUnavailable')}</p>
                 {choosing?.place === 'empty' ? renderDirectoryChooser(choosing) : <div>{launchActions('empty')}</div>}
                 <a className="ws-star" href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
                   <Icon name="star" />
@@ -1355,6 +1370,7 @@ export default function Workspace({
                       </>
                     ) : task.chat ? (
                       <ChatPane
+                        paneKey={task.key}
                         agent={task.chat}
                         cwd={task.cwd}
                         resume={chatResumeId(task.chat, task.args)}
