@@ -191,9 +191,6 @@ mark {
 .archive-back {
   display: none;
 }
-.compare-action {
-  margin-top: 8px;
-}
 @media (max-width: 760px) {
   .archive-back {
     display: inline-flex;
@@ -610,7 +607,7 @@ mark {
 }
 .notice.closable {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
 }
 .notice-text {
@@ -620,9 +617,12 @@ mark {
 }
 .notice-close {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 22px;
   height: 22px;
-  margin: -2px -4px 0 0;
+  margin: 0 -4px 0 0;
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -630,7 +630,7 @@ mark {
   color: inherit;
   font: inherit;
   font-size: 17px;
-  line-height: 20px;
+  line-height: 1;
   opacity: 0.65;
   cursor: pointer;
   user-select: none;
@@ -1513,7 +1513,8 @@ code {
   color: var(--text);
 }
 
-.snapshot-badge {
+.snapshot-badge,
+.readonly-badge {
   margin-left: 8px;
   color: var(--muted);
   border: 1px solid var(--border);
@@ -2150,32 +2151,12 @@ code {
   background: var(--surface-2);
   color: var(--text);
 }
-.resume-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-  padding: 12px 18px;
-  flex-wrap: wrap;
-}
-.resume-actions span {
-  margin-right: auto;
-  color: var(--muted);
-  font-size: 12px;
-}
-.main.terminal-maximized .resume-actions {
-  display: none;
-}
 @media (max-width: 900px) {
-  .toolbar,
-  .resume-actions {
+  .toolbar {
     padding: 8px 12px;
     gap: 5px;
   }
-  .toolbar .btn,
-  .resume-actions .btn {
+  .toolbar .btn {
     padding: 6px 8px;
     font-size: 12px;
   }

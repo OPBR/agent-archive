@@ -1660,6 +1660,27 @@ describe('collapsible sidebar and dismissible scan notice', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rescan' }))
     await waitFor(() => expect(screen.getByText(/Found 1 session/)).toBeTruthy())
   })
+
+  it('auto-dismisses a clean scan summary', async () => {
+    const original = window.setTimeout
+    let expire: (() => void) | undefined
+    vi.spyOn(window, 'setTimeout').mockImplementation(((
+      handler: TimerHandler,
+      timeout?: number,
+      ...args: unknown[]
+    ) => {
+      if (timeout === 6000 && typeof handler === 'function') {
+        expire = () => (handler as (...values: unknown[]) => void)(...args)
+        return 0
+      }
+      return Reflect.apply(original, window, [handler, timeout, ...args]) as number
+    }) as typeof window.setTimeout)
+    await renderDesktopWithSessions([makeFixtureSessions()[0]!])
+    await waitFor(() => expect(screen.getByText(/Found 1 session/)).toBeTruthy())
+    expect(expire).toBeDefined()
+    await act(async () => expire?.())
+    expect(screen.queryByText(/Found 1 session/)).toBeNull()
+  })
 })
 
 describe('about dialog and Star prompt', () => {

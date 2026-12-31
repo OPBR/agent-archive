@@ -603,6 +603,14 @@ export default function App() {
     return () => window.clearTimeout(timer)
   }, [snapshotNotice])
 
+  // A clean scan is routine; let its summary fade out on its own. Summaries
+  // with skipped source files stay until dismissed so the sources link remains.
+  useEffect(() => {
+    if (scanStatus?.kind !== 'done' || scanStatus.issues > 0 || statusNoticeDismissed) return
+    const timer = window.setTimeout(() => setStatusNoticeDismissed(true), 6000)
+    return () => window.clearTimeout(timer)
+  }, [scanStatus, statusNoticeDismissed])
+
   const refreshSnapshotState = useCallback(async () => {
     if (!isDesktop()) return
     try {
@@ -2102,6 +2110,16 @@ export default function App() {
     go('history')
   }
   const selectedCliReady = selectedSummary ? (localTools?.agents.includes(selectedSummary.agent) ?? false) : false
+  function openSelectedInWorkspace() {
+    if (!selectedSummary || !selectedResume) return
+    if (workspace.current?.switchSession(selectedResume)) return
+    workspace.current?.resume({
+      agent: selectedSummary.agent,
+      title: selectedSummary.title,
+      spec: selectedResume,
+      history: selectedSession?.messages,
+    })
+  }
   const renderHistory = () => (
     <div className={`app history-view${selectedId ? ' has-selection' : ''}${listHidden ? ' sidebar-collapsed' : ''}`}>
       <aside className="sidebar">
@@ -2259,12 +2277,22 @@ export default function App() {
               {detectedAgents === null ? t('scan') : t('rescan')}
             </button>
             <button
-              className="btn primary"
+              className="btn"
               onClick={() => selectedSummary && void exportOne(selectedSummary)}
               disabled={!selectedSummary || exportBusy}
             >
               {t('exportOne')}
             </button>
+            {selectedSummary && selectedResume && (
+              <button
+                className="btn primary"
+                disabled={!selectedCliReady}
+                title={selectedCliReady ? undefined : t('wsCliMissing', { name: AGENTS[selectedSummary.agent].label })}
+                onClick={openSelectedInWorkspace}
+              >
+                {t('wsResume')}
+              </button>
+            )}
             <details
               className="archive-more"
               onKeyDown={(e) => {
@@ -2314,6 +2342,15 @@ export default function App() {
                 >
                   {t('exportAll')}
                 </button>
+                {selectedSession && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => workspace.current?.compare(selectedSession, selectedResume)}
+                  >
+                    {t('wsCompare')}
+                  </button>
+                )}
                 {isDesktop() && selectedSourceKey && (
                   <div className="snapshot-actions">
                     {selectedSnapshotOnly ? (
@@ -2516,6 +2553,7 @@ export default function App() {
                 {t('prompts', { n: selectedSummary.userMessageCount })}
                 <div style={{ marginTop: 6, wordBreak: 'break-all' }}>
                   {t('source')}: <code>{selectedSummary.filePath}</code>
+                  <span className="badge readonly-badge">{t('wsReadOnly')}</span>
                   {selectedSnapshotOnly && <span className="badge snapshot-badge">{t('snapshotOnly')}</span>}
                   {!selectedSnapshotOnly && selectedHasSnapshot && (
                     <span className="badge snapshot-badge">{t('snapshotKept')}</span>
@@ -2541,40 +2579,6 @@ export default function App() {
             </div>
           )}
         </div>
-        {selectedSummary && (selectedSession || selectedResume) && (
-          <div className="resume-actions">
-            <span>{t('wsReadOnly')}</span>
-            {selectedSession && (
-              <button
-                className="btn compare-action"
-                onClick={() => {
-                  workspace.current?.compare(selectedSession, selectedResume)
-                }}
-              >
-                {t('wsCompare')}
-              </button>
-            )}
-
-            {selectedResume && (
-              <button
-                className="btn primary"
-                disabled={!selectedCliReady}
-                title={selectedCliReady ? undefined : t('wsCliMissing', { name: AGENTS[selectedSummary.agent].label })}
-                onClick={() => {
-                  if (workspace.current?.switchSession(selectedResume)) return
-                  workspace.current?.resume({
-                    agent: selectedSummary.agent,
-                    title: selectedSummary.title,
-                    spec: selectedResume,
-                    history: selectedSession?.messages,
-                  })
-                }}
-              >
-                {t('wsResume')}
-              </button>
-            )}
-          </div>
-        )}
       </main>
     </div>
   )
