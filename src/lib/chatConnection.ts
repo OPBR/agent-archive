@@ -1,3 +1,5 @@
+import { AcpProtocol } from './acpProtocol'
+import { chatTools } from './workspace'
 import type { ChatImage } from './chatImages'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { ChatProtocol, type ChatAgent, type ChatEvent } from './chatProtocol'
@@ -24,7 +26,7 @@ export function connectChat(
   let queue = Promise.resolve()
   const start = () =>
     invoke<string>('chat_start', {
-      tool: agent === 'codex' ? 'codex' : 'claude',
+      tool: chatTools[agent],
       cwd,
       resume: agent === 'claude-code' ? session : null,
       ...(agent === 'claude-code' && options ? { options } : {}),
@@ -43,26 +45,25 @@ export function connectChat(
     close()
     emit({ kind: 'error', message: '', reason: String(error) })
   }
-  const protocol = new ChatProtocol(
-    agent,
-    cwd,
-    session,
-    (frame) => {
-      queue = queue
-        .then(async () => {
-          const id = await processId
-          if (!closed) return invoke<void>('chat_write', { id, line: JSON.stringify(frame) })
-          return undefined
-        })
-        .catch(fail)
-    },
-    (event) => {
-      if (closed) return
-      if (event.kind === 'error') close()
-      if (event.kind === 'done') busy = false
-      emit(event)
-    },
-  )
+  function write(frame: Record<string, unknown>) {
+    queue = queue
+      .then(async () => {
+        const id = await processId
+        if (!closed) return invoke<void>('chat_write', { id, line: JSON.stringify(frame) })
+        return undefined
+      })
+      .catch(fail)
+  }
+  function handle(event: ChatEvent) {
+    if (closed) return
+    if (event.kind === 'error') close()
+    if (event.kind === 'done') busy = false
+    emit(event)
+  }
+  const protocol =
+    agent === 'claude-code' || agent === 'codex'
+      ? new ChatProtocol(agent, cwd, session, write, handle)
+      : new AcpProtocol(cwd, session, write, handle)
   function receive(line: string | null) {
     if (closed) return
     if (line === null) {

@@ -1,6 +1,6 @@
 import { promptParts, type ChatImage } from './chatImages'
 import { APP_VERSION } from './version'
-export type ChatAgent = 'claude-code' | 'codex'
+export type { ChatAgent } from './workspace'
 type Obj = Record<string, unknown>
 function obj(v: unknown): Obj {
   return v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : {}
@@ -14,12 +14,22 @@ function list(v: unknown): unknown[] {
 const pretty = (v: unknown) => (typeof v === 'string' ? v : (JSON.stringify(v, null, 2) ?? ''))
 function toolInput(name: string, input: unknown) {
   const params = obj(input)
+  const lower = name.toLowerCase()
   if (name === 'Edit' && typeof params.old_string === 'string' && typeof params.new_string === 'string') {
     const old = params.old_string.split('\n').map((line) => '- ' + line)
     const next = params.new_string.split('\n').map((line) => '+ ' + line)
     return [str(params.file_path), ...old, ...next].join('\n')
   }
-  if (typeof params.command === 'string' && Object.keys(params).length === 1) return params.command
+  if (
+    typeof params.command === 'string' &&
+    (lower === 'bash' || lower === 'commandexecution' || lower === 'shell' || Object.keys(params).length === 1)
+  )
+    return params.command
+  if (typeof params.file_path === 'string' && ['read', 'write', 'edit', 'multiedit', 'notebookedit'].includes(lower))
+    return params.file_path
+  if (typeof params.query === 'string' && (lower === 'websearch' || lower === 'web_search')) return params.query
+  if (typeof params.url === 'string' && (lower === 'webfetch' || lower === 'web_fetch')) return params.url
+  if (typeof params.pattern === 'string' && (lower === 'grep' || lower === 'glob')) return params.pattern
   if (typeof params.file_path === 'string' && Object.keys(params).length === 1) return params.file_path
   return pretty(input)
 }
@@ -29,14 +39,18 @@ function approvalDetail(input: unknown) {
   if (typeof command !== 'string') return pretty(input)
   return Object.values(rest).some((v) => v !== undefined) ? command + '\n\n' + pretty(rest) : command
 }
+export type ChatEntryRole = 'assistant' | 'user' | 'tool' | 'system' | 'thinking'
+export type ChatEntryStatus = 'running' | 'done' | 'failed' | 'stopped'
 export interface ChatEntry {
   key: string
-  role: 'assistant' | 'user' | 'tool' | 'system'
+  role: ChatEntryRole
   images?: ChatImage[]
   text: string
   tool?: string
+  toolId?: string
   output?: string
   failed?: boolean
+  status?: ChatEntryStatus
 }
 export interface ChatTokenCounts {
   input: number
@@ -76,7 +90,7 @@ export interface Approval {
   respond: (allow: boolean) => void
 }
 export type ChatEvent =
-  | { kind: 'entry'; entry: ChatEntry; append?: boolean }
+  | { kind: 'entry'; entry: ChatEntry; append?: boolean; appendOutput?: boolean }
   | { kind: 'approval'; request: Approval }
   | { kind: 'resolved'; key: string }
   | { kind: 'session'; id: string }
@@ -156,6 +170,30 @@ function parseModels(value: unknown): ChatModelOption[] {
   return out
 }
 
+type ClaudeBlock =
+  | { kind: 'text'; key: string }
+  | { kind: 'thinking'; key: string }
+  | { kind: 'tool'; key: string; toolId: string; toolName: string; input: string }
+function parseJson(text: string): unknown {
+  if (!text.trim()) return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+function contentText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (!Array.isArray(value)) return ''
+  return value
+    .map((part) => {
+      const entry = obj(part)
+      return str(entry.text) || str(entry.thinking) || str(entry.summary)
+    })
+    .filter(Boolean)
+    .join('\n')
+}
+
 // One state machine per stdio connection. IDs from the CLI are scoped to that connection.
 export class ChatProtocol {
   private sequence = 0
@@ -166,7 +204,15 @@ export class ChatProtocol {
   private pending = false
   private tools = new Map<string, string>()
   private changes = new Map<string, string>()
-  private textKey = ''
+  private running = new Map<string, ChatEntryRole>()
+  private blocks = new Map<number, ClaudeBlock>()
+  private claudeTextKey = ''
+  private claudeThinkingKeys: string[] = []
+  private codexReasoning = new Map<
+    string,
+    { key: string; summary: string; raw: string; emitted: 'summary' | 'raw' | '' }
+  >()
+  private codexMessages = new Map<string, { key: string; text: string }>()
   private hadText = false
   private approvals = new Set<string>()
   private request = 0
@@ -180,7 +226,7 @@ export class ChatProtocol {
   private lastReportedCost = 0
   private sessionCost = 0
   constructor(
-    private agent: ChatAgent,
+    private agent: 'claude-code' | 'codex',
     private cwd: string,
     private resume: string | undefined,
     private write: (data: Obj) => void,
@@ -193,10 +239,15 @@ export class ChatProtocol {
     this.prompt = text
     this.images = images
     this.hadText = false
-    this.textKey = ''
     this.turn = ''
     this.tools.clear()
     this.changes.clear()
+    this.running.clear()
+    this.blocks.clear()
+    this.claudeTextKey = ''
+    this.claudeThinkingKeys = []
+    this.codexReasoning.clear()
+    this.codexMessages.clear()
     this.turnStartSession = this.usage.session
     this.claudeTurnUsage = null
     this.claudeSeen.clear()
@@ -244,8 +295,25 @@ export class ChatProtocol {
   }
   private systemEntry(text: string) {
     if (!text.trim()) return
-    this.textKey = ''
-    this.emit({ kind: 'entry', entry: { role: 'system', key: String(++this.sequence), text } })
+    this.entry({ role: 'system', key: String(++this.sequence), text })
+  }
+  private entry(entry: ChatEntry, options: { append?: boolean; appendOutput?: boolean } = {}) {
+    if (entry.status === 'running') this.running.set(entry.key, entry.role)
+    else if (entry.status) this.running.delete(entry.key)
+    this.emit({ kind: 'entry', entry, ...options })
+  }
+  private settleRunning(status: ChatEntryStatus = 'done') {
+    for (const [key, role] of this.running) {
+      this.emit({ kind: 'entry', entry: { key, role, text: '', status } })
+    }
+    this.running.clear()
+  }
+  private toolKey(id: string) {
+    const existing = id ? this.tools.get(id) : undefined
+    if (existing) return existing
+    const key = String(++this.sequence)
+    if (id) this.tools.set(id, key)
+    return key
   }
   private sendClaude() {
     this.write({
@@ -291,6 +359,7 @@ export class ChatProtocol {
   }
   private finish(error?: string) {
     if (!this.pending) return
+    this.settleRunning(error === undefined ? 'done' : 'stopped')
     this.pending = false
     this.approvals.clear()
     this.emit(error === undefined ? { kind: 'done' } : { kind: 'error', message: error })
@@ -315,19 +384,240 @@ export class ChatProtocol {
       },
     })
   }
-  private text(text: string, append = false) {
+  private assistantText(key: string, text: string, status: ChatEntryStatus, append = false) {
+    if (append && !text) return
+    if (text) this.hadText = true
+    this.entry({ key, role: 'assistant', text, status }, { append })
+  }
+  private finalText(text: string) {
     if (!text) return
     this.hadText = true
-    this.textKey ||= String(++this.sequence)
-    this.emit({ kind: 'entry', entry: { role: 'assistant', key: this.textKey, text }, append })
-    if (!append) this.textKey = ''
+    this.entry({ key: String(++this.sequence), role: 'assistant', text, status: 'done' })
   }
-  private tool(id: string, tool: string, text: string, output?: string, failed = false) {
-    this.textKey = ''
-    const key = this.tools.get(id) ?? String(++this.sequence)
-    this.tools.set(id, key)
-    if (tool === 'fileChange') this.changes.set(id, text)
-    this.emit({ kind: 'entry', entry: { key, role: 'tool', tool, text, output, failed } })
+  private thinking(key: string, text: string, status: ChatEntryStatus, append = false) {
+    if (append && !text) return
+    this.entry({ key, role: 'thinking', text, status }, { append })
+  }
+  private tool(
+    id: string,
+    tool: string,
+    text: string,
+    options: {
+      output?: string
+      failed?: boolean
+      status?: ChatEntryStatus
+      appendOutput?: boolean
+      key?: string
+    } = {},
+  ) {
+    const key = options.key ?? this.toolKey(id)
+    if (tool === 'fileChange' && text) this.changes.set(id, text)
+    const failed = options.failed ?? false
+    this.entry(
+      {
+        key,
+        role: 'tool',
+        tool,
+        toolId: id || undefined,
+        text,
+        output: options.output,
+        failed,
+        status: options.status ?? (failed ? 'failed' : 'done'),
+      },
+      { appendOutput: options.appendOutput },
+    )
+  }
+  private claudeStream(event: Obj) {
+    const type = str(event.type)
+    const index = typeof event.index === 'number' ? event.index : 0
+    if (type === 'message_start') {
+      this.blocks.clear()
+      this.claudeTextKey = ''
+      this.claudeThinkingKeys = []
+      return
+    }
+    if (type === 'content_block_start') {
+      const block = obj(event.content_block)
+      const kind = str(block.type)
+      if (kind === 'text') {
+        const key = this.claudeTextKey || (this.claudeTextKey = String(++this.sequence))
+        this.blocks.set(index, { kind: 'text', key })
+        const text = str(block.text)
+        if (text) this.assistantText(key, text, 'running', true)
+      } else if (kind === 'thinking' || kind === 'redacted_thinking') {
+        const key = String(++this.sequence)
+        this.claudeThinkingKeys.push(key)
+        this.blocks.set(index, { kind: 'thinking', key })
+        const text = str(block.thinking) || str(block.text)
+        this.thinking(key, text, 'running')
+      } else if (kind === 'tool_use') {
+        const toolId = str(block.id) || 'tool-' + ++this.sequence
+        const toolName = str(block.name)
+        const key = this.toolKey(toolId)
+        this.blocks.set(index, { kind: 'tool', key, toolId, toolName, input: '' })
+        this.tool(toolId, toolName, '', { key, status: 'running' })
+      }
+      return
+    }
+    if (type === 'content_block_delta') {
+      const block = this.blocks.get(index)
+      const delta = obj(event.delta)
+      const kind = str(delta.type)
+      if (!block) {
+        if (kind === 'text_delta') {
+          const key = this.claudeTextKey || (this.claudeTextKey = String(++this.sequence))
+          this.assistantText(key, str(delta.text), 'running', true)
+        } else if (kind === 'thinking_delta') {
+          let key = this.claudeThinkingKeys.at(-1)
+          if (!key) {
+            key = String(++this.sequence)
+            this.claudeThinkingKeys.push(key)
+          }
+          this.thinking(key, str(delta.thinking) || str(delta.text), 'running', true)
+        }
+        return
+      }
+      if (kind === 'text_delta' && block.kind === 'text') {
+        this.assistantText(block.key, str(delta.text), 'running', true)
+      } else if (kind === 'thinking_delta' && block.kind === 'thinking') {
+        this.thinking(block.key, str(delta.thinking) || str(delta.text), 'running', true)
+      } else if (kind === 'input_json_delta' && block.kind === 'tool') {
+        block.input += str(delta.partial_json)
+        this.blocks.set(index, block)
+      }
+      return
+    }
+    if (type === 'content_block_stop') {
+      const block = this.blocks.get(index)
+      if (!block) return
+      if (block.kind === 'thinking') {
+        this.thinking(block.key, '', 'done')
+      } else if (block.kind === 'tool') {
+        const parsed = parseJson(block.input)
+        const text = parsed === null ? block.input : toolInput(block.toolName, parsed)
+        this.tool(block.toolId, block.toolName, text, { key: block.key, status: 'running' })
+      }
+    }
+  }
+  private codexAssistantDelta(itemId: string, delta: string) {
+    if (!delta) return
+    const state = this.codexMessages.get(itemId) ?? { key: String(++this.sequence), text: '' }
+    state.text += delta
+    this.codexMessages.set(itemId, state)
+    this.assistantText(state.key, delta, 'running', true)
+  }
+  private codexAssistantDone(itemId: string, text: string) {
+    const state = this.codexMessages.get(itemId) ?? { key: String(++this.sequence), text: '' }
+    const value = text || state.text
+    if (text) state.text = text
+    this.codexMessages.set(itemId, state)
+    this.assistantText(state.key, value, 'done')
+  }
+  private codexReasoningState(itemId: string) {
+    const state = this.codexReasoning.get(itemId) ?? {
+      key: String(++this.sequence),
+      summary: '',
+      raw: '',
+      emitted: '' as const,
+    }
+    this.codexReasoning.set(itemId, state)
+    return state
+  }
+  private codexReasoningInit(itemId: string, text: string) {
+    const state = this.codexReasoningState(itemId)
+    if (text && !state.summary && !state.raw) {
+      state.raw = text
+      state.emitted = 'raw'
+    }
+    this.thinking(state.key, state.summary || state.raw, 'running')
+  }
+  private codexReasoningDelta(itemId: string, channel: 'summary' | 'raw', delta: string) {
+    if (!delta) return
+    const state = this.codexReasoningState(itemId)
+    if (channel === 'summary') state.summary += delta
+    else state.raw += delta
+    if (state.emitted === channel) {
+      this.thinking(state.key, delta, 'running', true)
+      return
+    }
+    state.emitted = channel
+    this.thinking(state.key, state.summary || state.raw, 'running')
+  }
+  private codexReasoningDone(itemId: string, text: string) {
+    const state = this.codexReasoningState(itemId)
+    if (text && !state.summary && !state.raw) state.raw = text
+    this.thinking(state.key, state.summary || state.raw, 'done')
+  }
+  private codexItem(item: Obj, done: boolean) {
+    const id = str(item.id)
+    const type = str(item.type)
+    const failed = item.status === 'failed' || item.status === 'declined' || item.status === 'interrupted'
+    if (type === 'agentMessage') {
+      if (done) this.codexAssistantDone(id, str(item.text))
+      return
+    }
+    if (type === 'reasoning') {
+      const text = contentText(item.summary) || contentText(item.content)
+      if (done) this.codexReasoningDone(id, text)
+      else this.codexReasoningInit(id, text)
+      return
+    }
+    if (type === 'commandExecution') {
+      const command = str(item.command)
+      if (!done) {
+        this.tool(id, 'commandExecution', command, {
+          output: str(item.aggregatedOutput) || undefined,
+          status: 'running',
+        })
+        return
+      }
+      const exitCode = typeof item.exitCode === 'number' ? item.exitCode : undefined
+      const exitFailed = failed || (exitCode !== undefined && exitCode !== 0)
+      this.tool(id, 'commandExecution', command, {
+        output: str(item.aggregatedOutput) || undefined,
+        failed: exitFailed,
+        status: exitFailed ? 'failed' : 'done',
+      })
+      return
+    }
+    if (type === 'fileChange') {
+      const diff = list(item.changes)
+        .map((change) => {
+          const entry = obj(change)
+          return str(entry.path) + '\n' + str(entry.diff)
+        })
+        .join('\n')
+      this.tool(id, 'fileChange', diff, {
+        failed,
+        status: done ? (failed ? 'failed' : 'done') : 'running',
+      })
+      return
+    }
+    if (type === 'mcpToolCall' || type === 'toolCall' || type === 'dynamicToolCall') {
+      const name = str(item.tool) || str(item.name) || type
+      const input = pretty(item.arguments)
+      if (!done) {
+        this.tool(id, name, input, { status: 'running' })
+      } else {
+        this.tool(id, name, input, {
+          output: pretty(item.result ?? item.error),
+          failed,
+          status: failed ? 'failed' : 'done',
+        })
+      }
+      return
+    }
+    if (type === 'webSearch') {
+      const query = str(item.query) || pretty(item.action)
+      this.tool(id, 'webSearch', query, {
+        failed,
+        status: done ? (failed ? 'failed' : 'done') : 'running',
+      })
+      return
+    }
+    if (type === 'error') {
+      this.systemEntry(str(item.message) || str(item.error))
+    }
   }
   receive(line: string) {
     let msg: Obj
@@ -370,8 +660,7 @@ export class ChatProtocol {
         }
         break
       case 'stream_event':
-        if (event.type === 'content_block_delta' && obj(event.delta).type === 'text_delta')
-          this.text(str(obj(event.delta).text), true)
+        this.claudeStream(event)
         break
       case 'assistant': {
         const message = obj(msg.message)
@@ -391,28 +680,45 @@ export class ChatProtocol {
           }
         }
         const blocks = list(message.content).map(obj)
-        this.text(
-          blocks
-            .filter((b) => b.type === 'text')
-            .map((b) => str(b.text))
-            .join('\n'),
-        )
-        for (const b of blocks)
-          if (b.type === 'tool_use') this.tool(str(b.id), str(b.name), toolInput(str(b.name), b.input))
+        const text = blocks
+          .filter((b) => b.type === 'text')
+          .map((b) => str(b.text))
+          .join('\n')
+        if (text) {
+          const key = this.claudeTextKey || String(++this.sequence)
+          this.assistantText(key, text, 'done')
+        } else if (this.claudeTextKey) {
+          this.assistantText(this.claudeTextKey, '', 'done')
+        }
+        this.claudeTextKey = ''
+        let thinkingIndex = 0
+        for (const b of blocks) {
+          if (b.type === 'thinking' || b.type === 'redacted_thinking') {
+            const value = str(b.thinking) || str(b.text)
+            const key = this.claudeThinkingKeys[thinkingIndex++] || String(++this.sequence)
+            this.thinking(key, value, 'done')
+          } else if (b.type === 'tool_use') {
+            const toolName = str(b.name)
+            this.tool(str(b.id), toolName, toolInput(toolName, b.input), { status: 'running' })
+          }
+        }
+        this.claudeThinkingKeys = []
         break
       }
       case 'user':
         for (const b of list(obj(msg.message).content).map(obj)) {
-          if (b.type === 'tool_result')
-            this.tool(
-              str(b.tool_use_id),
-              '',
-              '',
-              Array.isArray(b.content)
-                ? b.content.map((part: unknown) => str(obj(part).text)).join('\n')
-                : pretty(b.content),
-              !!b.is_error,
-            )
+          if (b.type === 'tool_result') {
+            const id = str(b.tool_use_id)
+            const failed = !!b.is_error
+            const output = Array.isArray(b.content)
+              ? b.content.map((part: unknown) => str(obj(part).text)).join('\n')
+              : pretty(b.content)
+            this.tool(id, '', '', {
+              output,
+              failed,
+              status: failed ? 'failed' : 'done',
+            })
+          }
         }
         break
       case 'control_request': {
@@ -487,7 +793,7 @@ export class ChatProtocol {
         if (turnUsage || reportedCost !== null) this.emitUsage()
         if (msg.is_error || msg.subtype !== 'success') this.finish(str(msg.result) || list(msg.errors).join('\n'))
         else {
-          if (!this.hadText) this.text(str(msg.result))
+          if (!this.hadText) this.finalText(str(msg.result))
           this.finish()
         }
         break
@@ -579,33 +885,25 @@ export class ChatProtocol {
         this.turn = str(turn.id)
         break
       case 'item/agentMessage/delta':
-        this.text(str(p.delta), true)
+        this.codexAssistantDelta(str(p.itemId), str(p.delta))
         break
-      case 'item/started':
-      case 'item/completed': {
-        const done = method === 'item/completed'
-        if (item.type === 'agentMessage') {
-          if (done) this.text(str(item.text))
-          break
-        }
-        const failed = item.status === 'failed' || item.status === 'declined'
-        const id = str(item.id)
-        if (item.type === 'commandExecution')
-          this.tool(id, 'commandExecution', str(item.command), str(item.aggregatedOutput), failed)
-        if (item.type === 'fileChange')
-          this.tool(
-            id,
-            'fileChange',
-            list(item.changes)
-              .map((c) => str(obj(c).path) + '\n' + str(obj(c).diff))
-              .join('\n'),
-            undefined,
-            failed,
-          )
-        if (item.type === 'mcpToolCall')
-          this.tool(id, str(item.tool), pretty(item.arguments), pretty(item.result ?? item.error), failed)
+      case 'item/reasoning/summaryTextDelta':
+        this.codexReasoningDelta(str(p.itemId), 'summary', str(p.delta))
+        break
+      case 'item/reasoning/textDelta':
+        this.codexReasoningDelta(str(p.itemId), 'raw', str(p.delta))
+        break
+      case 'item/reasoning/summaryPartAdded':
+        break
+      case 'item/commandExecution/outputDelta': {
+        const id = str(p.itemId)
+        this.tool(id, '', '', { output: str(p.delta), status: 'running', appendOutput: true })
         break
       }
+      case 'item/started':
+      case 'item/completed':
+        this.codexItem(item, method === 'item/completed')
+        break
       case 'turn/completed':
         if (this.turn && turn.id && this.turn !== turn.id) return
         if (turn.status === 'failed' || turn.error) this.finish(str(obj(turn.error).message))

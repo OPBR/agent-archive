@@ -22,6 +22,9 @@ import {
   geometry,
   sessionKey,
   chatAgent,
+  chatTools as agents,
+  chatSessionArgs,
+  chatResumeId,
   dock,
   moveTab,
   leaves,
@@ -44,21 +47,12 @@ import { TitleBar } from './TitleBar'
 const TerminalPanel = lazy(() => import('./TerminalPanel').then((m) => ({ default: m.TerminalPanel })))
 import './workspace.css'
 
-const agents = {
-  'claude-code': 'claude',
-  codex: 'codex',
-  gemini: 'gemini',
-  opencode: 'opencode',
-  kimi: 'kimi',
-  copilot: 'copilot',
-  'grok-build': 'grok',
-} as const
 const shells: Record<string, string> =
   currentPlatform() === 'win32'
     ? { powershell: 'PowerShell', 'git-bash': 'Git Bash', cmd: 'CMD', wsl: 'WSL', pwsh: 'PowerShell 7' }
     : { bash: 'Bash', zsh: 'Zsh', fish: 'Fish', sh: 'sh', pwsh: 'PowerShell' }
 type Place = 'single' | 'replace' | Axis
-type CreateRequest = { kind: 'agent'; agent: keyof typeof agents } | { kind: 'terminal'; shell: string }
+type CreateRequest = { kind: 'agent'; agent: keyof typeof agents; cli?: boolean } | { kind: 'terminal'; shell: string }
 type CreateSurface = 'menu' | 'launcher' | 'empty'
 export type ResumeTask = {
   agent: AgentId
@@ -236,6 +230,7 @@ export default function Workspace({
   const tabStrip = useRef<HTMLDivElement>(null)
   const themeLabel = t(theme === 'dark' ? 'themeLight' : 'themeDark')
   const preferences = useRef<HTMLDialogElement>(null)
+  const [agentCli, setAgentCli] = useState(false)
   const [menu, setMenu] = useState<'top' | 'side' | null>(null)
   const [choosing, setChoosing] = useState<{ request: CreateRequest | null; place: CreateSurface } | null>(null)
   const [chosenDir, setChosenDir] = useState('')
@@ -333,6 +328,7 @@ export default function Workspace({
     }
     setChoosing(null)
     setChosenDir('')
+    setAgentCli(false)
     setMenu(which)
   }
   useEffect(() => {
@@ -469,9 +465,9 @@ export default function Workspace({
     } else display(dynamic.key, 'replace')
     setProject('')
   }
-  function createAgent(kind: keyof typeof agents, cwd: string) {
+  function createAgent(kind: keyof typeof agents, cwd: string, cli = false) {
     saveChoice(LAST_AGENT_KEY, kind)
-    const chat = chatAgent(kind, false)
+    const chat = chatAgent(kind, cli)
     const task: Task = {
       key: String(++next.current),
       id: null,
@@ -507,7 +503,7 @@ export default function Workspace({
   }
   function performCreate(request: CreateRequest, cwd: string) {
     setProjects((all) => [cwd, ...all.filter((item) => item !== cwd)])
-    if (request.kind === 'agent') createAgent(request.agent, cwd)
+    if (request.kind === 'agent') createAgent(request.agent, cwd, request.cli)
     else createTerminal(request.shell, cwd)
   }
   function finishCreate() {
@@ -886,13 +882,23 @@ export default function Workspace({
           <em>{t('wsChangeDir')}</em>
         </button>
         <small className="ws-menu-label">{t('wsAgents')}</small>
+        {installedAgents.length > 0 && (
+          <div className="ws-mode">
+            <button type="button" aria-pressed={!agentCli} onClick={() => setAgentCli(false)}>
+              {t('chatMode')}
+            </button>
+            <button type="button" aria-pressed={agentCli} onClick={() => setAgentCli(true)}>
+              {t('chatCLI')}
+            </button>
+          </div>
+        )}
         {installedAgents.length ? (
           installedAgents.map((kind) => (
             <button
               key={kind}
               type="button"
               role="menuitem"
-              onClick={() => requestCreate({ kind: 'agent', agent: kind }, 'menu')}
+              onClick={() => requestCreate({ kind: 'agent', agent: kind, cli: agentCli }, 'menu')}
             >
               <AgentIcon agent={kind} size={15} />
               {AGENTS[kind].label}
@@ -1351,7 +1357,7 @@ export default function Workspace({
                       <ChatPane
                         agent={task.chat}
                         cwd={task.cwd}
-                        resume={task.args[1]}
+                        resume={chatResumeId(task.chat, task.args)}
                         history={task.history}
                         t={t}
                         active={selected && !!box}
@@ -1359,7 +1365,7 @@ export default function Workspace({
                           update(task.key, {
                             sessionKey: sessionKey({
                               tool: task.tool,
-                              args: [task.chat === 'codex' ? 'resume' : '--resume', id],
+                              args: chatSessionArgs(task.chat!, id),
                             }),
                           })
                         }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { ChatProtocol, type ChatAgent, type ChatEvent } from './chatProtocol'
+import { ChatProtocol, type ChatEvent } from './chatProtocol'
 
-function fixture(agent: ChatAgent, resume?: string) {
+function fixture(agent: 'claude-code' | 'codex', resume?: string) {
   const out: Record<string, unknown>[] = []
   const events: ChatEvent[] = []
   const chat = new ChatProtocol(
@@ -193,6 +193,85 @@ describe('Claude Code stream JSON', () => {
       model: { id: 'claude-opus-5-5' },
     })
   })
+  it('streams Claude thinking, text and tool calls before the final message', () => {
+    const { receive, events } = fixture('claude-code')
+    receive(init)
+    const entries = () => events.filter((event) => event.kind === 'entry').map((event) => event.entry)
+    receive({ type: 'stream_event', event: { type: 'message_start' } })
+    receive({
+      type: 'stream_event',
+      event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking' } },
+    })
+    receive({
+      type: 'stream_event',
+      event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Inspecting ' } },
+    })
+    receive({
+      type: 'stream_event',
+      event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'files' } },
+    })
+    receive({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } })
+    const thinking = entries().filter((entry) => entry.role === 'thinking')
+    expect(thinking.some((entry) => entry.text === 'Inspecting ' && entry.status === 'running')).toBe(true)
+    expect(thinking.some((entry) => entry.text === 'files' && entry.status === 'running')).toBe(true)
+    expect(thinking.at(-1)).toMatchObject({ status: 'done' })
+
+    receive({
+      type: 'stream_event',
+      event: { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id: 'tool-1', name: 'Bash' } },
+    })
+    receive({
+      type: 'stream_event',
+      event: {
+        type: 'content_block_delta',
+        index: 1,
+        delta: { type: 'input_json_delta', partial_json: '{"command":"echo hi"}' },
+      },
+    })
+    receive({ type: 'stream_event', event: { type: 'content_block_stop', index: 1 } })
+    const toolEvents = entries().filter((entry) => entry.role === 'tool')
+    expect(toolEvents[0]).toMatchObject({ tool: 'Bash', status: 'running', toolId: 'tool-1' })
+    expect(toolEvents.some((entry) => entry.text === 'echo hi' && entry.status === 'running')).toBe(true)
+
+    receive({
+      type: 'user',
+      message: { content: [{ type: 'tool_result', tool_use_id: 'tool-1', content: 'hi' }] },
+    })
+    expect(
+      entries()
+        .filter((entry) => entry.role === 'tool')
+        .at(-1),
+    ).toMatchObject({
+      output: 'hi',
+      status: 'done',
+      failed: false,
+    })
+  })
+  it('replaces streamed Claude text with the final message using the same key', () => {
+    const { receive, events } = fixture('claude-code')
+    receive(init)
+    const entries = () => events.filter((event) => event.kind === 'entry').map((event) => event.entry)
+    receive({
+      type: 'stream_event',
+      event: { type: 'content_block_start', index: 0, content_block: { type: 'text' } },
+    })
+    receive({
+      type: 'stream_event',
+      event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Hel' } },
+    })
+    receive({
+      type: 'stream_event',
+      event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'lo' } },
+    })
+    receive({
+      type: 'assistant',
+      message: { content: [{ type: 'text', text: 'Hello' }] },
+    })
+    const assistant = entries().filter((entry) => entry.role === 'assistant')
+    expect(assistant.length).toBe(3)
+    expect(new Set(assistant.map((entry) => entry.key)).size).toBe(1)
+    expect(assistant.at(-1)).toMatchObject({ text: 'Hello', status: 'done' })
+  })
   it('shows local command output and skips malformed protocol lines safely', () => {
     const { receive, entries } = fixture('claude-code')
     receive(init)
@@ -240,6 +319,129 @@ describe('Codex app server', () => {
     expect(out.at(-1)).toEqual({ id: 13, result: { permissions: {}, scope: 'turn' } })
     receive({ method: 'turn/completed', params: { turn: { status: 'failed', error: { message: 'offline' } } } })
     expect(events.at(-1)).toMatchObject({ kind: 'error', message: 'offline' })
+  })
+  it('streams Codex reasoning, agent text and command output with lifecycle status', () => {
+    const { receive, events } = fixture('codex')
+    receive({ id: 1, result: {} })
+    receive({ id: 2, result: { thread: { id: 'new' } } })
+    const entries = () => events.filter((event) => event.kind === 'entry').map((event) => event.entry)
+
+    receive({
+      method: 'item/started',
+      params: { threadId: 'new', turnId: 'turn', item: { id: 'r1', type: 'reasoning', status: 'inProgress' } },
+    })
+    receive({
+      method: 'item/reasoning/summaryTextDelta',
+      params: { threadId: 'new', turnId: 'turn', itemId: 'r1', delta: 'Checking ' },
+    })
+    receive({
+      method: 'item/reasoning/summaryTextDelta',
+      params: { threadId: 'new', turnId: 'turn', itemId: 'r1', delta: 'the tests' },
+    })
+    receive({
+      method: 'item/completed',
+      params: {
+        threadId: 'new',
+        turnId: 'turn',
+        item: {
+          id: 'r1',
+          type: 'reasoning',
+          status: 'completed',
+          summary: [{ type: 'summary_text', text: 'Checking the tests' }],
+        },
+      },
+    })
+    expect(
+      entries()
+        .filter((entry) => entry.role === 'thinking')
+        .some((entry) => entry.text === 'Checking the tests'),
+    ).toBe(true)
+
+    receive({
+      method: 'item/started',
+      params: {
+        threadId: 'new',
+        turnId: 'turn',
+        item: { id: 'c1', type: 'commandExecution', command: 'npm test', status: 'inProgress' },
+      },
+    })
+    receive({
+      method: 'item/commandExecution/outputDelta',
+      params: { threadId: 'new', turnId: 'turn', itemId: 'c1', delta: 'pass 1\n' },
+    })
+    receive({
+      method: 'item/commandExecution/outputDelta',
+      params: { threadId: 'new', turnId: 'turn', itemId: 'c1', delta: 'pass 2\n' },
+    })
+    const streamed = events.findLast((event) => event.kind === 'entry' && event.appendOutput)
+    expect(streamed?.kind === 'entry' && streamed).toMatchObject({
+      appendOutput: true,
+      entry: { output: 'pass 2\n', status: 'running' },
+    })
+    receive({
+      method: 'item/completed',
+      params: {
+        threadId: 'new',
+        turnId: 'turn',
+        item: {
+          id: 'c1',
+          type: 'commandExecution',
+          command: 'npm test',
+          status: 'completed',
+          aggregatedOutput: 'pass 1\npass 2\n',
+          exitCode: 0,
+        },
+      },
+    })
+    const command = entries()
+      .filter((entry) => entry.tool === 'commandExecution')
+      .at(-1)
+    expect(command).toMatchObject({ status: 'done', output: 'pass 1\npass 2\n', failed: false })
+
+    receive({
+      method: 'item/completed',
+      params: {
+        threadId: 'new',
+        turnId: 'turn',
+        item: {
+          id: 'c2',
+          type: 'commandExecution',
+          command: 'false',
+          status: 'failed',
+          aggregatedOutput: 'boom',
+          exitCode: 1,
+        },
+      },
+    })
+    expect(
+      entries()
+        .filter((entry) => entry.tool === 'commandExecution')
+        .at(-1),
+    ).toMatchObject({
+      status: 'failed',
+      failed: true,
+      output: 'boom',
+    })
+
+    receive({
+      method: 'item/agentMessage/delta',
+      params: { threadId: 'new', turnId: 'turn', itemId: 'm1', delta: 'Hi ' },
+    })
+    receive({
+      method: 'item/agentMessage/delta',
+      params: { threadId: 'new', turnId: 'turn', itemId: 'm1', delta: 'there' },
+    })
+    receive({
+      method: 'item/completed',
+      params: {
+        threadId: 'new',
+        turnId: 'turn',
+        item: { id: 'm1', type: 'agentMessage', text: 'Hi there', status: 'completed' },
+      },
+    })
+    const assistant = entries().filter((entry) => entry.role === 'assistant')
+    expect(new Set(assistant.map((entry) => entry.key)).size).toBe(1)
+    expect(assistant.at(-1)).toMatchObject({ text: 'Hi there', status: 'done' })
   })
   it('reports the resolved model and token usage from the app server', () => {
     const { receive, events } = fixture('codex')

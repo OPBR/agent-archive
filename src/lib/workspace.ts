@@ -3,8 +3,26 @@ import type { AgentId } from './types'
 export function sessionKey(spec: Pick<ResumeCommand, 'tool' | 'args'>) {
   return JSON.stringify([spec.tool, spec.args])
 }
+export const chatTools = {
+  'claude-code': 'claude',
+  codex: 'codex',
+  gemini: 'gemini',
+  opencode: 'opencode',
+  kimi: 'kimi',
+  copilot: 'copilot',
+  'grok-build': 'grok',
+} as const satisfies Partial<Record<AgentId, string>>
+export type ChatAgent = keyof typeof chatTools
+export function chatSessionArgs(agent: ChatAgent, id: string) {
+  if (agent === 'copilot') return ['--resume=' + id]
+  return [agent === 'codex' ? 'resume' : agent === 'opencode' || agent === 'kimi' ? '--session' : '--resume', id]
+}
+export function chatResumeId(agent: ChatAgent, args: string[]) {
+  if (agent === 'copilot') return args[0]?.replace(/^--resume=/, '') || undefined
+  return args[1] || undefined
+}
 export function chatAgent(agent: AgentId, cli: boolean) {
-  return !cli && (agent === 'claude-code' || agent === 'codex') ? agent : undefined
+  return !cli && Object.hasOwn(chatTools, agent) ? (agent as ChatAgent) : undefined
 }
 
 export type Axis = 'x' | 'y'
