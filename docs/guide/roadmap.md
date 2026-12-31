@@ -13,9 +13,9 @@ already shipped.
 
 ## Current status
 
-As of v0.7.2:
+As of v0.7.3:
 
-- The workspace combines Claude Code and Codex chat, split terminals, session history and Insights.
+- The workspace combines Claude Code, Codex and ACP chat agents (Gemini CLI, OpenCode, Kimi Code, GitHub Copilot CLI and Grok Build CLI), split terminals, session history and Insights.
 
 - Insights links local activity charts to sessions. Year in review exports
   shareable PNG cards. The sidebar also offers a reusable first-run guide.

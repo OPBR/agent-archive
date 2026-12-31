@@ -12,9 +12,9 @@ description: Agent Archive 目前的状态与下一步计划。
 
 ## 当前状态
 
-截至 v0.7.2：
+截至 v0.7.3：
 
-- 工作空间整合了 Claude Code 和 Codex 图形对话、分屏终端、历史会话和数据洞察。
+- 工作空间整合了 Claude Code、Codex 和 ACP 智能体（Gemini CLI、OpenCode、Kimi Code、GitHub Copilot CLI、Grok Build CLI）的图形对话、分屏终端、历史会话和数据洞察。
 
 - 数据洞察支持从活动图表回到历史会话，年度报告可生成分享卡片，侧栏提供可随时重看的使用指南。
 - 可选的会话备份可在源日志被清理后保留对话。支持恢复的原始会话可在内置终端继续。

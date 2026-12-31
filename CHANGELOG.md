@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-31
+
+### Added
+
+- Chat with Gemini CLI, OpenCode, Kimi Code, GitHub Copilot CLI and Grok Build CLI through ACP v1, with an explicit CLI terminal mode when the installed CLI lacks chat support.
+- A collapsible chat work log groups thinking and tool calls with elapsed time, inputs, outputs and diffs. Failed tools expand automatically and command output streams live.
+- Chat panes show real model names, token usage, context usage and estimated cost, and include a branch picker for local and remote branches with manual remote refresh.
+- The chat composer completes `@` project file mentions and slash commands, and replies provide copy buttons for code blocks.
+
+### Changed
+
+- Workspace tabs, pane creation and the in-app context menu are unified; the new-task menu offers Chat and CLI terminal modes for ACP agents.
+- History moves **Resume in workspace** into the toolbar, shows **Read-only** beside the source path and moves **Compare in split** into the options menu. Clean scan summaries dismiss automatically while summaries with skipped source files remain until closed.
+
+### Fixed
+
+- Git branch switching and remote refresh refuse protected agent data directories and repository-local helper programs, and give remote branches with duplicate names distinct local names.
+- ACP permission prompts fall back to recorded tool details when a request omits them, non-error stop reasons keep the session open, and resumed sessions retain available slash commands.
+- The scan summary close button aligns with its row.
+
 ## [0.7.2] - 2026-12-30
 
 ### Added
@@ -511,7 +531,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - VitePress documentation site with an English guide and a Simplified Chinese
   entry point.
 
-[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/OPBR/agent-archive/compare/v0.7.3...HEAD
+[0.7.3]: https://github.com/OPBR/agent-archive/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/OPBR/agent-archive/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/OPBR/agent-archive/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/OPBR/agent-archive/compare/v0.6.0...v0.7.0
