@@ -1,4 +1,6 @@
+import { PreviewContext, usePreviewState } from './lib/preview'
 import {
+  useContext,
   Suspense,
   lazy,
   memo,
@@ -462,21 +464,26 @@ function ExportProgressNotice({ store, t }: { store: ExportProgressStore; t: TFu
 }
 
 export default function App() {
-  const [lang, setLang] = useState<Lang>(detectLang)
+  const preview = useContext(PreviewContext)
+  const [lang, setLang] = useState<Lang>(() => preview?.language ?? detectLang())
   /** Cached session summaries: the sidebar renders from these, never from full messages. */
-  const [summaries, setSummaries] = useState<SessionSummary[]>([])
+  const [summaries, setSummaries] = useState<SessionSummary[]>(
+    () => preview?.sessions.map((s) => sessionToSummary(s, { sourceStamp: s.updatedAt })) ?? [],
+  )
   /** Full conversations loaded on demand, most recent last (LRU). */
-  const [loadedSessions, setLoadedSessions] = useState<Map<string, AgentSession>>(() => new Map())
+  const [loadedSessions, setLoadedSessions] = useState<Map<string, AgentSession>>(
+    () => new Map(preview?.sessions.map((s) => [s.id, s])),
+  )
   const [loadingId, setLoadingId] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   // Agents whose log files exist on this machine. `null` means "not scanned
   // yet", which is different from "scanned and found nothing" (empty set).
   const [detectedAgents, setDetectedAgents] = useState<Set<AgentId> | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [query, setQuery] = useState('')
+  const [selectedId, setSelectedId] = usePreviewState<string | null>('selection', preview?.sessions[0]?.id ?? null)
+  const [query, setQuery] = usePreviewState('query', '')
   const [remoteHits, setRemoteHits] = useState<MessageHit[]>([])
   const [searching, setSearching] = useState(false)
-  const [agentFilter, setAgentFilter] = useState<AgentId | 'all'>('all')
+  const [agentFilter, setAgentFilter] = usePreviewState<AgentId | 'all'>('agent', 'all')
   const [theme, setTheme] = useState<'light' | 'dark'>(initialTheme)
   const [narrowExpanded, setNarrowExpanded] = useState(false)
   const width = useSyncExternalStore(subscribeWindowWidth, () => window.innerWidth)
@@ -487,10 +494,10 @@ export default function App() {
   const [activePage, setActivePage] = useState<'history' | 'insights' | null>('history')
   const page = activePage ?? 'workspace'
   const [localTools, setLocalTools] = useState<LocalTools | null>(() =>
-    isDesktop() ? null : { agents: [], shells: [], home: null },
+    isDesktop() ? null : (preview?.tools ?? { agents: [], shells: [], home: null }),
   )
   const [listHidden, setListHidden] = useState(false)
-  const [archiveProject, setArchiveProject] = useState('')
+  const [archiveProject, setArchiveProject] = usePreviewState('project', '')
   const [scope, setScope] = useState<{ matches: Map<string, number>; range: string } | null>(null)
   const [insightTarget, setInsightTarget] = useState<{ id: string; time: number } | null>(null)
   const [snapshotsOpen, setSnapshotsOpen] = useState(false)
@@ -951,7 +958,7 @@ export default function App() {
   // typing never blocks the UI or shows results for an older query.
   useEffect(() => {
     const q = query.trim()
-    if (!q || !isDesktop()) return
+    if (!q || (!preview && !isDesktop())) return
     let cancelled = false
     const timer = window.setTimeout(() => {
       setSearching(true)
@@ -972,7 +979,7 @@ export default function App() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [query])
+  }, [query, preview])
 
   const results = useMemo<ResultView[]>(
     () =>
@@ -1236,7 +1243,7 @@ export default function App() {
         setScanStatus({ kind: 'error', error: e instanceof Error ? e.message : String(e) })
       }
     },
-    [getPool, refreshSnapshotState, t],
+    [getPool, refreshSnapshotState, t, setSelectedId],
   )
 
   const continueSelectedInApp = useCallback(async () => {
@@ -1595,13 +1602,16 @@ export default function App() {
     }
   }, [beginExport, endExport, exportSession, orderedSessions, pickExportDir, progressStore, t])
 
-  const selectSession = useCallback((id: string) => {
-    setInsightTarget(null)
-    setSelectedId(id)
-    jumpToRef.current = null
-    setJumpTo(null)
-    setLoadError(null)
-  }, [])
+  const selectSession = useCallback(
+    (id: string) => {
+      setInsightTarget(null)
+      setSelectedId(id)
+      jumpToRef.current = null
+      setJumpTo(null)
+      setLoadError(null)
+    },
+    [setSelectedId],
+  )
 
   // One silent manifest check per launch; failures stay invisible and manual
   // checks are never blocked by it.
@@ -1727,7 +1737,7 @@ export default function App() {
       if (attempt < 6) requestAnimationFrame(() => focus(attempt + 1))
     }
     focus()
-  }, [go])
+  }, [go, setSelectedId])
   useEffect(() => {
     const dismiss = (e: PointerEvent) => {
       const menu = document.querySelector<HTMLDetailsElement>('.archive-more[open]')
@@ -1753,7 +1763,7 @@ export default function App() {
       if (target.closest?.('.terminal-panel, .terminal-body')) return
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
         const destination = ({ '1': 'workspace', '2': 'history', '3': 'insights' } as const)[e.key as '1' | '2' | '3']
-        if (destination && (destination !== 'insights' || isDesktop())) {
+        if (destination && (destination !== 'insights' || preview || isDesktop())) {
           e.preventDefault()
           go(destination)
           return
@@ -1790,6 +1800,8 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [
+    preview,
+    setQuery,
     filtered,
     selectedId,
     selectedSummary,
@@ -2009,6 +2021,7 @@ export default function App() {
 
   function toggleLanguage() {
     const next = lang === 'zh' ? 'en' : 'zh'
+    if (preview) return preview.changeLanguage(next)
     persistLang(next)
     setLang(next)
   }
@@ -2096,7 +2109,7 @@ export default function App() {
     </div>
   )
   const showTitleBar = isWindowsDesktop()
-  const narrow = width < (page === 'history' ? 1160 : 920)
+  const narrow = width < (preview ? 990 : page === 'history' ? 1160 : 920)
   const folded = narrow ? !narrowExpanded : sidebarCollapsed
   const sidebarToggleLabel = t(listHidden ? 'wsShowList' : 'wsHideList')
   function openArchive(path = '', id?: string) {
@@ -2109,6 +2122,19 @@ export default function App() {
     if (match) selectSession(match)
     go('history')
   }
+  useEffect(
+    () =>
+      preview?.onAgent((agent) => {
+        setScope(null)
+        setQuery('')
+        setArchiveProject('')
+        setAgentFilter(agent)
+        setListHidden(false)
+        setSelectedId(window.innerWidth <= 760 ? null : (preview.sessions.find((s) => s.agent === agent)?.id ?? null))
+        go('history')
+      }),
+    [preview, go, setQuery, setArchiveProject, setAgentFilter, setSelectedId],
+  )
   const selectedCliReady = selectedSummary ? (localTools?.agents.includes(selectedSummary.agent) ?? false) : false
   function openSelectedInWorkspace() {
     if (!selectedSummary || !selectedResume) return
@@ -2279,7 +2305,7 @@ export default function App() {
             <button
               className="btn"
               onClick={() => selectedSummary && void exportOne(selectedSummary)}
-              disabled={!selectedSummary || exportBusy}
+              disabled={!!preview || !selectedSummary || exportBusy}
             >
               {t('exportOne')}
             </button>
@@ -2338,7 +2364,7 @@ export default function App() {
                 <button
                   className="btn"
                   onClick={() => void exportAll()}
-                  disabled={orderedSessions.length === 0 || exportBusy}
+                  disabled={!!preview || orderedSessions.length === 0 || exportBusy}
                 >
                   {t('exportAll')}
                 </button>
@@ -2412,6 +2438,7 @@ export default function App() {
                       title={
                         selectedCliReady ? undefined : t('wsCliMissing', { name: AGENTS[selectedSummary!.agent].label })
                       }
+                      hidden={!!preview}
                       onClick={() => void resumeSelected()}
                     >
                       {t('resumeTerminal')}
@@ -2426,7 +2453,7 @@ export default function App() {
           </div>
         </div>
 
-        {!isDesktop() && <div className="notice">{t('webDemo')}</div>}
+        {!preview && !isDesktop() && <div className="notice">{t('webDemo')}</div>}
         {isDesktop() && detectedAgents !== null && detectedAgents.size === 0 && summaries.length === 0 && (
           <div className="notice real">{t('noRealFound')}</div>
         )}
@@ -2609,7 +2636,9 @@ export default function App() {
         theme={theme}
         folders={folders}
         sessions={workspaceSessions}
-        onChatFinish={() => void scanReal(false)}
+        onChatFinish={() => {
+          if (!preview) void scanReal(false)
+        }}
         handle={workspace}
         exitRef={workspaceExit}
         framed={showTitleBar}

@@ -206,5 +206,4 @@ parsed conversations are loaded on demand and are never persisted.
 
 Significant decisions are recorded as ADRs under `docs/DECISIONS/`. Start
 from `0000-template.md`. Decisions worth an ADR include changing the parser
-location, adding any network capability, changing the license, or introducing
-a paid surface.
+location, adding any network capability, or changing the license.

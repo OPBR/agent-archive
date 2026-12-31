@@ -139,7 +139,12 @@ const fullParts = []
 for (const relative of mainDocs) {
   const file = path.join(root, 'docs', relative)
   if (!existsSync(file)) continue
-  fullParts.push(`\n\n<!-- ${relative} -->\n\n${stripFrontmatter(readFileSync(file, 'utf8'))}`)
+  const source = readFileSync(file, 'utf8')
+  // The home pages render a Vue component instead of Markdown prose.
+  const content = relative.endsWith('index.md')
+    ? (source.match(/^description: (.+)$/m)?.[1] ?? '')
+    : stripFrontmatter(source)
+  fullParts.push(`\n\n<!-- ${relative} -->\n\n${content}`)
 }
 const skillFile = path.join(root, 'skills', 'agent-archive', 'SKILL.md')
 if (existsSync(skillFile)) {

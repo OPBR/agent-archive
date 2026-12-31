@@ -25,7 +25,6 @@ const softwareJsonLd = JSON.stringify({
   downloadUrl: `${siteUrl}/download`,
   codeRepository: githubUrl,
   license: 'https://github.com/OPBR/agent-archive/blob/main/LICENSE',
-  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   sameAs: [githubUrl],
 })
 
@@ -51,7 +50,6 @@ const guideSidebar = [
     items: [
       { text: 'Architecture', link: '/ARCHITECTURE' },
       { text: 'Data formats', link: '/DATA_FORMATS' },
-      { text: 'Business and sustainability', link: '/BUSINESS' },
       { text: 'Verification', link: '/VERIFICATION' },
       { text: 'Contributing', link: '/contributing' },
       { text: 'Release notes', link: '/releases/v0.7.3' },
@@ -141,6 +139,11 @@ export default defineConfig({
         ],
         sidebar: zhSidebar,
         outline: { label: '本页目录' },
+        sidebarMenuLabel: '目录',
+        returnToTopLabel: '返回顶部',
+        darkModeSwitchLabel: '外观',
+        lightModeSwitchTitle: '切换至浅色模式',
+        darkModeSwitchTitle: '切换至深色模式',
         docFooter: { prev: '上一篇', next: '下一篇' },
         lastUpdated: { text: '最后更新' },
         editLink: {

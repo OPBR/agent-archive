@@ -1,25 +1,145 @@
 :root {
-  --vp-c-brand-1: #44474e;
-  --vp-c-brand-2: #414348;
-  --vp-c-brand-3: #505258;
-  --vp-c-brand-soft: rgba(80, 82, 88, 0.12);
+  --vp-c-bg: #fcfcfd;
+  --vp-c-bg-alt: #f2f5f7;
+  --vp-c-bg-elv: white;
+  --vp-c-brand-1: #00677a;
+  --vp-c-brand-2: #00768a;
+  --vp-c-brand-3: #00677a;
+  --vp-c-brand-soft: #0891b212;
+  --vp-c-text-1: #14181b;
+  --vp-c-text-2: #515a62;
+  --vp-c-divider: #dce1e5;
+  --vp-sidebar-bg-color: var(--vp-c-bg);
+  --vp-nav-bg-color: color-mix(in srgb, var(--vp-c-bg) 88%, transparent);
+  --vp-local-search-result-selected-border: var(--vp-c-brand-1);
 }
-
 .dark {
-  --vp-c-brand-1: #d2d4db;
-  --vp-c-brand-2: #63666e;
-  --vp-c-brand-3: #565961;
-  --vp-c-brand-soft: rgba(195, 197, 204, 0.14);
+  --vp-c-bg: #080808;
+  --vp-c-bg-alt: #101112;
+  --vp-c-bg-elv: #171717;
+  --vp-c-brand-1: #22d3ee;
+  --vp-c-brand-2: #67e8f9;
+  --vp-c-brand-3: #087686;
+  --vp-c-brand-soft: #22d3ee15;
+  --vp-c-text-1: #fafafa;
+  --vp-c-text-2: #b4b9bd;
+  --vp-c-divider: #2b2d30;
+  --vp-code-block-bg: #111315;
 }
-
-.VPHomeHero .name {
-  color: var(--vp-c-text-1);
-  -webkit-text-fill-color: currentColor;
+body :focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
 }
-
-.vp-doc img {
+.VPNavBar .content-body {
+  backdrop-filter: blur(18px);
+}
+.VPNavBarTitle .title {
+  letter-spacing: -0.035em;
+  font-weight: 700;
+}
+.VPSidebarItem.level-0 {
+  padding-bottom: 14px;
+}
+.VPSidebarItem .is-active > .item,
+.VPSidebarItem .item.is-active,
+.VPSidebarItem .item:has(.active) {
+  background: var(--vp-c-brand-soft);
+}
+.VPSidebarItem .item {
+  padding-inline: 8px;
+  border-radius: 6px;
+}
+.VPDocAsideOutline .outline-link.active {
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+}
+.vp-doc h1 {
+  font-size: clamp(30px, 4vw, 42px);
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+}
+.vp-doc h2 {
+  letter-spacing: -0.025em;
+  padding-top: 32px;
+}
+.vp-doc p,
+.vp-doc li {
+  line-height: 1.86;
+}
+.vp-doc img,
+.vp-doc div[class*='language-'],
+.vp-doc .custom-block {
   border: 1px solid var(--vp-c-divider);
+  border-radius: 13px;
+}
+.vp-doc .custom-block {
+  border-left: 3px solid var(--vp-c-brand-1);
+}
+.vp-doc table {
   border-radius: 10px;
+  max-width: 100%;
+}
+.vp-doc th {
+  background: var(--vp-c-bg-alt);
+}
+.vp-doc tr:hover {
+  background: var(--vp-c-brand-soft);
+}
+.downloads .vp-doc > div > p:nth-of-type(2) {
+  border-radius: 12px;
+  background: var(--vp-c-brand-soft);
+  padding: 16px 20px;
+}
+.downloads .vp-doc table,
+.downloads .vp-doc tbody {
+  display: block;
+}
+.downloads .vp-doc thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.downloads .vp-doc tr {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  border: 1px solid var(--vp-c-divider);
+  padding: 16px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+}
+.downloads .vp-doc td {
+  padding: 0;
+  border: 0;
+}
+.downloads .vp-doc td:first-child {
+  font-weight: 650;
+  min-width: 145px;
+}
+.downloads .vp-doc td:nth-child(2) a {
+  display: inline-block;
+  background: var(--vp-c-brand-soft);
+  border-radius: 6px;
+  padding: 5px 8px;
+  text-decoration: none;
+}
+.downloads .vp-doc td:last-child {
+  margin-left: auto;
+  font-size: 13px;
+}
+@media (max-width: 600px) {
+  .downloads .vp-doc td:first-child {
+    width: 100%;
+  }
+  .downloads .vp-doc td:last-child {
+    margin-left: 0;
+  }
+  .vp-doc div[class*='language-'] {
+    margin-inline: 0;
+  }
 }
 
 /* The custom switcher replaces VitePress's path-based translations menu. */
@@ -83,5 +203,19 @@ a.lang-switch__item:focus-visible {
 @media (max-width: 767px) {
   .lang-switch--nav {
     display: none;
+  }
+}
+@media (min-width: 768px) and (max-width: 1100px) {
+  .VPNavBar .DocSearch-Button-Keys,
+  .VPNavBar .DocSearch-Button-Placeholder {
+    display: none;
+  }
+  .VPNavBar .VPNavBarSearch .DocSearch-Button {
+    min-width: 36px;
+    width: 36px;
+    padding: 0 8px;
+  }
+  .VPNavBar .VPNavBarMenuLink {
+    padding: 0 7px;
   }
 }

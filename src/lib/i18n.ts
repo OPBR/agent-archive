@@ -7,6 +7,7 @@
 export type Lang = 'en' | 'zh'
 
 const EN = {
+  simulationNotice: 'Local simulation. Try “fix the bug” or “add tests”. No request is sent.',
   guideTitle: 'User guide',
   guideWelcome: 'Welcome',
   guideFind: 'Find a session',
@@ -613,6 +614,7 @@ const EN = {
 export type DictKey = keyof typeof EN
 
 const ZH: Record<DictKey, string> = {
+  simulationNotice: '本地模拟。试试「修复问题」或「补充测试」，内容不会发送到外部。',
   guideTitle: '使用指南',
   guideWelcome: '开始使用',
   guideFind: '查找会话',

@@ -11,6 +11,8 @@ Every session from every supported agent appears in one
 list, grouped by project working directory and sorted by recency. Each session
 carries an agent badge, so a mixed history stays readable.
 
+![Session history with a project list, agent filters and a conversation](../assets/screenshot.png)
+
 Sessions that do not expose a working directory are grouped under a neutral
 "unknown project" heading rather than being dropped.
 
@@ -27,8 +29,15 @@ Search runs across:
 - tool names and tool inputs,
 - and the session title.
 
-Results highlight matching terms and jump directly to the message. The same
-ranking code powers the CLI and the desktop app.
+Select a highlighted result to jump to the matching message.
+
+![Checkout search results across Claude Code, Codex and Gemini CLI](../assets/search.png)
+
+::: details Watch the demo · From Insights to split view
+The demo uses sample data and unsent drafts.
+
+![Open a session from Insights, search for checkout and open Claude Code and Codex side by side](../assets/demo.gif)
+:::
 
 On the desktop, a message-level FTS5 index lives in a local, disposable SQLite
 cache. Startup renders cached summaries immediately and re-parses only sources

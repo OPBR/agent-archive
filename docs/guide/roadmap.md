@@ -69,16 +69,12 @@ As of v0.7.3:
 
 - Token and cost analytics per project and per agent.
 - Team sharing through export bundles, without a cloud account.
-- Optional paid or open-core services in a separate repository, without
-  weakening the local-first core. See
-  [Business and sustainability](/BUSINESS).
 
 ## Not planned for the core
 
 - A required account or cloud sync.
 - Uploading sessions by default.
 - Telemetry or analytics SDKs.
-- Putting existing local features behind a paywall.
 
 Ideas and use cases are welcome in
 [Issues](https://github.com/OPBR/agent-archive/issues).

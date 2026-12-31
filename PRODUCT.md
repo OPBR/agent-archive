@@ -58,9 +58,6 @@ v0.2+) for a daily tool that makes their past work findable in under a second.
 - **Parsing in TypeScript, not Rust.** The Rust backend is thin — file
   discovery, allow-listed reads, SQLite FTS — and the TS parsers are the
   single source of truth. A format change is fixed in one place.
-- **Pricing:** v0.1 is free and open source (MIT). Any commercial surface
-  would live outside this repository and must preserve the local-first core;
-  see `docs/BUSINESS.md`.
 - **Sample data by default, real scan opt-in.** A new user should see a
   beautiful app in 5 seconds, not an empty state or a scary permission
   prompt.
