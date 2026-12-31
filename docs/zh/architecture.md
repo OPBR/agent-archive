@@ -182,5 +182,4 @@ WAL、`synchronous=NORMAL`、`busy_timeout=5000` 和
 ## 架构决策
 
 重要决策以 ADR 形式记录在 `docs/DECISIONS/` 下。从 `0000-template.md` 开始。
-值得写 ADR 的决策包括：更改解析器位置、增加任何网络能力、更改许可证，或
-引入付费功能。
+值得写 ADR 的决策包括：更改解析器位置、增加任何网络能力或更改许可证。

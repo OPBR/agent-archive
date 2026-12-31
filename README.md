@@ -200,8 +200,6 @@ Hooks (lefthook + commitlint) are installed by `pnpm install`.
 - [Architecture](https://archive.opbr.xyz/ARCHITECTURE) — how the pieces fit
 - [Data formats](https://archive.opbr.xyz/DATA_FORMATS) — log shapes and safe
   fixtures
-- [Business and sustainability](https://archive.opbr.xyz/BUSINESS) — licensing
-  and the open-core boundary
 - [CONTRIBUTING.md](CONTRIBUTING.md) — workflow, code style, parser rules,
   privacy red lines, and what must never be committed
 - [AGENTS.md](AGENTS.md) — notes for AI coding assistants working on the repo

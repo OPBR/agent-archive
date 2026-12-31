@@ -25,7 +25,6 @@ const softwareJsonLd = JSON.stringify({
   downloadUrl: `${siteUrl}/download`,
   codeRepository: githubUrl,
   license: 'https://github.com/OPBR/agent-archive/blob/main/LICENSE',
-  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   sameAs: [githubUrl],
 })
 
@@ -51,7 +50,6 @@ const guideSidebar = [
     items: [
       { text: 'Architecture', link: '/ARCHITECTURE' },
       { text: 'Data formats', link: '/DATA_FORMATS' },
-      { text: 'Business and sustainability', link: '/BUSINESS' },
       { text: 'Verification', link: '/VERIFICATION' },
       { text: 'Contributing', link: '/contributing' },
       { text: 'Release notes', link: '/releases/v0.7.3' },

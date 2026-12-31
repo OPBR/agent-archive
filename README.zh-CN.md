@@ -190,7 +190,6 @@ Git 钩子（lefthook + commitlint）会随 `pnpm install` 自动安装。
 - [面向模型的文档](https://archive.opbr.xyz/llms.txt) — AI 智能体入口（`llms.txt`、`llms-full.txt`）
 - [架构](https://archive.opbr.xyz/zh/architecture) — 组件与数据流
 - [数据格式](https://archive.opbr.xyz/DATA_FORMATS) — 日志结构与安全夹具
-- [许可证与可持续策略](https://archive.opbr.xyz/BUSINESS) — MIT 与 open-core 边界
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 开发流程、代码规范、解析器规则、隐私红线、可提交内容
 - [AGENTS.md](AGENTS.md) — 供 AI 编程助手参考的仓库说明
 - [SECURITY.md](SECURITY.md) — 漏洞报告方式
