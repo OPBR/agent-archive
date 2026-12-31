@@ -94,7 +94,11 @@ action. Nothing is uploaded by Agent Archive.
   "repair" a log file.
 - **No telemetry.** Nothing is counted, sampled or reported. There are no
   accounts or API keys.
-- **No telemetry; updates are the only network path.** v0.1.0 makes no network
+- **Manual Git refresh.** In desktop chat, clicking **Refresh remote branches**
+  runs Git fetch for the configured remotes. Git uses your credentials and
+  exchanges repository metadata with those hosts. No chat data is supplied.
+  Opening the menu only reads local records.
+- **Updates.** v0.1.0 makes no network
   requests. Starting with v0.1.1, the app contacts an update host when you
   choose **Check for updates**; v0.1.1 reads its manifest from GitHub, and
   later builds use the Cloudflare mirror first and GitHub as fallback. Starting

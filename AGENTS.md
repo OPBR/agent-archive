@@ -11,19 +11,24 @@ is local-first, read-only toward source logs, and MIT licensed.
 
 ## Non-negotiable invariants
 
-1. **No telemetry or uploads; updates are the only network path.** The app
+1. **No telemetry or uploads; updates and explicit remote-branch refresh are
+   the only network paths.** The app
    and CLI never upload session data, logs, prompts, accounts or API keys, and
-   never call a model. The desktop updater is the one exception to "no
-   network": it requests `latest.json` once at launch (silently) and again
-   only on an explicit check or install, as recorded in ADR 0004, and it never
-   sends session data or a persistent ID. Do not add analytics, other
+   never call a model. The desktop updater requests `latest.json` once at
+   launch (silently) and again only on an explicit check or install, as
+   recorded in ADR 0004, and it never
+   sends session data or a persistent ID. Desktop chat runs `git fetch` for
+   configured remotes only after an explicit click on **Refresh remote
+   branches**, as recorded in ADR 0007; it never fetches on open, focus,
+   search or branch switch. Do not add analytics, other
    background requests, periodic polling, or cloud dependencies without an
    explicit product decision recorded as an ADR. The browser demo and the CLI
    make zero network requests. Maintainer-only scripts (`mirror-release`,
    download statistics) may use the network from a shell or manual CI; they
    are not shipped in the app or CLI and must never be imported by `src/`.
 2. **Read-only source logs.** Never write to, move, or delete files under
-   `~/.claude`, `~/.codex`, `~/.cursor`, or `~/.gemini`.
+   `~/.claude`, `~/.codex`, `~/.cursor`, `~/.gemini`, `~/.grok`, or the other
+   agent data directories the app reads.
 3. **TypeScript parsers are the single source of truth.** Rust owns file
    access and SQLite only. A format fix belongs in `src/lib/parsers/`.
 4. **Parsers never crash.** Malformed lines are skipped and counted; a bad

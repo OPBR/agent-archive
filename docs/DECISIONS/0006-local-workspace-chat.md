@@ -8,6 +8,14 @@ The desktop client starts the CLI only after the user sends a message.
 Opening a pane, reading history and switching layouts do not send prompts.
 The browser demo and archive CLI have no chat transport.
 
+Gemini CLI, OpenCode, Kimi Code, GitHub Copilot CLI and Grok Build CLI
+use [ACP v1](https://agentclientprotocol.com/protocol/v1/overview) over
+local stdio. The client exposes no file or terminal RPCs. It accepts only
+single-use permission choices. It checks image and session loading support
+before sending, ignores transcript replay, and never silently replaces a
+requested session with a new one. The new task menu and history picker
+also offer terminal mode for incompatible CLI versions.
+
 ## Data boundary
 
 The app has no provider client, account token storage or additional HTTP

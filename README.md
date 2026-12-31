@@ -24,7 +24,7 @@ A checkout retry charged a customer twice. You remember discussing the fix, but 
 2. **Resume the work.** Choose **New task → Resume session** and pick a supported conversation from the current project. Already open? Its existing tab comes into focus.
 3. **Test the fix.** Open a regular terminal from **New task** and drag its tab to a pane edge. Visit history or Insights and come back to the same drafts and layout.
 
-For search alone, just install the desktop app. For graphical chat, install and sign in to Claude Code or Codex locally. Paste images into a draft to insert numbered markers next to the instructions they belong to.
+For search alone, just install the desktop app. For graphical chat, install and sign in to Claude Code, Codex, or an ACP-compatible version of Gemini CLI, OpenCode, Kimi Code, GitHub Copilot CLI or Grok Build CLI. Type `@` to mention a project file. Image input and resuming sessions depend on the CLI. Choose terminal mode if your version lacks the required support.
 
 ## Remember the day but not the words?
 
@@ -102,7 +102,8 @@ download the new package manually. See the
 
 - **History** needs no account. Agent Archive reads source logs without modifying them and indexes them locally. Optional unencrypted copies are off by default under **Settings → Session backups**. Review Markdown exports before sharing.
 - **Sending a message** passes the prompt and attachments to the selected CLI. It may contact its provider, use quota and change project files under its own permissions. Resuming passes a session identifier. Tasks can keep running when you hide the window in the tray.
-- **Updates** are the app's only direct network requests. No telemetry, session data or persistent identifiers are sent. The browser demo and Agent Archive CLI make no network requests.
+- **Refresh remote branches** in desktop chat runs Git fetch against configured remotes only when clicked. It updates remote-tracking refs without changing your working files.
+- **Updates** and **Refresh remote branches** are the app's only direct network requests. No telemetry, session data or persistent identifiers are sent. The browser demo and Agent Archive CLI make no network requests.
 
 ## Supported agents
 
