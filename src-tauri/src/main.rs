@@ -30,6 +30,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod chat;
+mod workspace_git;
 
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, NativePtySystem, PtySize, PtySystem};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
@@ -351,7 +352,9 @@ fn is_allowed_log_in(home: &Path, path: &Path) -> bool {
         return false;
     };
     let dir = first.as_os_str().to_string_lossy().to_ascii_lowercase();
-    if !is_allowed_agent_dir(&dir) {
+    // Grok has its own narrower allow-list above; do not fall through to the
+    // generic .jsonl rule for its directory.
+    if dir == ".grok" || !is_allowed_agent_dir(&dir) {
         return false;
     }
     let file = path
@@ -377,7 +380,7 @@ fn is_allowed_log_in(home: &Path, path: &Path) -> bool {
 fn is_allowed_agent_dir(dir: &str) -> bool {
     matches!(
         dir,
-        ".claude" | ".codex" | ".cursor" | ".gemini" | ".dsh" | ".copilot"
+        ".claude" | ".codex" | ".cursor" | ".gemini" | ".grok" | ".dsh" | ".copilot"
     ) || [".workbuddy", ".openclaw", ".codebuddy", ".kimi"]
         .iter()
         .any(|prefix| {
@@ -3734,7 +3737,10 @@ fn main() {
             write_export,
             open_in_terminal,
             chat::chat_start,
-            chat::chat_branch,
+            workspace_git::chat_branch,
+            workspace_git::chat_branches,
+            workspace_git::chat_fetch_branches,
+            workspace_git::chat_switch_branch,
             chat::chat_write,
             chat::chat_stop,
             terminal_start,
@@ -3839,6 +3845,7 @@ mod tests {
             ".codebuddy/projects/p/session.jsonl",
             ".kimi-code/sessions/w/s/agents/main/wire.jsonl",
             ".copilot/session-store.db",
+            ".grok/sessions/a/updates.jsonl",
         ] {
             assert!(
                 is_allowed_log_in(&home, &home.join(relative)),
@@ -3872,6 +3879,8 @@ mod tests {
             ".gemini/tmp/demo/other.json",
             ".copilot/other.db",
             ".claude/notes.txt",
+            ".grok/other.jsonl",
+            ".grok/sessions/a/other.jsonl",
         ] {
             assert!(
                 !is_allowed_log_in(&home, &home.join(relative)),

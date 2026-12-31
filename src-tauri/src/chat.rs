@@ -23,59 +23,6 @@ struct Process {
 #[derive(Default)]
 pub struct Chats(Mutex<HashMap<String, Process>>);
 
-// Read only the current ref. Do not spawn Git, run hooks or load project configuration.
-fn branch_name(cwd: &Path) -> Option<String> {
-    fn local_path(path: &Path) -> bool {
-        #[cfg(windows)]
-        {
-            use std::path::{Component, Prefix};
-            matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
-                && path.is_absolute()
-        }
-        #[cfg(not(windows))]
-        path.is_absolute()
-    }
-    fn read_small(path: &Path) -> Option<String> {
-        if !path.symlink_metadata().ok()?.is_file() {
-            return None;
-        }
-        let mut text = String::new();
-        std::fs::File::open(path)
-            .ok()?
-            .take(4097)
-            .read_to_string(&mut text)
-            .ok()?;
-        (text.len() <= 4096).then_some(text)
-    }
-    if !local_path(cwd) || !cwd.is_dir() {
-        return None;
-    }
-    let root = cwd
-        .ancestors()
-        .map(|dir| dir.join(".git"))
-        .find(|p| p.exists())?;
-    let git = if root.symlink_metadata().ok()?.is_file() {
-        let link = read_small(&root)?;
-        root.parent()?.join(link.trim().strip_prefix("gitdir: ")?)
-    } else {
-        root
-    };
-    if !local_path(&git) || !git.symlink_metadata().ok()?.is_dir() {
-        return None;
-    }
-    let head = read_small(&git.join("HEAD"))?;
-    let name = head.trim().strip_prefix("ref: refs/heads/")?;
-    (!name.is_empty() && !name.contains(char::is_control)).then(|| name.to_owned())
-}
-
-#[tauri::command]
-pub async fn chat_branch(cwd: String) -> Option<String> {
-    tauri::async_runtime::spawn_blocking(move || branch_name(Path::new(&cwd)))
-        .await
-        .ok()
-        .flatten()
-}
-
 #[derive(Default, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClaudeOptions {
@@ -115,17 +62,9 @@ impl ClaudeOptions {
     }
 }
 
-fn build(
-    tool: &str,
-    cwd: &Path,
-    resume: Option<&str>,
-    options: Option<&ClaudeOptions>,
-) -> Result<Command, String> {
-    if !cwd.is_absolute() || !cwd.is_dir() {
-        return Err("directory".into());
-    }
-    let mut args = match tool {
-        "claude" => vec![
+fn base_args(tool: &str) -> Option<&'static [&'static str]> {
+    Some(match tool {
+        "claude" => &[
             "--print",
             "--verbose",
             "--input-format",
@@ -136,11 +75,29 @@ fn build(
             "--permission-prompt-tool",
             "stdio",
         ],
-        "codex" if resume.is_none() && options.is_none() => {
-            vec!["app-server", "--listen", "stdio://"]
-        }
-        _ => return Err("unsupported".into()),
-    };
+        "codex" => &["app-server", "--listen", "stdio://"],
+        "gemini" => &["--acp"],
+        "opencode" | "kimi" => &["acp"],
+        "copilot" => &["--acp"],
+        "grok" => &["agent", "stdio"],
+        _ => return None,
+    })
+}
+
+fn build(
+    tool: &str,
+    cwd: &Path,
+    resume: Option<&str>,
+    options: Option<&ClaudeOptions>,
+) -> Result<Command, String> {
+    if !cwd.is_absolute() || !cwd.is_dir() {
+        return Err("directory".into());
+    }
+    let base = base_args(tool).ok_or("unsupported")?;
+    if tool != "claude" && (resume.is_some() || options.is_some()) {
+        return Err("unsupported".into());
+    }
+    let mut args: Vec<&str> = base.to_vec();
     if let Some(options) = options {
         args.extend(options.args()?);
     }
@@ -294,27 +251,29 @@ mod tests {
     use super::*;
 
     #[test]
-    fn branch_label_handles_subdirectories_worktrees_and_detached_heads() {
-        let dir = std::env::temp_dir().join(format!("aa-chat-branch-{}", std::process::id()));
-        std::fs::create_dir(&dir).unwrap();
-        let nested = dir.join("src");
-        let git = dir.join(".git");
-        std::fs::create_dir(&nested).unwrap();
-        std::fs::create_dir(&git).unwrap();
-        std::fs::write(git.join("HEAD"), "ref: refs/heads/feat/example\n").unwrap();
-        assert_eq!(branch_name(&nested).as_deref(), Some("feat/example"));
-        std::fs::write(nested.join(".git"), "gitdir: ../.git\n").unwrap();
-        assert_eq!(branch_name(&nested).as_deref(), Some("feat/example"));
-        std::fs::write(git.join("HEAD"), "abcdef1234").unwrap();
-        assert_eq!(branch_name(&nested), None);
-        std::fs::remove_dir_all(dir).unwrap();
+    fn builds_expected_cli_arguments() {
+        assert_eq!(base_args("gemini").unwrap().to_vec(), ["--acp"]);
+        assert_eq!(base_args("opencode").unwrap().to_vec(), ["acp"]);
+        assert_eq!(base_args("kimi").unwrap().to_vec(), ["acp"]);
+        assert_eq!(base_args("copilot").unwrap().to_vec(), ["--acp"]);
+        assert_eq!(base_args("grok").unwrap().to_vec(), ["agent", "stdio"]);
+        assert_eq!(
+            base_args("codex").unwrap()[..2].to_vec(),
+            ["app-server", "--listen"]
+        );
+        assert!(base_args("bash").is_none());
     }
+
     #[test]
     fn restrict_chat_launch() {
         let dir = std::env::temp_dir();
         assert!(build("bash", &dir, None, None).is_err());
         assert!(build("codex", &dir, Some("thread"), None).is_err());
         assert!(build("codex", &dir, None, Some(&ClaudeOptions::default())).is_err());
+        for tool in ["gemini", "opencode", "kimi", "copilot", "grok"] {
+            assert!(build(tool, &dir, Some("abc"), None).is_err());
+            assert!(build(tool, &dir, None, Some(&ClaudeOptions::default())).is_err());
+        }
         for bad in ["--other", "a&b", "b\nc", "../a", ""] {
             assert!(build("claude", &dir, Some(bad), None).is_err());
         }
