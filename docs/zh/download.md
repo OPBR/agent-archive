@@ -1,4 +1,5 @@
 ---
+pageClass: downloads
 title: 下载
 description: 下载适用于 Windows、macOS 和 Linux 的 Agent Archive，提供 Cloudflare 镜像与 GitHub 备用链接。
 ---
@@ -14,6 +15,16 @@ Gatekeeper 会在首次启动时提示。如果 macOS 提示 Agent Archive 已�
 应用移到 `/Applications`，并用
 `xattr -dr com.apple.quarantine "/Applications/Agent Archive.app"` 清除隔离
 属性；详见[快速开始](/zh/guide/getting-started#安装)。
+
+## 安装包
+
+| 平台 | Cloudflare 镜像 | GitHub 备用 |
+|---|---|---|
+| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.7.3) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.7.3) | [v0.7.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.7.3) |
+| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.7.3) | [v0.7.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.7.3) |
+| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.7.3) | [v0.7.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.7.3) |
+| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.7.3) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.7.3) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.7.3) | [v0.7.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.7.3) |
+| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.7.3) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.7.3) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.7.3) | [v0.7.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.7.3) |
 
 ## 包管理器
 
@@ -32,16 +43,6 @@ brew install --cask opbr/tap/agent-archive
 ```
 
 也可以让编程智能体通过[安装 Skill](/zh/guide/skill) 自动安装并接入 MCP。
-
-## 安装包
-
-| 平台 | Cloudflare 镜像 | GitHub 备用 |
-|---|---|---|
-| Windows x64 | [安装器 `.exe`](https://dl.opbr.xyz/agent-archive/latest/windows-x64-setup.exe?v=0.7.3) · [`.msi`](https://dl.opbr.xyz/agent-archive/latest/windows-x64.msi?v=0.7.3) | [v0.7.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.7.3) |
-| macOS Apple Silicon | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-apple-silicon.dmg?v=0.7.3) | [v0.7.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.7.3) |
-| macOS Intel | [`.dmg`](https://dl.opbr.xyz/agent-archive/latest/macos-intel.dmg?v=0.7.3) | [v0.7.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.7.3) |
-| Linux x64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-x64.AppImage?v=0.7.3) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.deb?v=0.7.3) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-x64.rpm?v=0.7.3) | [v0.7.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.7.3) |
-| Linux arm64 | [AppImage](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.AppImage?v=0.7.3) · [`.deb`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.deb?v=0.7.3) · [`.rpm`](https://dl.opbr.xyz/agent-archive/latest/linux-arm64.rpm?v=0.7.3) | [v0.7.3 发布页](https://github.com/OPBR/agent-archive/releases/tag/v0.7.3) |
 
 发布资产还包括 `agent-archive-<version>-windows-x64-portable.zip`、Windows/macOS/Linux
 独立 `aa` CLI 二进制和 `SHA256SUMS.txt`，可在

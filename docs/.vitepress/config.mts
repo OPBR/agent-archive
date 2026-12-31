@@ -141,6 +141,11 @@ export default defineConfig({
         ],
         sidebar: zhSidebar,
         outline: { label: '本页目录' },
+        sidebarMenuLabel: '目录',
+        returnToTopLabel: '返回顶部',
+        darkModeSwitchLabel: '外观',
+        lightModeSwitchTitle: '切换至浅色模式',
+        darkModeSwitchTitle: '切换至深色模式',
         docFooter: { prev: '上一篇', next: '下一篇' },
         lastUpdated: { text: '最后更新' },
         editLink: {
