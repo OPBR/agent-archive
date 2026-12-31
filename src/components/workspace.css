@@ -7,7 +7,7 @@
 .ws [hidden] {
   display: none;
 }
-.ws button:where(:not(.btn)),
+.ws button:where(:not(.btn, .history-view .sidebar button)),
 .ws input {
   font: inherit;
   background: transparent;
@@ -16,7 +16,7 @@
   border-radius: 7px;
   min-width: 0;
 }
-.ws button,
+.ws button:where(:not(.history-view .sidebar button)),
 .ws-row,
 .ws footer,
 .ws-tools,
@@ -30,14 +30,14 @@
 .ws svg {
   flex: none;
 }
-.ws button {
+.ws button:where(:not(.history-view .sidebar button)) {
   cursor: pointer;
   padding: 7px 10px;
   transition: background 0.14s;
   justify-content: center;
   white-space: nowrap;
 }
-.ws button:where(:not(.chosen, .btn.primary)):hover:not(:disabled) {
+.ws button:where(:not(.chosen, .btn.primary, .history-view .sidebar button)):hover:not(:disabled) {
   background: var(--surface-2);
 }
 .ws button:disabled {

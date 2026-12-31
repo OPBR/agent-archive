@@ -1963,14 +1963,14 @@ describe('workspace', () => {
   it('creates AI sessions and terminals directly in the focused task directory without dialogs', async () => {
     await renderDesktopWithSessions([makeFixtureSessions()[0]!])
     click('Resume in workspace')
-    await screen.findByPlaceholderText('Describe a task or paste an image…')
+    await screen.findByPlaceholderText('Message · @ mention a file · / commands')
     const before = document.querySelectorAll('.ws-tab').length
     click('New task')
     const first = await screen.findByRole('menu')
     expect(within(first).getByText('shop-api')).toBeTruthy()
     fireEvent.click(within(first).getByRole('menuitem', { name: /Claude Code/ }))
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getAllByPlaceholderText('Describe a task or paste an image…')).toHaveLength(2)
+    expect(screen.getAllByPlaceholderText('Message · @ mention a file · / commands')).toHaveLength(2)
     expect(document.querySelectorAll('.ws-tab')).toHaveLength(before + 1)
     click('New task')
     const second = await screen.findByRole('menu')
@@ -2015,7 +2015,7 @@ describe('workspace', () => {
     mocks.detectLocalTools.mockResolvedValue({ agents: ['claude-code'], shells: ['bash'], home: '/home/test' })
     await renderDesktopWithSessions([makeFixtureSessions()[0]!])
     click('Resume in workspace')
-    await screen.findByPlaceholderText('Describe a task or paste an image…')
+    await screen.findByPlaceholderText('Message · @ mention a file · / commands')
     click('New task')
     const menu = await screen.findByRole('menu')
     expect(within(menu).getByRole('menuitem', { name: /Claude Code/ })).toBeTruthy()
@@ -2023,7 +2023,7 @@ describe('workspace', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Bash' })).toBeTruthy()
     fireEvent.click(within(menu).getByRole('menuitem', { name: /Claude Code/ }))
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getAllByPlaceholderText('Describe a task or paste an image…').length).toBeGreaterThan(0)
+    expect(screen.getAllByPlaceholderText('Message · @ mention a file · / commands').length).toBeGreaterThan(0)
   })
 
   it('disables resume when the agent CLI is not installed locally', async () => {
@@ -2042,7 +2042,7 @@ describe('workspace', () => {
   it('opens a resumed session in chat and splits with a shell from the pane launcher', async () => {
     await renderDesktopWithSessions([makeFixtureSessions()[0]!])
     click('Resume in workspace')
-    const field = await screen.findByPlaceholderText('Describe a task or paste an image…')
+    const field = await screen.findByPlaceholderText('Message · @ mention a file · / commands')
     fireEvent.change(field, { target: { value: 'draft' } })
     expect(mocks.terminalStart).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Split right' }))
@@ -2068,7 +2068,7 @@ describe('workspace', () => {
       expect(document.querySelectorAll('.titlebar-brand')).toHaveLength(1)
       expect(document.querySelector('.ws-running')).toBeNull()
       click('Resume in workspace')
-      const draft = await screen.findByPlaceholderText('Describe a task or paste an image…')
+      const draft = await screen.findByPlaceholderText('Message · @ mention a file · / commands')
       fireEvent.change(draft, { target: { value: 'keep me' } })
       expect(screen.queryByRole('dialog')).toBeNull()
       click('Session history')
@@ -2099,7 +2099,7 @@ describe('workspace', () => {
     try {
       await renderDesktopWithSessions([makeFixtureSessions()[0]!])
       click('Resume in workspace')
-      const field = await screen.findByPlaceholderText('Describe a task or paste an image…')
+      const field = await screen.findByPlaceholderText('Message · @ mention a file · / commands')
       fireEvent.change(field, { target: { value: 'keep this' } })
       click('New task')
       const menu = await screen.findByRole('menu')

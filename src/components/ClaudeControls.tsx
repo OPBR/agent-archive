@@ -1,13 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { invoke } from '@tauri-apps/api/core'
 import type { ClaudeOptions } from '../lib/chatConnection'
 import type { ChatModel, ChatModelOption } from '../lib/chatProtocol'
 import type { TFunc } from '../lib/i18n'
-import { isDesktop } from '../lib/updater'
 import { AgentIcon } from './AgentIcon'
 
 const icons = {
+  command: 'M4 6l6 6-6 6M12 18h8',
+  image:
+    'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2zM3 17l5-5 4 4 4-5 5 6M15 8a1.5 1.5 0 1 0-3 0 1.5 1.5 0 1 0 3 0',
+  code: 'M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
+  file: 'M5 2h9l5 5v15H5zM14 2v6h5M8 12h8M8 16h6',
   plus: 'M4 12h16M12 4v16',
   shield: 'M12 3l8 4v5q0 6-8 9-8-3-8-9V7zM12 8v5m0 3v.1',
   down: 'M6 9l6 6 6-6',
@@ -15,6 +18,7 @@ const icons = {
   stop: 'M6 6h12v12H6z',
   local: 'M3 4h18v6H3zM3 14h18v6H3zM6 7h1m-1 10h1',
   folder: 'M2 5h7l2 2h11v13H2z',
+  refresh: 'M20 10a8 8 0 0 0-13.7-3.7L3 10m0-6v6h6M4 14a8 8 0 0 0 13.7 3.7L21 14m0 6v-6h-6',
   branch: 'M6 3v12m0 0a3 3 0 1 0 0 6 3 3 0 1 0 0-6zm0 0q12 0 12-7m0 0a3 3 0 1 0 0-6 3 3 0 1 0 0 6z',
 }
 export function ComposerIcon({ name }: { name: keyof typeof icons }) {
@@ -241,42 +245,5 @@ export function ClaudeControls({ t, value, model, models: reportedModels, onChan
           document.body,
         )}
     </>
-  )
-}
-
-export function ClaudeContext({ cwd, t, active, busy }: { cwd: string; t: TFunc; active: boolean; busy: boolean }) {
-  const [branch, setBranch] = useState('')
-  useEffect(() => {
-    if (!active || busy || !isDesktop()) return
-    let stale = false
-    void invoke<string | null>('chat_branch', { cwd })
-      .then((name) => {
-        if (!stale) setBranch(name || '')
-        return undefined
-      })
-      .catch(() => {
-        if (!stale) setBranch('')
-      })
-    return () => {
-      stale = true
-    }
-  }, [cwd, active, busy])
-  return (
-    <div className="cc-context">
-      <span>
-        <ComposerIcon name="local" />
-        {t('ccLocal')}
-      </span>
-      <span title={cwd}>
-        <ComposerIcon name="folder" />
-        <b>{cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd}</b>
-      </span>
-      {branch && (
-        <span title={branch}>
-          <ComposerIcon name="branch" />
-          <b>{branch}</b>
-        </span>
-      )}
-    </div>
   )
 }

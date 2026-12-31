@@ -1,16 +1,19 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { connectChat, type ClaudeOptions } from '../lib/chatConnection'
-import { ClaudeContext, ClaudeControls, ComposerIcon } from './ClaudeControls'
+import { ChatRepository, useChatRepository } from './ChatRepository'
+import { ClaudeControls, ComposerIcon } from './ClaudeControls'
 import type {
   Approval,
   ChatAgent,
   ChatCommand,
   ChatEntry,
+  ChatEntryStatus,
   ChatEvent,
   ChatModel,
   ChatModelOption,
   ChatUsage,
 } from '../lib/chatProtocol'
+import { groupTimeline, toolCategory } from '../lib/chatTimeline'
 import { renderMarkdown } from '../lib/markdown'
 import type { DictKey, TFunc } from '../lib/i18n'
 import { AGENTS, type AgentMessage } from '../lib/types'
@@ -25,6 +28,7 @@ import {
 import { listProjectFiles } from '../lib/backend'
 import { MessageImages } from './MessageImages'
 import { AgentIcon } from './AgentIcon'
+import { ApprovalCard, LiveActivity, WorkGroup, type EntryTimings } from './ChatWorkLog'
 import './chat.css'
 
 export type ChatState = 'ready' | 'busy' | 'waiting' | 'failed'
@@ -39,12 +43,6 @@ interface Props {
   onDraft?: (dirty: boolean) => void
   onSession?: (id: string) => void
   onFinish: () => void
-}
-
-function label(name: string | undefined, t: TFunc) {
-  if (name === 'commandExecution') return t('chatCommand')
-  if (name === 'fileChange' || name === 'Edit') return t('chatFiles')
-  return name || t('tool')
 }
 
 const builtinCommands: [string, DictKey][] = [
@@ -109,49 +107,75 @@ function UsageBadge({ usage, t }: { usage: ChatUsage | null; t: TFunc }) {
   )
 }
 
-const Entry = memo(function Entry({
+type EntryEvent = Extract<ChatEvent, { kind: 'entry' }>
+
+function applyEntry(items: ChatEntry[], key: string, event: EntryEvent) {
+  const next = event.entry
+  const index = items.findLastIndex((item) => item.key === key)
+  if (index < 0) {
+    if (event.append && !next.text) return items
+    return [...items, { ...next, key }]
+  }
+  const prev = items[index]!
+  const copy = items.slice()
+  copy[index] = {
+    ...prev,
+    ...next,
+    key,
+    tool: next.tool || prev.tool,
+    toolId: next.toolId || prev.toolId,
+    text: event.append ? prev.text + next.text : next.text || prev.text,
+    output: event.appendOutput ? (prev.output ?? '') + (next.output ?? '') : next.output || prev.output,
+    failed: next.failed ?? prev.failed,
+    status: next.status ?? prev.status,
+    images: next.images ?? prev.images,
+  }
+  return copy
+}
+
+function Reply({ text, t }: { text: string; t: TFunc }) {
+  const body = useRef<HTMLDivElement>(null)
+  const html = useMemo(() => renderMarkdown(text), [text])
+  useLayoutEffect(() => {
+    const buttons = Array.from(body.current?.querySelectorAll('pre.code-block') ?? [], (pre) => {
+      const code = pre.querySelector('code')?.textContent ?? ''
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'chat-copy'
+      button.textContent = t('ctxCopy')
+      button.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(code)
+          button.textContent = t('chatCopied')
+        } catch {
+          button.textContent = t('chatCopyError')
+        }
+      })
+      pre.prepend(button)
+      return button
+    })
+    return () => buttons.forEach((button) => button.remove())
+  })
+  return <div ref={body} className="msg-body" dangerouslySetInnerHTML={{ __html: html }} />
+}
+
+const Message = memo(function Message({
   item,
   agent,
   t,
-  live,
+  streaming,
 }: {
   item: ChatEntry
   agent: ChatAgent
   t: TFunc
-  live: boolean
+  streaming: boolean
 }) {
   if (item.role === 'system') {
     return <p className="chat-system-note">{item.text}</p>
   }
-  if (item.role === 'tool') {
-    const diff =
-      (item.tool === 'fileChange' || item.tool === 'Edit') && item.text.includes('\n') && !item.text.startsWith('{')
-    const summary = item.text.startsWith('{') ? '' : item.text.split('\n', 1)[0].slice(0, 80)
-    return (
-      <details className="chat-tool">
-        <summary>
-          {label(item.tool, t)} <span>{summary}</span>
-          {item.failed && <strong>{t('chatError')}</strong>}
-        </summary>
-        {diff ? (
-          <pre className="chat-diff">
-            {item.text.split('\n').map((line, i) => (
-              <span key={i} className={line.startsWith('+') ? 'plus' : line.startsWith('-') ? 'minus' : ''}>
-                {line}
-                {'\n'}
-              </span>
-            ))}
-          </pre>
-        ) : (
-          item.text && <pre>{item.text}</pre>
-        )}
-        {item.output && <pre>{item.output}</pre>}
-      </details>
-    )
-  }
   const user = item.role === 'user'
   return (
-    <article className={'chat-message ' + item.role}>
+    <article className={'chat-message ' + item.role + (streaming ? ' streaming' : '')}>
       <div className="msg-head">
         {!user && <AgentIcon agent={agent} size={16} />}
         <span className="msg-role">{user ? t('chatYou') : AGENTS[agent].label}</span>
@@ -166,10 +190,10 @@ const Entry = memo(function Entry({
             <MessageImages key={part.id} images={[part]} t={t} />
           ),
         )
-      ) : live || user ? (
+      ) : user ? (
         <div className="chat-plain">{item.text}</div>
       ) : (
-        <div className="msg-body" dangerouslySetInnerHTML={{ __html: renderMarkdown(item.text) }} />
+        <Reply text={item.text} t={t} />
       )}
     </article>
   )
@@ -206,6 +230,16 @@ export default function ChatPane({
   const input = useRef<HTMLTextAreaElement>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
+  const anchor = useRef<{ element: Element; top: number } | null>(null)
+  function rememberPosition() {
+    const box = scroll.current
+    if (!box || !box.clientHeight || follow.current) return
+    const edge = box.getBoundingClientRect().top
+    const visible = Array.from(box.children).find(
+      (el) => el.tagName !== 'BUTTON' && el.getBoundingClientRect().bottom > edge,
+    )
+    if (visible) anchor.current = { element: visible, top: visible.getBoundingClientRect().top - edge }
+  }
   const [away, setAway] = useState(false)
   const [draft, setDraft] = useState('')
   const [images, setImages] = useState<ChatImage[]>([])
@@ -264,13 +298,70 @@ export default function ChatPane({
     }
   }
   const [items, setItems] = useState<ChatEntry[]>([])
+  const [workOpen, setWorkOpen] = useState<Record<string, boolean>>({})
   const [pending, setPending] = useState<Approval[]>([])
   const [busy, setBusy] = useState(false)
+  const repository = useChatRepository(cwd, active, busy)
+  const branch = repository.repo?.current
+
   const [notice, setNotice] = useState<DictKey | null>(null)
   const [failure, setFailure] = useState<{ key: DictKey; detail: string } | null>(null)
   const [count, setCount] = useState(30)
+  const [timings, setTimings] = useState<EntryTimings>(() => new Map())
+  const [turnStarted, setTurnStarted] = useState<number | null>(null)
+  const streamBuffer = useRef<{ key: string; event: EntryEvent }[]>([])
+  const streamTimer = useRef<number | null>(null)
   const name = AGENTS[agent].label
   const earlier = history?.slice(-count) ?? []
+
+  function noteTiming(key: string, status: ChatEntryStatus | undefined) {
+    if (!status) return
+    setTimings((previous) => {
+      const current = previous.get(key)
+      if (current && (status === 'running' || current.end !== undefined)) return previous
+      const now = Date.now()
+      const next = new Map(previous)
+      next.set(
+        key,
+        status === 'running' ? { start: current?.start ?? now } : { start: current?.start ?? now, end: now },
+      )
+      return next
+    })
+  }
+  function flushStream() {
+    if (streamTimer.current !== null) {
+      window.clearTimeout(streamTimer.current)
+      streamTimer.current = null
+    }
+    const queued = streamBuffer.current
+    if (!queued.length) return
+    streamBuffer.current = []
+    setItems((all) => queued.reduce((list, item) => applyEntry(list, item.key, item.event), all))
+  }
+  function queueStream(key: string, event: EntryEvent) {
+    streamBuffer.current.push({ key, event })
+    if (streamTimer.current !== null) return
+    streamTimer.current = window.setTimeout(() => {
+      streamTimer.current = null
+      flushStream()
+    }, 16)
+  }
+  function settleLocal() {
+    const now = Date.now()
+    setTimings((previous) => {
+      let changed = false
+      const next = new Map(previous)
+      for (const [key, timing] of previous) {
+        if (timing.end === undefined) {
+          next.set(key, { ...timing, end: now })
+          changed = true
+        }
+      }
+      return changed ? next : previous
+    })
+    flushStream()
+    setItems((all) => all.map((item) => (item.status === 'running' ? { ...item, status: 'stopped' } : item)))
+  }
   const callbacks = useRef({ onState, onFinish, onDraft, onSession })
   useLayoutEffect(() => {
     callbacks.current = { onState, onFinish, onDraft, onSession }
@@ -282,6 +373,8 @@ export default function ChatPane({
     () => () => {
       connection.current?.close()
       connection.current = null
+      if (streamTimer.current !== null) window.clearTimeout(streamTimer.current)
+      streamBuffer.current = []
     },
     [],
   )
@@ -290,7 +383,13 @@ export default function ChatPane({
   }, [active])
   useLayoutEffect(() => {
     const box = scroll.current
-    if (active && box && follow.current) box.scrollTop = box.scrollHeight
+    if (!active || !box) return
+    if (follow.current) box.scrollTop = box.scrollHeight
+    else if (anchor.current && box.contains(anchor.current.element)) {
+      const { element, top } = anchor.current
+      box.scrollTop += element.getBoundingClientRect().top - box.getBoundingClientRect().top - top
+    }
+    rememberPosition()
   })
   function bottom() {
     follow.current = true
@@ -298,7 +397,9 @@ export default function ChatPane({
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
   }
   function finish(failed = false) {
+    settleLocal()
     setBusy(false)
+    setTurnStarted(null)
     setPending([])
     callbacks.current.onState(failed ? 'failed' : 'ready')
     if (session.current) callbacks.current.onFinish()
@@ -350,15 +451,27 @@ export default function ChatPane({
         )
     : []
   const selectedCompletion = Math.min(completionIndex, Math.max(0, completionItems.length - 1))
+  const completionId = useId()
+  const completionList = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const list = completionList.current
+    const item = list?.children.item(selectedCompletion)
+    if (!list || !(item instanceof HTMLElement)) return
+    if (item.offsetTop < list.scrollTop) list.scrollTop = item.offsetTop
+    else if (item.offsetTop + item.offsetHeight > list.scrollTop + list.clientHeight)
+      list.scrollTop = item.offsetTop + item.offsetHeight - list.clientHeight
+  })
   const wantsFiles = completion?.kind === 'file'
   useEffect(() => {
-    if (!wantsFiles || !cwd || filesFor.current === cwd) return
-    filesFor.current = cwd
+    if (!wantsFiles || !cwd || filesFor.current === cwd + '\0' + branch) return
     let stale = false
     setProjectFiles([])
     void listProjectFiles(cwd)
       .then((list) => {
-        if (!stale) setProjectFiles(Array.isArray(list) ? list : [])
+        if (!stale && Array.isArray(list)) {
+          filesFor.current = cwd + '\0' + branch
+          setProjectFiles(list)
+        }
         return undefined
       })
       .catch(() => {
@@ -368,7 +481,7 @@ export default function ChatPane({
     return () => {
       stale = true
     }
-  }, [wantsFiles, cwd])
+  }, [wantsFiles, cwd, branch])
   function applyCompletionItem(item: CompletionItem) {
     if (!completion) return
     const next = applyCompletion(draft, completion, item)
@@ -379,7 +492,7 @@ export default function ChatPane({
   }
   function send() {
     const text = draft.trim()
-    if (busy || !canSend) return
+    if (busy || repository.locked || !canSend) return
     bottom()
     last.current = { text, images }
     setImages([])
@@ -389,6 +502,7 @@ export default function ChatPane({
     setDraft('')
     setCompletionClosed(true)
     setCaretPos(0)
+    setTurnStarted(Date.now())
     setBusy(true)
     onState('busy')
     setItems((all) => [...all, { role: 'user', text, images, key: 'user-' + ++sequence.current }])
@@ -418,29 +532,24 @@ export default function ChatPane({
             connection.current = null
             break
           case 'entry': {
-            const next = event.entry,
-              key = prefix + next.key
-            setItems((all) => {
-              const index = all.findLastIndex((item) => item.key === key)
-              if (index < 0) return [...all, { ...next, key }]
-              const prev = all[index],
-                copy = all.slice()
-              copy[index] = {
-                ...next,
-                key,
-                tool: next.tool || prev.tool,
-                text: event.append ? prev.text + next.text : next.text || prev.text,
-              }
-              return copy
-            })
+            const key = prefix + event.entry.key
+            noteTiming(key, event.entry.status)
+            if (event.append || event.appendOutput) {
+              queueStream(key, event)
+              break
+            }
+            flushStream()
+            setItems((all) => applyEntry(all, key, event))
             break
           }
           case 'approval':
+            flushStream()
             approvals.add(event.request.key)
             setPending((all) => [...all, event.request])
             callbacks.current.onState('waiting')
             break
           case 'resolved':
+            flushStream()
             approvals.delete(event.key)
             setPending((all) => all.filter((a) => a.key !== event.key))
             if (!approvals.size) callbacks.current.onState('busy')
@@ -449,18 +558,24 @@ export default function ChatPane({
             setNotice('chatUnsupported')
             break
           case 'done':
+            flushStream()
             approvals.clear()
             finish()
             break
           case 'error':
+            flushStream()
             connection.current = null
             setFailure({
               key:
-                event.reason === 'missing'
-                  ? 'chatMissing'
-                  : event.reason === 'directory'
-                    ? 'chatDirectory'
-                    : 'chatFailed',
+                event.reason === 'resume'
+                  ? 'chatNoResume'
+                  : event.reason === 'images'
+                    ? 'chatNoImages'
+                    : event.reason === 'missing'
+                      ? 'chatMissing'
+                      : event.reason === 'directory'
+                        ? 'chatDirectory'
+                        : 'chatFailed',
               detail: event.message,
             })
             finish(true)
@@ -480,106 +595,145 @@ export default function ChatPane({
     input.current?.focus()
   }
   const request = pending[0]
+  const timelineEntries = useMemo<ChatEntry[]>(() => {
+    const past: ChatEntry[] = []
+    history?.slice(-count).forEach((message, index) => {
+      if (message.role === 'system') return
+      const key = `history-${Math.max(0, history.length - count) + index}-${message.id}`
+      if (message.role === 'tool') {
+        past.push({
+          key,
+          role: 'tool',
+          tool: message.toolName,
+          text: message.toolInput ?? message.text,
+          output: message.toolInput ? message.text : undefined,
+        })
+        return
+      }
+      past.push({
+        key,
+        role: message.role,
+        text: message.text,
+        status: message.role === 'assistant' ? 'done' : undefined,
+      })
+    })
+    return [...past, ...items]
+  }, [history, count, items])
+  const blocks = useMemo(() => groupTimeline(timelineEntries), [timelineEntries])
+  const lastBlock = blocks.at(-1)
+  const lastWorkActive = lastBlock?.kind === 'work' && lastBlock.entries.some((entry) => entry.status === 'running')
+  const lastAssistantStreaming =
+    lastBlock?.kind === 'entry' && lastBlock.entry.role === 'assistant' && lastBlock.entry.status === 'running'
+  const lastUserIndex = timelineEntries.findLastIndex((entry) => entry.role === 'user')
+  const hasTurnActivity = timelineEntries
+    .slice(lastUserIndex + 1)
+    .some((entry) => entry.role === 'assistant' || entry.role === 'tool' || entry.role === 'thinking')
+  const showLive = busy && !request && !lastWorkActive && !lastAssistantStreaming
+  const workRange = (entries: ChatEntry[]) => {
+    let start: number | undefined
+    let end: number | undefined
+    for (const entry of entries) {
+      const timing = timings.get(entry.key)
+      if (!timing) continue
+      start = start === undefined ? timing.start : Math.min(start, timing.start)
+      if (timing.end !== undefined) end = end === undefined ? timing.end : Math.max(end, timing.end)
+    }
+    return { start, end }
+  }
   return (
     <div className="chat-pane">
-      <div
-        className="chat-flow"
-        ref={scroll}
-        onScroll={(e) => {
-          const el = e.currentTarget
-          if (!el.clientHeight) return
-          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
-          setAway(!follow.current)
-        }}
-      >
-        {!items.length && !earlier.length && (
-          <div className="chat-welcome">
-            <AgentIcon agent={agent} size={36} />
-            <h2>{t('chatReady', { name })}</h2>
-            <span>{cwd}</span>
-            <p>{t('chatNotice', { name })}</p>
-          </div>
-        )}
-        {history && history.length > count && (
-          <button
-            onClick={() => {
-              follow.current = false
-              setCount((n) => n + 30)
-            }}
-          >
-            {t('chatMore')}
+      <div className="chat-reading">
+        <div
+          className="chat-flow"
+          ref={scroll}
+          onScroll={(e) => {
+            const el = e.currentTarget
+            if (!el.clientHeight) return
+            follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+            rememberPosition()
+            setAway(!follow.current)
+          }}
+        >
+          {!items.length && !earlier.length && (
+            <div className="chat-welcome">
+              <AgentIcon agent={agent} size={36} />
+              <h2>{t('chatReady', { name })}</h2>
+              <span>{cwd}</span>
+              <p>{t('chatNotice', { name })}</p>
+            </div>
+          )}
+          {history && history.length > count && (
+            <button
+              onClick={() => {
+                follow.current = false
+                rememberPosition()
+                setCount((n) => n + 30)
+              }}
+            >
+              {t('chatMore')}
+            </button>
+          )}
+          {blocks.map((block) => {
+            if (block.kind === 'entry') {
+              return (
+                <Message
+                  key={block.key}
+                  item={block.entry}
+                  agent={agent}
+                  t={t}
+                  streaming={block.entry.role === 'assistant' && block.entry.status === 'running'}
+                />
+              )
+            }
+            const running = block.entries.some((entry) => entry.status === 'running')
+            const failed = block.entries.some((entry) => entry.failed || entry.status === 'failed')
+            const { start, end } = workRange(block.entries)
+            const open =
+              workOpen[block.key] ??
+              (failed || (running && !block.entries.every((e) => ['read', 'search'].includes(toolCategory(e.tool)))))
+            return (
+              <WorkGroup
+                key={block.key}
+                entries={block.entries}
+                active={running}
+                failed={failed}
+                waiting={!!request && running}
+                start={start}
+                end={end}
+                open={open}
+                onToggle={() => setWorkOpen((all) => ({ ...all, [block.key]: !open }))}
+                timings={timings}
+                t={t}
+              />
+            )
+          })}
+          {showLive && (
+            <LiveActivity phase={hasTurnActivity ? 'working' : 'thinking'} startedAt={turnStarted ?? undefined} t={t} />
+          )}
+          {notice && <p className="chat-note">{t(notice)}</p>}
+          {failure && (
+            <div role="alert" className="chat-warning">
+              {t(failure.key, { name })}
+              {failure.detail && <pre>{failure.detail}</pre>}
+              <button
+                disabled={dirty}
+                onClick={() => {
+                  setDraft(last.current.text)
+                  setImages(last.current.images)
+                  input.current?.focus()
+                }}
+              >
+                {t('chatRestore')}
+              </button>
+            </div>
+          )}
+        </div>
+        {away && (
+          <button className="chat-bottom" onClick={bottom}>
+            {t('chatFollow')} ↓
           </button>
         )}
-        {earlier.map((m, i) =>
-          m.role === 'system' ? null : (
-            <Entry
-              key={m.id + i}
-              t={t}
-              agent={agent}
-              live={false}
-              item={{
-                key: m.id,
-                role: m.role,
-                text: m.toolInput || m.text,
-                tool: m.toolName,
-                output: m.toolInput ? m.text : undefined,
-              }}
-            />
-          ),
-        )}
-        {items.map((item, i) => (
-          <Entry key={item.key} item={item} agent={agent} t={t} live={busy && i === items.length - 1} />
-        ))}
-        {notice && <p className="chat-note">{t(notice)}</p>}
-        {failure && (
-          <div role="alert" className="chat-warning">
-            {t(failure.key, { name })}
-            {failure.detail && <pre>{failure.detail}</pre>}
-            <button
-              disabled={dirty}
-              onClick={() => {
-                setDraft(last.current.text)
-                setImages(last.current.images)
-                input.current?.focus()
-              }}
-            >
-              {t('chatRestore')}
-            </button>
-          </div>
-        )}
       </div>
-      {away && (
-        <button className="chat-bottom" onClick={bottom}>
-          {t('chatFollow')} ↓
-        </button>
-      )}
-      {request && (
-        <div className="chat-approval" role="group" aria-label={t('chatApprove')} key={request.key}>
-          <strong>
-            {t('chatApprove')} · {label(request.title, t)}
-          </strong>
-          <pre>{request.detail}</pre>
-          <div>
-            <button
-              onClick={() => {
-                request.respond(false)
-                setNotice('chatDenied')
-              }}
-            >
-              {t('chatDeny')}
-            </button>
-            <button
-              className="btn primary"
-              onClick={() => {
-                request.respond(true)
-                setNotice('chatAllowed')
-              }}
-            >
-              {t('chatAllow')}
-            </button>
-          </div>
-        </div>
-      )}
       {imageError && (
         <div role="alert" className="chat-image-error">
           {t('chatImageError')}
@@ -611,7 +765,18 @@ export default function ChatPane({
           {reading && <small>{t('chatReading')}</small>}
         </div>
       )}
-      <div className={claude ? 'chat-compose cc-compose' : 'chat-compose'}>
+      {request && (
+        <ApprovalCard
+          key={request.key}
+          request={request}
+          t={t}
+          onRespond={(allow) => {
+            request.respond(allow)
+            setNotice(allow ? 'chatAllowed' : 'chatDenied')
+          }}
+        />
+      )}
+      <div className="chat-compose cc-compose" data-approval={!!request}>
         <input
           type="file"
           hidden
@@ -627,10 +792,13 @@ export default function ChatPane({
           readOnly={reading}
           title={claude ? t('chatKeys') : t('chatAttach')}
           aria-keyshortcuts="Control+O Meta+O"
+          aria-autocomplete="list"
+          aria-controls={completionItems.length ? completionId : undefined}
+          aria-activedescendant={completionItems.length ? completionId + '-' + selectedCompletion : undefined}
           ref={input}
           rows={2}
-          placeholder={t('chatHint')}
-          aria-label={t('chatHint')}
+          placeholder={t(commandItems.length ? 'chatHint' : 'chatFileHint')}
+          aria-label={t(commandItems.length ? 'chatHint' : 'chatFileHint')}
           value={draft}
           onPaste={(e) => {
             const files = pastedImages(e.clipboardData)
@@ -694,37 +862,71 @@ export default function ChatPane({
           }}
         />
         {completion && completionItems.length > 0 && (
-          <div
-            className="chat-completion"
-            role="listbox"
-            aria-label={t(completion.kind === 'slash' ? 'chatCommands' : 'chatFileMention')}
-          >
-            {completionItems.map((item, i) => (
-              <button
-                type="button"
-                key={item.value}
-                role="option"
-                aria-selected={i === selectedCompletion}
-                className={i === selectedCompletion ? 'chosen' : ''}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => applyCompletionItem(item)}
-              >
-                <b>{item.label}</b>
-                {item.detail && <span>{item.detail}</span>}
-              </button>
-            ))}
+          <div className="chat-completion" data-kind={completion.kind}>
+            <div className="completion-caption" aria-hidden="true">
+              {t(completion.kind === 'slash' ? 'chatCommands' : 'chatFileMention')}
+              <span>↑ ↓　↵　Esc</span>
+            </div>
+            <div
+              className="completion-options"
+              ref={completionList}
+              id={completionId}
+              role="listbox"
+              aria-label={t(completion.kind === 'slash' ? 'chatCommands' : 'chatFileMention')}
+            >
+              {completionItems.map((item, i) => {
+                const file = completion.kind === 'file'
+                const split = file ? Math.max(item.label.lastIndexOf('/'), item.label.lastIndexOf('\\')) : -1
+                const label = item.label.slice(split + 1)
+                const detail = file ? item.label.slice(0, split + 1) : item.detail
+                const icon = !file
+                  ? 'command'
+                  : /\.(png|jpe?g|webp|svg|gif|bmp)$/i.test(label)
+                    ? 'image'
+                    : /\.(tsx?|jsx?|rs|py|css|json|html|vue|go|java)$/i.test(label)
+                      ? 'code'
+                      : 'file'
+                return (
+                  <button
+                    type="button"
+                    key={item.value}
+                    id={completionId + '-' + i}
+                    role="option"
+                    aria-label={file ? item.label : undefined}
+                    title={file ? item.label : [item.label, detail].filter(Boolean).join('  ')}
+                    aria-selected={i === selectedCompletion}
+                    className={i === selectedCompletion ? 'chosen' : ''}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => applyCompletionItem(item)}
+                  >
+                    <ComposerIcon name={icon} />
+                    <span className="completion-label">{label}</span>
+                    {detail && (
+                      <span className="completion-detail">
+                        <bdi dir="auto">{detail}</bdi>
+                      </span>
+                    )}
+                    {i === selectedCompletion && (
+                      <span className="completion-enter" aria-hidden="true">
+                        ↵
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
           </div>
         )}
-        {claude ? (
-          <div className="cc-tools">
-            <button
-              aria-label={t('ccAdd')}
-              title={t('chatAttach')}
-              disabled={reading}
-              onClick={() => picker.current?.click()}
-            >
-              <ComposerIcon name="plus" />
-            </button>
+        <div className="cc-tools">
+          <button
+            aria-label={t('ccAdd')}
+            title={t('chatAttach')}
+            disabled={reading}
+            onClick={() => picker.current?.click()}
+          >
+            <ComposerIcon name="plus" />
+          </button>
+          {claude ? (
             <ClaudeControls
               t={t}
               value={options}
@@ -734,43 +936,32 @@ export default function ChatPane({
               active={active}
               onChange={changeOptions}
             />
-            <button
-              className="cc-send"
-              disabled={!busy && !canSend}
-              title={t(busy ? 'chatStop' : 'chatSend')}
-              onClick={busy ? stop : send}
-            >
-              <ComposerIcon name={busy ? 'stop' : 'send'} />
-              <span>{t(busy ? 'chatStop' : 'chatSend')}</span>
-            </button>
-          </div>
-        ) : (
-          <div>
-            <small role="status">{busy ? t(request ? 'chatWaiting' : 'chatBusy') : t('chatKeys')}</small>
-            {busy ? (
-              <button className="btn" onClick={stop}>
-                {t('chatStop')}
-              </button>
-            ) : (
-              <button disabled={!canSend} className="btn primary" onClick={send}>
-                {t('chatSend')} ↑
-              </button>
-            )}
-          </div>
-        )}
+          ) : (
+            <>
+              {model && (
+                <span className="chat-model" title={modelDetail(model, modelOptions)}>
+                  {modelLabel(model, modelOptions)}
+                </span>
+              )}
+              {!claude && model && (model.provider || model.effort) && (
+                <span className="chat-model-meta">{[model.provider, model.effort].filter(Boolean).join(' · ')}</span>
+              )}
+            </>
+          )}
+          <button
+            className="cc-send"
+            disabled={repository.locked || (!busy && !canSend)}
+            title={t(busy ? 'chatStop' : 'chatSend')}
+            onClick={busy ? stop : send}
+          >
+            <ComposerIcon name={busy ? 'stop' : 'send'} />
+            <span>{t(busy ? 'chatStop' : 'chatSend')}</span>
+          </button>
+        </div>
       </div>
       <div className="cc-meta">
-        {claude && <ClaudeContext cwd={cwd} t={t} active={active} busy={busy} />}
-        {model && (
-          <span className="chat-model" title={modelDetail(model, modelOptions)}>
-            {modelLabel(model, modelOptions)}
-          </span>
-        )}
-        {!claude && model && (model.provider || model.effort) && (
-          <span className="chat-model-meta">{[model.provider, model.effort].filter(Boolean).join(' · ')}</span>
-        )}
+        <ChatRepository {...repository} cwd={cwd} active={active} t={t} />
         <UsageBadge usage={usage} t={t} />
-        <span role="status">{busy ? t(request ? 'chatWaiting' : 'chatBusy') : ''}</span>
       </div>
     </div>
   )

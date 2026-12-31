@@ -2214,7 +2214,9 @@ export default function App() {
                       <AgentIcon agent={s.agent} size={15} />
                     </span>
                     <span className="session-body">
-                      <span className="title">{s.title}</span>
+                      <span className="title" title={s.title}>
+                        {s.title}
+                      </span>
                       <span className="meta">
                         {formatDate(s.updatedAt, locale)} · {t('msgs', { n: s.messageCount })}
                       </span>

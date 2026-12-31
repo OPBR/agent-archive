@@ -477,7 +477,8 @@ mark {
   border-color: var(--selected-border);
 }
 .session-item .title {
-  font-weight: 550;
+  overflow-wrap: anywhere;
+  font-weight: 500;
   font-size: 13px;
   line-height: 1.35;
   display: -webkit-box;
@@ -485,14 +486,19 @@ mark {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+.session-item .title[title],
+.session-item .meta,
+.session-list .project-label {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .session-item .meta {
   color: var(--muted);
   font-size: 12px;
   margin-top: 4px;
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
+  line-height: 1.4;
 }
 .badge {
   display: inline-block;
